@@ -1,0 +1,232 @@
+# Money app for iPhone: design and build plan
+
+## Context
+
+You track all spending in Money Manager (Realbyte). It is good for fast logging, but its balances can't be trusted: cash and most banks show negative, and credit cards count as money you own because their limits were entered as balances. You want your own iPhone app that keeps the features in your 35 screenshots, shows correct balances and card limits on one home page, looks and feels like Fuse, and can take over your old data.
+
+**Success:** you open the app and the bank balances and card limits match your bank apps, you know whether this month's budget is in trouble, and logging a spend is at least as fast as today.
+
+**Failure even if everything works:** numbers you have to double-check, slower entry than Money Manager, or lost data.
+
+## What you decided
+
+| Topic | Decision |
+|---|---|
+| Platform | iPhone only. For you now, public possible later |
+| Home | Balances first, plus this month's budget: remaining, and whether it is on high alert |
+| Notes | Typing suggests past notes. Fills the note text only, never category, account or amount |
+| Card figures in old app | They mean "limit still available", not money owned |
+| Card limits | Mixed: some cards share one limit, some don't. You choose the grouping |
+| EMI | Limit used counts the full remaining EMI. Monthly spend counts one instalment at a time |
+| Old data | Import all history, then enter today's real balances and count from there |
+| Card bill payments | Not recorded today, so old spending totals are right. "Ongoing EMIs" imports as normal spending |
+| Parents' accounts | Tracked separately in a Family group, outside your totals and budget |
+| Apple account | Start free. Turn on iCloud sync after joining the paid programme |
+| Delivery | Daily-use features first, the rest in later stages |
+| Look | Everything from Fuse, with `#5227E7` buttons instead of black. Light and dark |
+
+## Approaches considered
+
+1. **Native Apple app: Swift, SwiftUI, SwiftData (chosen).** Best feel, no outside code, iCloud sync can be switched on later. iPhone only.
+2. Native with own database and sync code. More control, far more to build and maintain, no gain at this data size.
+3. React Native. Android later, but weaker fit for iCloud and iPhone features.
+
+This was my recommendation. Approving this plan approves it.
+
+## Money rules (the part that must be right)
+
+1. **Money is stored as whole paise**, never as decimals that can drift.
+2. **Balance = last confirmed balance + entries not already in it.** You type the real figure from your bank app; the app saves it as a checkpoint with date and time.
+   - Entries from earlier days, and same-day entries created before the checkpoint, are treated as already included. Same-day entries created afterwards count, and so does anything dated after the checkpoint day, even if it was created earlier (a scheduled EMI, for example).
+   - A choice made by hand applies to the checkpoint it was made for. Confirming again starts fresh.
+   - An entry added after confirming but dated the same day is unclear, so the app asks once: "Already in that balance?" The choice can be changed on any entry.
+   - The correction screen lists the last few days' entries, so you can untick any the bank hasn't processed yet. Transfers have this choice for each side.
+   - History shows "Balance corrected by ₹X". It never counts as spending or income.
+3. **Future-dated entries** don't affect today's balance.
+4. **Transfers are not spending.** "Pay card bill" is a transfer from bank to card. Transfer fees are spending.
+5. **Cards are anchored on the available limit your bank app shows**, typed once per card, or once for a shared group.
+   - Limit used = limit − confirmed available limit + new card spends + new EMI purchases at full price − bill payments − refunds.
+   - Left = limit − limit used.
+   - Card dues = limit used − EMI instalments still to come. This is everything owed so far, not only the current statement.
+   - A card inside a shared group can also store its own amount owed (optional).
+6. **EMI**
+   - Stores purchase price, instalment amount, count, start date and card.
+   - Buying blocks the full price at once. Each instalment is then posted as that month's spend and only adds its interest part to limit used, so nothing counts twice.
+   - Turning an existing purchase into EMI replaces that purchase with instalments and leaves limit used unchanged.
+7. **Refund** is its own kind of entry. It puts money back in the account or card and lowers that category's spending in the month it arrives. It is not income.
+8. **Assets and debts never mix.** Home shows "In bank" (bank, cash, wallets) and "Card dues" separately.
+9. **Family accounts** sit in their own group on Home. Their balance and spending stay out of "In bank", your spending total and your budget. Buying something for them from your own account is still your spending.
+10. **Budget** counts EMI instalments still due this month, so "left" and "safe per day" are honest.
+
+    | Status | When (spent plus EMI still due) |
+    |---|---|
+    | High alert | 90% or more of budget, or over it |
+    | Watch | at least half of budget, and ahead of the days gone |
+    | On track | everything else |
+
+**Keeping balances right in daily life:** you don't record card bill payments today, and the app can't see your bank. So a balance stays correct only if salary and bill payments are logged, or the balance is confirmed now and then. The app helps with a "Pay card bill" button, a "confirmed 12 days ago" label on every account, and a monthly confirm reminder that takes one screen.
+
+## No-spend streaks
+
+Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the way Duolingo rewards daily practice, with a streak view that is easy to see.
+
+**Proposed rule (which spends break a streak is still to be confirmed):**
+
+- A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak.
+- Each category has a "breaks my streak" switch. Rent, bills, loan, medicine and similar start switched off, because otherwise a month or a year could never be reached.
+- **A day must be answered.** Logging any entry answers it, and so does tapping "No spend today". An unanswered past day pauses the streak and the app asks about it, so a forgotten entry can't earn a reward.
+- Adding a forgotten spend later corrects the streak.
+- Today counts only after it is answered; until then the streak shows the days completed so far.
+
+**Rewards:** a badge and a full-screen celebration at 7, 30 and 365 days. Smaller marks at 3, 14, 100 and 180 days, so the gaps don't feel empty. Earned badges are kept even when a streak ends. Artwork is our own, not Duolingo's.
+
+**Where you see it:** a flame with the number at the top of Home. Tapping opens the streak screen: current streak, best streak, this month's days, next reward, badges earned.
+
+## Note suggestions
+
+- Starts from the first letter, matches anywhere in the note, ignores capitals, highlights the matched letters.
+- Order: notes starting with the letters, then words starting with them, then anywhere. Ties go to the most used, then most recent.
+- Tapping fills the note only. Imported notes are included from day one; "(5/6)" endings are stripped.
+
+## Design system (from the Fuse screens on Mobbin)
+
+Colours were sampled from compressed captures and sizes measured by scaling them, so they are close, not exact. We take Fuse's layout, components and feel. We don't copy its logo, name, illustrations or icon artwork, which matters if you go public.
+
+**Colour**
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| background | `#FFFFFF` | `#000000` | screens |
+| card | `#FDFDFD` | `#141414` | cards, fields |
+| cardBorder | `#EDEDED` | `#262626` | 1pt outlines; dashed when empty |
+| textPrimary | `#000000` | `#FFFFFF` | amounts, titles |
+| textSecondary | `#767676` | `#8E8E8E` | labels |
+| textLargeMuted | `#949494` | `#7A7A7A` | paise in big numbers |
+| **accent** | `#5227E7` | `#5227E7` | buttons, + button, switches, selected state |
+| accentText | `#5227E7` | `#9B82FF` | purple text and icons |
+| income | `#2F7D3B` | `#6ABF6E` | money in |
+| danger / background | `#A32D2D` / `#FAE4E3` | `#F09595` / `#3A1616` | high alert, delete |
+| warning / background | `#854F0B` / `#FBF1DC` | `#EFB65A` / `#33240A` | watch |
+
+Fuse's own grey text (`#B1B1B1`) is too faint to read easily, so labels are darker. Spends stay in the main text colour, because a list that is almost all red says nothing.
+
+**Type:** Apple's system font, equal-width digits. Big number 46 bold, with paise in grey; screen title 17 semibold; row title 15 medium; label 13 regular. Text follows the iPhone's text-size setting.
+
+**Shape:** side margin 24, card radius 20, card gap 11, sheet radius 32, buttons 48 high and fully rounded, + button 52, icon tile 33 with radius 10, list row 68 with 43 round icon.
+
+**Fuse pattern → your app**
+
+| Fuse | Your app |
+|---|---|
+| Big balance on home | In bank, with card dues below |
+| Tick ruler (0 to 100%) | Budget and card limit bars |
+| Two-column cards with icon tiles | Accounts and cards |
+| Round + with choices over a blurred screen | Tap: new expense at once. Hold: Expense, Income, Transfer |
+| Amount screen with large keypad | Entry sheet with calculator keys |
+| Activity list grouped by day | Entries |
+| Detail sheet over a blurred list | Entry details, edit, delete |
+| Floating pill bar and round back button | Navigation: Home, Entries, Stats, Settings |
+| Top pill "Sending / Done" | "Saved", with Undo |
+| Pale red button for blocked action | "Enter an amount" |
+| Emoji picker | Category icon |
+| Settings list with coloured icons | Settings |
+| 1D 1W 1M 6M 1Y picker | Period picker in Stats |
+| Dashed ghost shape when empty | Empty states with one button |
+
+## Data model
+
+SwiftData, shaped for iCloud from the start (every field has a default, links optional, no unique rules, random IDs).
+
+- **Account**: name, group (the 11 from your screenshots), mine or family, currency, hidden, order; for cards: limit, statement day, due day, limit group
+- **LimitGroup**: name, shared limit
+- **Checkpoint**: account or limit group, date and time, confirmed amount (balance, or available limit)
+- **Entry**: kind (expense, income, transfer, refund), date, created time, amount, fee, original currency and rate, from account, to account, "already included" choice per side, category, note, description, tags, photo, EMI link and number, import batch
+- **EMIPlan**: purchase price, instalment amount, count, start, card, category, note, converted-from entry
+- **Category**: name, icon, kind, parent, order, breaks streak
+- **StreakAnswer**: day marked "no spend"
+- **Badge**: days reached, day earned
+- **Budget**: category or total, amount, starting month
+- **Tag**, **RepeatRule**, **Bookmark**: used from stage 2
+
+## Project layout
+
+```
+Money-manager/
+  MyMoney.xcodeproj
+  MyMoney/            app: DesignSystem/, Home/, Entry/, Entries/, Accounts/,
+                      Categories/, Budget/, Import/, Settings/
+  MoneyCore/          Swift package: all money rules, notes, import, export, backup
+    Sources/  Tests/
+  docs/superpowers/specs/   this design
+```
+
+`MoneyCore` has no screens, so its tests run on the Mac in seconds without a simulator. Needs iOS 18 or later. Working name "MyMoney"; you can rename it any time before the App Store.
+
+**Private data:** `Example-photos/`, exports and backups are listed in `.gitignore` before the first commit, so your finances never enter the code history.
+
+## Stages
+
+### Stage 1: daily use (this plan)
+
+1. **Set up**: save this design and the four approved sketches (redrawn in purple) in the repo, start git, create the project and `MoneyCore`. Mobbin's own images are not stored.
+2. **Money rules**: balances, checkpoints, cards, shared limits, EMI, budget status, note suggestions. Tests written first.
+3. **Design system**: colours, type, buttons, cards, tick bar, sheet, keypad, rows, pill bar, in light and dark, on one gallery screen for you to check.
+4. **Import** from Money Manager:
+   - pick the Excel file, see a preview (entries, dates, accounts, categories, problem rows), confirm
+   - rebuilds EMI plans from "(5/6)" style notes
+   - you can keep using Money Manager and import again later: a new import replaces the earlier imported entries, and keeps everything you added in the new app. It warns if you had edited imported entries
+   - undo removes imported entries only; accounts, categories and confirmed balances stay
+   - then one screen to enter each account's real balance, each card's limit and available limit, group shared limits, and mark family accounts
+5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
+6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another.
+7. **Entries**: daily list by month, open, edit, delete, undo.
+8. **Categories** with subcategories, icons, reorder.
+9. **Budget**: monthly total and per category, with status.
+10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries.
+11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration.
+12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync.
+13. **Face ID lock.**
+
+### Stage 2: rest of the screenshots
+
+Calendar, monthly and summary views; stats (pie, by note, week/month/year/custom, trend); search and filters; repeat entries such as salary; statement amount and due-date tracking for cards; bookmarks; copy entry; tags; photos; US$ and other currencies; reminders; start day of month; CSV import with column matching.
+
+### Stage 3: sync and extras
+
+iCloud sync (after paid membership), PDF report, app icon choices, languages.
+
+Stages 2 and 3 each get their own short plan when we reach them.
+
+### Left out on purpose
+
+Reading bank SMS (iPhone doesn't allow it), direct bank connection, PC manager, Android, ads.
+
+## What I need from you
+
+| What | When |
+|---|---|
+| Money Manager "Export data to Excel" file, placed in the project folder | Before step 4. Steps 1 to 3 don't wait for it |
+| A Money Manager backup file | Same time, optional. May hold budgets and EMI details that Excel lacks |
+| Your Apple ID signed in to Xcode, by you | When you first put the app on your iPhone |
+| Real balances, card limits, and which cards share a limit | Typed by you in the app after import |
+
+## Main risks
+
+- **Excel file layout is unknown until I see it.** The importer is written against your real file, not a guess.
+- **Free Apple ID:** the app stops opening after 7 days until reinstalled from this Mac. Data stays as long as the app isn't deleted; automatic backup covers the rest.
+- **Banks block EMI differently** (with or without interest). Confirming the available limit fixes any gap in one step.
+
+## Verification
+
+- **Money rules:** `swift test` in `MoneyCore`, including: back-dated and same-day entries after a checkpoint, transfer processed by the bank but not yet by the card, shared limit across 4 cards, EMI at 5 of 6, purchase turned into EMI, card bill not counted as spend, refund, family spending left out, EMI due later in the month, over-budget month, second import after edits.
+- **Import, against your screenshots** (all accounts, as the old app counts):
+
+  The expected totals (three full months, December to the 23rd, three accounts, one category) are in `Private/import-checks.md`, which is not committed.
+- **Backup:** export, wipe, restore, and compare every total.
+- **Screens:** run in the iPhone simulator in light, dark and large text; compare with the four approved sketches and the design tables above.
+- **Speed:** a repeat spend takes no more taps than in Money Manager.
+- **On your phone:** each account and card compared with your bank apps.
+
+## After approval
+
+I save this design in the repo, break stage 1 into small build tasks, and start with step 1. You see the app at step 3 (design gallery), step 4 (your own data) and step 10 (home).

@@ -1,0 +1,19 @@
+# Private financial data: never commit
+Example-photos/
+Private/
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.mmbak
+*.sqlite
+*.sqlite3
+*.mymoneybackup
+
+# macOS and Xcode
+.DS_Store
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
