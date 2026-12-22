@@ -20,6 +20,12 @@ public enum StoreError: LocalizedError, Equatable {
     }
 }
 
+/// Where a card's limit comes from.
+public enum LimitChoice: Hashable, Sendable {
+    case unchanged, own
+    case shared(LimitGroup)
+}
+
 /// A confirmed figure and how far the app was off, or nil the first time.
 public struct Confirmation: Identifiable, Hashable, Sendable {
     public let checkpoint: Checkpoint
@@ -79,8 +85,8 @@ public final class MoneyStore {
 
     // MARK: Accounts
 
-    /// Adds the account or updates it. `figure` is its balance, or a card's available limit, when the user typed one.
-    public func save(_ account: Account, figure: Money?) throws {
+    /// Adds the account or updates it. `figure` is the balance the user typed, or the available limit of the card or its group.
+    public func save(_ account: Account, figure: Money?, limit: LimitChoice = .unchanged) throws {
         var account = account
         account.name = account.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.name.isEmpty else { throw StoreError.nameMissing }
@@ -90,7 +96,14 @@ public final class MoneyStore {
         let old = ledger.account(account.id)
         if let old {
             guard (old.group == .creditCard) == (account.group == .creditCard) else { throw StoreError.typeFixed }
-            if old.limitGroupID == nil, old.creditLimit != account.creditLimit, figure == nil,
+        }
+        var sharedGroup: LimitGroup?
+        if case .shared(let group) = limit {
+            sharedGroup = try checked(group, available: figure)
+        } else if account.group == .creditCard {
+            let isGrouped = limit == .unchanged && old?.limitGroupID != nil
+            if !isGrouped, figure != nil, account.creditLimit <= .zero { throw StoreError.limitMissing }
+            if !isGrouped, let old, old.creditLimit != account.creditLimit, figure == nil,
                ledger.latestCheckpoint(for: .account(account.id)) != nil {
                 throw StoreError.availableLimitNeeded
             }
@@ -102,7 +115,14 @@ public final class MoneyStore {
             } else {
                 context.insert(AccountRecord(account, order: try nextOrder()))
             }
-            if let figure { try addCheckpoint(.account(account.id), figure) }
+            if let group = sharedGroup {
+                let members = Set(ledger.cards(in: .limitGroup(group.id)).map(\.id)).union([id])
+                try apply(group, cardIDs: members, available: figure)
+            } else {
+                if limit == .own { try record(AccountRecord.self, where: #Predicate { $0.id == id })?.limitGroupID = nil }
+                if let figure { try addCheckpoint(.account(id), figure) }
+                try removeEmptyGroups()
+            }
         }
     }
 
@@ -132,33 +152,38 @@ public final class MoneyStore {
 
     /// Makes exactly `cardIDs` share this limit. A group nobody is left in is removed.
     public func save(_ group: LimitGroup, cardIDs: Set<UUID>, available: Money?) throws {
+        let group = cardIDs.isEmpty ? group : try checked(group, available: available)
+        try change { try apply(group, cardIDs: cardIDs, available: available) }
+    }
+
+    private func checked(_ group: LimitGroup, available: Money?) throws -> LimitGroup {
         var group = group
         group.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cardIDs.isEmpty {
-            guard !group.name.isEmpty else { throw StoreError.nameMissing }
-            guard group.limit > .zero else { throw StoreError.limitMissing }
-            if let old = ledger.groups.first(where: { $0.id == group.id }), old.limit != group.limit, available == nil,
-               ledger.latestCheckpoint(for: .limitGroup(group.id)) != nil {
-                throw StoreError.availableLimitNeeded
+        guard !group.name.isEmpty else { throw StoreError.nameMissing }
+        guard group.limit > .zero else { throw StoreError.limitMissing }
+        if let old = ledger.groups.first(where: { $0.id == group.id }), old.limit != group.limit, available == nil,
+           ledger.latestCheckpoint(for: .limitGroup(group.id)) != nil {
+            throw StoreError.availableLimitNeeded
+        }
+        return group
+    }
+
+    private func apply(_ group: LimitGroup, cardIDs: Set<UUID>, available: Money?) throws {
+        let groupID = group.id
+        if let record = try record(LimitGroupRecord.self, where: #Predicate { $0.id == groupID }) {
+            (record.name, record.limit) = (group.name, group.limit.paise)
+        } else {
+            context.insert(LimitGroupRecord(group))
+        }
+        for card in try context.fetch(FetchDescriptor<AccountRecord>()) {
+            if cardIDs.contains(card.id) {
+                card.limitGroupID = groupID
+            } else if card.limitGroupID == groupID {
+                card.limitGroupID = nil
             }
         }
-        try change {
-            let groupID = group.id
-            if let record = try record(LimitGroupRecord.self, where: #Predicate { $0.id == groupID }) {
-                (record.name, record.limit) = (group.name, group.limit.paise)
-            } else {
-                context.insert(LimitGroupRecord(group))
-            }
-            for card in try context.fetch(FetchDescriptor<AccountRecord>()) {
-                if cardIDs.contains(card.id) {
-                    card.limitGroupID = groupID
-                } else if card.limitGroupID == groupID {
-                    card.limitGroupID = nil
-                }
-            }
-            if let available, !cardIDs.isEmpty { try addCheckpoint(.limitGroup(groupID), available) }
-            try removeEmptyGroups()
-        }
+        if let available, !cardIDs.isEmpty { try addCheckpoint(.limitGroup(groupID), available) }
+        try removeEmptyGroups()
     }
 
     private func removeEmptyGroups() throws {

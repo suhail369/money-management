@@ -95,6 +95,27 @@ final class Clock: @unchecked Sendable {
         #expect(store.ledger.creditLine(.account(other.id), on: today) == nil)
     }
 
+    @Test func cardAndItsSharedLimitAreSavedTogether() throws {
+        let store = try makeStore()
+        let shared = LimitGroup(name: "Shared", limit: Money(rupees: 150_000))
+        try store.save(card, figure: Money(rupees: 100_000), limit: .shared(shared))
+        let other = Account(name: "Card B", group: .creditCard)
+        try store.save(other, figure: nil, limit: .shared(shared))
+        #expect(store.ledger.cards(in: .limitGroup(shared.id)).map(\.name) == ["Solo Card", "Card B"])
+        #expect(store.ledger.creditLine(.limitGroup(shared.id), on: today)?.used == Money(rupees: 50_000))
+
+        // A refused limit leaves no half-saved card behind.
+        #expect(throws: StoreError.limitMissing) {
+            try store.save(Account(name: "Card C", group: .creditCard), figure: nil, limit: .shared(LimitGroup(name: "Empty", limit: .zero)))
+        }
+        #expect(store.ledger.accounts.count == 2)
+
+        try store.save(card, figure: Money(rupees: 60_000), limit: .own)
+        #expect(store.ledger.creditLine(.account(card.id), on: today)?.used == Money(rupees: 40_000))
+        #expect(store.ledger.cards(in: .limitGroup(shared.id)).map(\.name) == ["Card B"])
+        #expect(throws: StoreError.limitMissing) { try store.save(other, figure: Money(rupees: 5), limit: .own) }
+    }
+
     @Test func changedLimitNeedsANewAvailableLimit() throws {
         let store = try makeStore()
         try store.save(card, figure: Money(rupees: 70_000))
