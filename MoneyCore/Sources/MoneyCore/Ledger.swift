@@ -52,14 +52,19 @@ public struct LimitGroup: Identifiable, Hashable, Sendable {
 
 /// A figure read from the bank and typed in by the user.
 public struct Checkpoint: Identifiable, Hashable, Sendable {
-    public enum Target: Hashable, Sendable { case account(UUID), limitGroup(UUID) }
+    public enum Target: Hashable, Sendable {
+        /// Balance of an account, or available limit of a card with its own limit.
+        case account(UUID)
+        /// Available limit shared by a group of cards.
+        case limitGroup(UUID)
+        /// Amount owed on one card inside a group. Separate, so an old available limit is never read as a debt.
+        case cardOwed(UUID)
+    }
 
     public var id: UUID
     public var target: Target
     public var day: Day
     public var at: Date
-    /// Balance of an account, available limit of a card or limit group,
-    /// or amount owed on a card inside a limit group.
     public var amount: Money
 
     public init(id: UUID = UUID(), target: Target, day: Day, at: Date, amount: Money) {
@@ -96,7 +101,7 @@ public struct EMILink: Hashable, Codable, Sendable {
 }
 
 public struct LedgerEntry: Identifiable, Hashable, Sendable {
-    public enum Side: Sendable { case from, to }
+    public enum Side: Hashable, Sendable { case from, to }
 
     public var id: UUID
     public var kind: EntryKind
@@ -220,6 +225,7 @@ public struct Ledger: Sendable {
     public let groups: [LimitGroup]
     public let entries: [LedgerEntry]
     public let plans: [EMIPlan]
+    public let checkpoints: [Checkpoint]
     let accountsByID: [UUID: Account]
     let plansByID: [UUID: EMIPlan]
     let latest: [Checkpoint.Target: Checkpoint]
@@ -230,8 +236,16 @@ public struct Ledger: Sendable {
         self.groups = groups
         self.entries = entries
         self.plans = plans
+        self.checkpoints = checkpoints
         accountsByID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         plansByID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         latest = Dictionary(checkpoints.map { ($0.target, $0) }, uniquingKeysWith: { $0.at >= $1.at ? $0 : $1 })
+    }
+
+    public func account(_ id: UUID?) -> Account? { id.flatMap { accountsByID[$0] } }
+
+    /// The same ledger with one more entry, to show its effect before saving.
+    public func adding(_ entry: LedgerEntry) -> Ledger {
+        Ledger(accounts: accounts, groups: groups, entries: entries + [entry], checkpoints: checkpoints, plans: plans)
     }
 }

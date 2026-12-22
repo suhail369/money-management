@@ -39,7 +39,7 @@ import Testing
     }
 
     @Test func cardInsideAGroupCanTrackItsOwnDues() {
-        let owed = Sample.confirmed(.account(Sample.cardA), rupees: 4_000)
+        let owed = Sample.confirmed(.cardOwed(Sample.cardA), rupees: 4_000)
         let ledger = Sample.ledger([Sample.spend(500, from: Sample.cardA, day: tomorrow)], [owed])
         #expect(ledger.amountOwed(onGroupedCard: Sample.cardA, on: tomorrow) == Money(rupees: 4_500))
         #expect(ledger.amountOwed(onGroupedCard: Sample.cardB, on: tomorrow) == nil)

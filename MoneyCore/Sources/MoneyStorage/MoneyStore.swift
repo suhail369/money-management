@@ -1,0 +1,281 @@
+import Foundation
+import MoneyCore
+import Observation
+import SwiftData
+
+public enum StoreError: LocalizedError, Equatable {
+    case nameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
+
+    public var errorDescription: String? {
+        switch self {
+        case .nameMissing: "Enter a name."
+        case .nameTaken: "You already have an account with this name."
+        case .typeFixed: "A card can't become a bank account, or the other way round. Add a new account instead."
+        case .availableLimitNeeded: "The limit changed. Enter the available limit your bank app shows now."
+        case .limitMissing: "Enter the limit."
+        case .hasEntries: "This account has entries. Hide it instead, so your history stays right."
+        case .amountMissing: "Enter an amount."
+        case .sameAccount: "Choose two different accounts."
+        }
+    }
+}
+
+/// A confirmed figure and how far the app was off, or nil the first time.
+public struct Confirmation: Identifiable, Hashable, Sendable {
+    public let checkpoint: Checkpoint
+    public let correction: Money?
+    public var id: UUID { checkpoint.id }
+}
+
+/// Everything saved on this iPhone. Each change is saved first and only then shown,
+/// so the screen never shows something that isn't stored.
+@MainActor @Observable
+public final class MoneyStore {
+    public private(set) var ledger = Ledger(accounts: [])
+    public private(set) var today: Day
+
+    private var corrections: [UUID: Money] = [:]
+    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private let now: () -> Date
+
+    public init(container: ModelContainer, now: @escaping () -> Date = { Date() }) throws {
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+        self.now = now
+        today = Day(now())
+        try reload(entries: .reread)
+    }
+
+    /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
+    public nonisolated static func container(at url: URL?) throws -> ModelContainer {
+        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self])
+        let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
+            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: configuration)
+    }
+
+    /// Call when the app comes back to the front, in case midnight has passed.
+    public func refreshToday() {
+        let day = Day(now())
+        if day != today { today = day }
+    }
+
+    // MARK: Reading
+
+    /// Newest first.
+    public func confirmations(for target: Checkpoint.Target) -> [Confirmation] {
+        ledger.checkpoints.filter { $0.target == target }.sorted { $0.at > $1.at }
+            .map { Confirmation(checkpoint: $0, correction: corrections[$0.id]) }
+    }
+
+    /// True when an entry on `day` could already be in the figure confirmed that same day.
+    public func asksIfIncluded(accountID: UUID, day: Day) -> Bool {
+        ledger.decidingCheckpoint(for: accountID)?.day == day
+    }
+
+    public func canDelete(_ accountID: UUID) -> Bool {
+        !ledger.entries.contains { $0.accountID == accountID || $0.toAccountID == accountID }
+    }
+
+    // MARK: Accounts
+
+    /// Adds the account or updates it. `figure` is its balance, or a card's available limit, when the user typed one.
+    public func save(_ account: Account, figure: Money?) throws {
+        var account = account
+        account.name = account.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !account.name.isEmpty else { throw StoreError.nameMissing }
+        guard !ledger.accounts.contains(where: { $0.id != account.id && $0.name.caseInsensitiveCompare(account.name) == .orderedSame }) else {
+            throw StoreError.nameTaken
+        }
+        let old = ledger.account(account.id)
+        if let old {
+            guard (old.group == .creditCard) == (account.group == .creditCard) else { throw StoreError.typeFixed }
+            if old.limitGroupID == nil, old.creditLimit != account.creditLimit, figure == nil,
+               ledger.latestCheckpoint(for: .account(account.id)) != nil {
+                throw StoreError.availableLimitNeeded
+            }
+        }
+        try change {
+            let id = account.id
+            if let record = try record(AccountRecord.self, where: #Predicate { $0.id == id }) {
+                record.update(account)
+            } else {
+                context.insert(AccountRecord(account, order: try nextOrder()))
+            }
+            if let figure { try addCheckpoint(.account(account.id), figure) }
+        }
+    }
+
+    public func setHidden(_ isHidden: Bool, accountID: UUID) throws {
+        try change { try record(AccountRecord.self, where: #Predicate { $0.id == accountID })?.isHidden = isHidden }
+    }
+
+    public func reorder(_ accountIDs: [UUID]) throws {
+        try change {
+            let position = Dictionary(accountIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            for record in try context.fetch(FetchDescriptor<AccountRecord>()) {
+                record.order = position[record.id] ?? accountIDs.count + record.order
+            }
+        }
+    }
+
+    public func delete(accountID: UUID) throws {
+        guard canDelete(accountID) else { throw StoreError.hasEntries }
+        try change {
+            try remove(AccountRecord.self, where: #Predicate { $0.id == accountID })
+            try remove(CheckpointRecord.self, where: #Predicate { $0.targetID == accountID })
+            try removeEmptyGroups()
+        }
+    }
+
+    // MARK: Shared limits
+
+    /// Makes exactly `cardIDs` share this limit. A group nobody is left in is removed.
+    public func save(_ group: LimitGroup, cardIDs: Set<UUID>, available: Money?) throws {
+        var group = group
+        group.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cardIDs.isEmpty {
+            guard !group.name.isEmpty else { throw StoreError.nameMissing }
+            guard group.limit > .zero else { throw StoreError.limitMissing }
+            if let old = ledger.groups.first(where: { $0.id == group.id }), old.limit != group.limit, available == nil,
+               ledger.latestCheckpoint(for: .limitGroup(group.id)) != nil {
+                throw StoreError.availableLimitNeeded
+            }
+        }
+        try change {
+            let groupID = group.id
+            if let record = try record(LimitGroupRecord.self, where: #Predicate { $0.id == groupID }) {
+                (record.name, record.limit) = (group.name, group.limit.paise)
+            } else {
+                context.insert(LimitGroupRecord(group))
+            }
+            for card in try context.fetch(FetchDescriptor<AccountRecord>()) {
+                if cardIDs.contains(card.id) {
+                    card.limitGroupID = groupID
+                } else if card.limitGroupID == groupID {
+                    card.limitGroupID = nil
+                }
+            }
+            if let available, !cardIDs.isEmpty { try addCheckpoint(.limitGroup(groupID), available) }
+            try removeEmptyGroups()
+        }
+    }
+
+    private func removeEmptyGroups() throws {
+        let used = Set(try context.fetch(FetchDescriptor<AccountRecord>()).compactMap(\.limitGroupID))
+        for group in try context.fetch(FetchDescriptor<LimitGroupRecord>()) where !used.contains(group.id) {
+            let id = group.id
+            try remove(CheckpointRecord.self, where: #Predicate { $0.targetID == id })
+            context.delete(group)
+        }
+    }
+
+    // MARK: Confirming
+
+    /// Saves the bank's figure. Entries in `pending` aren't in it yet, so they still count.
+    public func confirm(_ target: Checkpoint.Target, amount: Money, pending: Set<ReviewItem.ID>) throws {
+        let expected = ledger.figure(for: target, on: today)
+        try change(entries: pending.isEmpty ? .same : .reread) {
+            let checkpoint = try addCheckpoint(target, amount)
+            let entryIDs = Set(pending.map(\.entryID))
+            if !entryIDs.isEmpty {
+                for entry in try context.fetch(FetchDescriptor<EntryRecord>()) where entryIDs.contains(entry.id) {
+                    for side in [LedgerEntry.Side.from, .to] where pending.contains(ReviewItem.ID(entryID: entry.id, side: side)) {
+                        entry.set(InclusionChoice(checkpointID: checkpoint.id, isIncluded: false), side: side)
+                    }
+                }
+            }
+            guard let expected else { return }
+            let result = try readLedger(entries: pending.isEmpty ? .same : .reread).figure(for: target, on: today) ?? amount
+            checkpoint.correction = (result - expected).paise
+        }
+    }
+
+    @discardableResult
+    private func addCheckpoint(_ target: Checkpoint.Target, _ amount: Money) throws -> CheckpointRecord {
+        // The newest figure must win even if the phone's clock was moved back.
+        let earliest = ledger.latestCheckpoint(for: target)?.at.addingTimeInterval(0.001) ?? .distantPast
+        let record = CheckpointRecord(Checkpoint(target: target, day: today, at: max(now(), earliest), amount: amount))
+        context.insert(record)
+        return record
+    }
+
+    // MARK: Entries
+
+    /// Moves money from an account to a card. It is never counted as spending.
+    public func payCardBill(from accountID: UUID, to cardID: UUID, amount: Money, day: Day, isInFromFigure: Bool, isInCardFigure: Bool) throws {
+        try restore(billPayment(from: accountID, to: cardID, amount: amount, day: day, isInFromFigure: isInFromFigure, isInCardFigure: isInCardFigure))
+    }
+
+    /// The entry a bill payment would create, also used to preview it.
+    public func billPayment(from accountID: UUID, to cardID: UUID, amount: Money, day: Day, isInFromFigure: Bool, isInCardFigure: Bool) throws -> LedgerEntry {
+        guard amount > .zero else { throw StoreError.amountMissing }
+        guard accountID != cardID else { throw StoreError.sameAccount }
+        func choice(_ id: UUID, _ isIncluded: Bool) -> InclusionChoice? {
+            guard asksIfIncluded(accountID: id, day: day) else { return nil }
+            return ledger.decidingCheckpoint(for: id).map { InclusionChoice(checkpointID: $0.id, isIncluded: isIncluded) }
+        }
+        return LedgerEntry(kind: .transfer, day: day, createdAt: now(), amount: amount, accountID: accountID, toAccountID: cardID,
+                           note: "Card bill", fromChoice: choice(accountID, isInFromFigure), toChoice: choice(cardID, isInCardFigure))
+    }
+
+    public func delete(entryID: UUID) throws {
+        try change(entries: .removed(entryID)) { try remove(EntryRecord.self, where: #Predicate { $0.id == entryID }) }
+    }
+
+    /// Puts back an entry that was just deleted.
+    public func restore(_ entry: LedgerEntry) throws { try restore([entry]) }
+
+    func restore(_ entries: [LedgerEntry]) throws {
+        try change(entries: .added(entries)) { entries.forEach { context.insert(EntryRecord($0)) } }
+    }
+
+    // MARK: Saving
+
+    /// What a change does to the entries, so thousands of them aren't read again after every save.
+    private enum EntryChange { case same, reread, added([LedgerEntry]), removed(UUID) }
+
+    /// All of `work` is saved, or none of it.
+    private func change(entries: EntryChange = .same, _ work: () throws -> Void) throws {
+        do {
+            try work()
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        try reload(entries: entries)
+    }
+
+    private func reload(entries: EntryChange) throws {
+        let checkpoints = try context.fetch(FetchDescriptor<CheckpointRecord>())
+        corrections = Dictionary(checkpoints.compactMap { record in record.correction.map { (record.id, Money(paise: $0)) } }, uniquingKeysWith: { a, _ in a })
+        ledger = try readLedger(entries: entries)
+    }
+
+    private func readLedger(entries change: EntryChange) throws -> Ledger {
+        let entries = switch change {
+        case .same: ledger.entries
+        case .reread: try context.fetch(FetchDescriptor<EntryRecord>()).map(\.value)
+        case .added(let new): ledger.entries + new
+        case .removed(let id): ledger.entries.filter { $0.id != id }
+        }
+        return Ledger(accounts: try context.fetch(FetchDescriptor<AccountRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value),
+               groups: try context.fetch(FetchDescriptor<LimitGroupRecord>(sortBy: [SortDescriptor(\.name)])).map(\.value),
+               entries: entries,
+               checkpoints: try context.fetch(FetchDescriptor<CheckpointRecord>()).compactMap(\.value))
+    }
+
+    private func nextOrder() throws -> Int {
+        (try context.fetch(FetchDescriptor<AccountRecord>()).map(\.order).max() ?? -1) + 1
+    }
+
+    /// One by one, because SwiftData's bulk delete can't be rolled back.
+    private func remove<Record: PersistentModel>(_ type: Record.Type, where predicate: Predicate<Record>) throws {
+        for record in try context.fetch(FetchDescriptor(predicate: predicate)) { context.delete(record) }
+    }
+
+    private func record<Record: PersistentModel>(_ type: Record.Type, where predicate: Predicate<Record>) throws -> Record? {
+        try context.fetch(FetchDescriptor(predicate: predicate)).first
+    }
+}

@@ -66,6 +66,21 @@ extension Ledger {
         }
     }
 
+    /// How much one side of an entry adds to a card's available limit.
+    private func availableIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
+        // The price was blocked at purchase, so an instalment only takes its interest.
+        if let link = entry.emi, let plan = plansByID[link.planID] {
+            return -(plan.instalments.first { $0.number == link.number }?.interest ?? .zero)
+        }
+        return Self.moneyIn(entry, side)
+    }
+
+    /// What one side of an entry adds to its account's balance, or to its card's available limit.
+    func effect(of entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
+        let account = side == .from ? entry.accountID : entry.toAccountID
+        return self.account(account)?.group == .creditCard ? availableIn(entry, side) : Self.moneyIn(entry, side)
+    }
+
     // MARK: Accounts
 
     /// Money in an account, or nil when it was never confirmed. Cards use `creditLine` instead.
@@ -102,16 +117,10 @@ extension Ledger {
         case .account(let accountID): (limit, target) = (accountsByID[accountID]?.creditLimit, .account(accountID))
         case .limitGroup(let groupID): (limit, target) = (groups.first { $0.id == groupID }?.limit, .limitGroup(groupID))
         }
-        guard let limit, !cardIDs.isEmpty, let checkpoint = latest[target] else { return nil }
+        guard let limit, limit > .zero, !cardIDs.isEmpty, let checkpoint = latest[target] else { return nil }
 
         var used = limit - checkpoint.amount
-        used += change(since: checkpoint, on: day, touching: cardIDs) { entry, side in
-            // The price was blocked at purchase, so an instalment only adds its interest.
-            if let link = entry.emi, let plan = plansByID[link.planID] {
-                return plan.instalments.first { $0.number == link.number }?.interest ?? .zero
-            }
-            return -Self.moneyIn(entry, side)
-        }
+        used -= change(since: checkpoint, on: day, touching: cardIDs, effect: availableIn)
         var emiToCome = Money.zero
         for plan in plans where cardIDs.contains(plan.cardID) && plan.purchaseDay <= day {
             if !isIncluded(day: plan.purchaseDay, createdAt: plan.createdAt, isImported: plan.isImported, choice: plan.choice, in: checkpoint) {
@@ -124,7 +133,7 @@ extension Ledger {
 
     /// Amount owed on one card of a shared limit, if the user chose to track it.
     public func amountOwed(onGroupedCard cardID: UUID, on day: Day) -> Money? {
-        guard accountsByID[cardID]?.limitGroupID != nil, let checkpoint = latest[.account(cardID)] else { return nil }
+        guard accountsByID[cardID]?.limitGroupID != nil, let checkpoint = latest[.cardOwed(cardID)] else { return nil }
         return checkpoint.amount + change(since: checkpoint, on: day, touching: [cardID]) { -Self.moneyIn($0, $1) }
     }
 }

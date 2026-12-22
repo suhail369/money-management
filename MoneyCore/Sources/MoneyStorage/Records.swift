@@ -1,0 +1,153 @@
+import Foundation
+import MoneyCore
+import SwiftData
+
+// Shaped for iCloud: every field has a default, nothing is unique, and records point to each other by ID.
+// Amounts are whole paise. Days are stored as numbers such as 20261223, so they sort and never shift time zone.
+
+@Model final class AccountRecord {
+    var id = UUID()
+    var name = ""
+    var group = AccountGroup.bank.rawValue
+    var owner = Owner.mine.rawValue
+    var isHidden = false
+    var order = 0
+    var creditLimit: Int64 = 0
+    var limitGroupID: UUID?
+
+    init(_ account: Account, order: Int) {
+        id = account.id
+        self.order = order
+        update(account)
+    }
+
+    /// Everything the account form edits. Sharing a limit is changed only through the limit group.
+    func update(_ account: Account) {
+        name = account.name
+        group = account.group.rawValue
+        owner = account.owner.rawValue
+        isHidden = account.isHidden
+        creditLimit = account.creditLimit.paise
+    }
+
+    var value: Account {
+        Account(id: id, name: name, group: AccountGroup(rawValue: group) ?? .other, owner: Owner(rawValue: owner) ?? .mine,
+                isHidden: isHidden, creditLimit: Money(paise: creditLimit), limitGroupID: limitGroupID)
+    }
+}
+
+@Model final class LimitGroupRecord {
+    var id = UUID()
+    var name = ""
+    var limit: Int64 = 0
+
+    init(_ group: LimitGroup) {
+        id = group.id
+        name = group.name
+        limit = group.limit.paise
+    }
+
+    var value: LimitGroup { LimitGroup(id: id, name: name, limit: Money(paise: limit)) }
+}
+
+@Model final class CheckpointRecord {
+    var id = UUID()
+    var kind = ""
+    var targetID = UUID()
+    var day = 0
+    var at = Date(timeIntervalSince1970: 0)
+    var amount: Int64 = 0
+    /// How far the app's own figure was off, or nil the first time.
+    var correction: Int64?
+
+    init(_ checkpoint: Checkpoint) {
+        id = checkpoint.id
+        (kind, targetID) = checkpoint.target.stored
+        day = checkpoint.day.stored
+        at = checkpoint.at
+        amount = checkpoint.amount.paise
+    }
+
+    var value: Checkpoint? {
+        guard let target = Checkpoint.Target(kind: kind, id: targetID) else { return nil }
+        return Checkpoint(id: id, target: target, day: Day(stored: day), at: at, amount: Money(paise: amount))
+    }
+}
+
+@Model final class EntryRecord {
+    var id = UUID()
+    var kind = EntryKind.expense.rawValue
+    var day = 0
+    var createdAt = Date(timeIntervalSince1970: 0)
+    var amount: Int64 = 0
+    var fee: Int64 = 0
+    var accountID = UUID()
+    var toAccountID: UUID?
+    var categoryID: UUID?
+    var note = ""
+    var fromCheckpointID: UUID?
+    var isInFromFigure = false
+    var toCheckpointID: UUID?
+    var isInToFigure = false
+    var emiPlanID: UUID?
+    var emiNumber = 0
+    var isImported = false
+
+    init(_ entry: LedgerEntry) {
+        id = entry.id
+        kind = entry.kind.rawValue
+        day = entry.day.stored
+        createdAt = entry.createdAt
+        amount = entry.amount.paise
+        fee = entry.fee.paise
+        accountID = entry.accountID
+        toAccountID = entry.toAccountID
+        categoryID = entry.categoryID
+        note = entry.note
+        emiPlanID = entry.emi?.planID
+        emiNumber = entry.emi?.number ?? 0
+        isImported = entry.isImported
+        set(entry.fromChoice, side: .from)
+        set(entry.toChoice, side: .to)
+    }
+
+    func set(_ choice: InclusionChoice?, side: LedgerEntry.Side) {
+        switch side {
+        case .from: (fromCheckpointID, isInFromFigure) = (choice?.checkpointID, choice?.isIncluded ?? false)
+        case .to: (toCheckpointID, isInToFigure) = (choice?.checkpointID, choice?.isIncluded ?? false)
+        }
+    }
+
+    var value: LedgerEntry {
+        LedgerEntry(id: id, kind: EntryKind(rawValue: kind) ?? .expense, day: Day(stored: day), createdAt: createdAt,
+                    amount: Money(paise: amount), fee: Money(paise: fee), accountID: accountID, toAccountID: toAccountID,
+                    categoryID: categoryID, note: note,
+                    fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
+                    toChoice: toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInToFigure) },
+                    emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, isImported: isImported)
+    }
+}
+
+extension Day {
+    var stored: Int { year * 10_000 + month * 100 + day }
+    init(stored: Int) { self.init(stored / 10_000, stored / 100 % 100, stored % 100) }
+}
+
+extension Checkpoint.Target {
+    var stored: (kind: String, id: UUID) {
+        switch self {
+        case .account(let id): ("account", id)
+        case .limitGroup(let id): ("limitGroup", id)
+        case .cardOwed(let id): ("cardOwed", id)
+        }
+    }
+
+    init?(kind: String, id: UUID) {
+        switch kind {
+        case "account": self = .account(id)
+        case "limitGroup": self = .limitGroup(id)
+        case "cardOwed": self = .cardOwed(id)
+        default: return nil
+        }
+    }
+}
