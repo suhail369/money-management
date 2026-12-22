@@ -1,0 +1,130 @@
+import Foundation
+
+/// One credit limit: a single card, or several cards sharing it.
+public struct CreditLine: Hashable, Sendable {
+    public enum ID: Hashable, Sendable { case account(UUID), limitGroup(UUID) }
+
+    public let id: ID
+    public let limit: Money
+    /// Everything blocking the limit, including EMI instalments still to come.
+    public let used: Money
+    public let emiToCome: Money
+    public var left: Money { limit - used }
+    /// What is owed so far, without future EMI instalments.
+    public var dues: Money { used - emiToCome }
+}
+
+extension Ledger {
+    // MARK: Already in the confirmed figure?
+
+    public func latestCheckpoint(for target: Checkpoint.Target) -> Checkpoint? { latest[target] }
+
+    /// The checkpoint that decides one side of an entry: the account's own, or its limit group's.
+    public func decidingCheckpoint(for accountID: UUID) -> Checkpoint? {
+        if let group = accountsByID[accountID]?.limitGroupID { return latest[.limitGroup(group)] }
+        return latest[.account(accountID)]
+    }
+
+    /// True when the entry is dated the day the figure was confirmed but added later, and nobody has said which it is.
+    public func needsInclusionAnswer(_ entry: LedgerEntry, side: LedgerEntry.Side) -> Bool {
+        guard let accountID = side == .from ? entry.accountID : entry.toAccountID,
+              let checkpoint = decidingCheckpoint(for: accountID) else { return false }
+        let choice = side == .from ? entry.fromChoice : entry.toChoice
+        return choice?.checkpointID != checkpoint.id && !entry.isImported
+            && entry.day == checkpoint.day && entry.createdAt > checkpoint.at
+    }
+
+    private func isIncluded(day: Day, createdAt: Date, isImported: Bool, choice: InclusionChoice?, in checkpoint: Checkpoint) -> Bool {
+        if let choice, choice.checkpointID == checkpoint.id { return choice.isIncluded }
+        if day != checkpoint.day { return day < checkpoint.day }
+        return isImported || createdAt <= checkpoint.at
+    }
+
+    /// Adds up `effect` for every side of an entry that touches `accountIDs` after the checkpoint.
+    private func change(since checkpoint: Checkpoint, on day: Day, touching accountIDs: Set<UUID>,
+                        effect: (LedgerEntry, LedgerEntry.Side) -> Money) -> Money {
+        var total = Money.zero
+        for entry in entries where entry.day <= day {
+            if accountIDs.contains(entry.accountID),
+               !isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported, choice: entry.fromChoice, in: checkpoint) {
+                total += effect(entry, .from)
+            }
+            if entry.kind == .transfer, let to = entry.toAccountID, accountIDs.contains(to),
+               !isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported, choice: entry.toChoice, in: checkpoint) {
+                total += effect(entry, .to)
+            }
+        }
+        return total
+    }
+
+    /// How much one side of an entry adds to the account's money.
+    private static func moneyIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
+        switch (entry.kind, side) {
+        case (.expense, _): -entry.amount
+        case (.income, _), (.refund, _), (.transfer, .to): entry.amount
+        case (.transfer, .from): -(entry.amount + entry.fee)
+        }
+    }
+
+    // MARK: Accounts
+
+    /// Money in an account, or nil when it was never confirmed. Cards use `creditLine` instead.
+    public func balance(of accountID: UUID, on day: Day) -> Money? {
+        guard accountsByID[accountID]?.group != .creditCard, let checkpoint = latest[.account(accountID)] else { return nil }
+        return checkpoint.amount + change(since: checkpoint, on: day, touching: [accountID], effect: Self.moneyIn)
+    }
+
+    // MARK: Cards
+
+    /// Limits in account order, a shared one listed once. Hidden cards are left out.
+    public var creditLineIDs: [CreditLine.ID] {
+        var seen = Set<CreditLine.ID>()
+        return accounts.filter { $0.group == .creditCard && !$0.isHidden }
+            .map { $0.limitGroupID.map(CreditLine.ID.limitGroup) ?? .account($0.id) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    public func cards(in id: CreditLine.ID) -> [Account] {
+        accounts.filter { card in
+            guard card.group == .creditCard else { return false }
+            switch id {
+            case .account(let accountID): return card.id == accountID && card.limitGroupID == nil
+            case .limitGroup(let groupID): return card.limitGroupID == groupID
+            }
+        }
+    }
+
+    /// Limit used, left and owed, or nil when the available limit was never confirmed.
+    public func creditLine(_ id: CreditLine.ID, on day: Day) -> CreditLine? {
+        let cardIDs = Set(cards(in: id).map(\.id))
+        let limit: Money?, target: Checkpoint.Target
+        switch id {
+        case .account(let accountID): (limit, target) = (accountsByID[accountID]?.creditLimit, .account(accountID))
+        case .limitGroup(let groupID): (limit, target) = (groups.first { $0.id == groupID }?.limit, .limitGroup(groupID))
+        }
+        guard let limit, !cardIDs.isEmpty, let checkpoint = latest[target] else { return nil }
+
+        var used = limit - checkpoint.amount
+        used += change(since: checkpoint, on: day, touching: cardIDs) { entry, side in
+            // The price was blocked at purchase, so an instalment only adds its interest.
+            if let link = entry.emi, let plan = plansByID[link.planID] {
+                return plan.instalments.first { $0.number == link.number }?.interest ?? .zero
+            }
+            return -Self.moneyIn(entry, side)
+        }
+        var emiToCome = Money.zero
+        for plan in plans where cardIDs.contains(plan.cardID) && plan.purchaseDay <= day {
+            if !isIncluded(day: plan.purchaseDay, createdAt: plan.createdAt, isImported: plan.isImported, choice: plan.choice, in: checkpoint) {
+                used += plan.purchasePrice
+            }
+            emiToCome += plan.instalments.filter { $0.day > day }.map(\.principal).sum()
+        }
+        return CreditLine(id: id, limit: limit, used: used, emiToCome: emiToCome)
+    }
+
+    /// Amount owed on one card of a shared limit, if the user chose to track it.
+    public func amountOwed(onGroupedCard cardID: UUID, on day: Day) -> Money? {
+        guard accountsByID[cardID]?.limitGroupID != nil, let checkpoint = latest[.account(cardID)] else { return nil }
+        return checkpoint.amount + change(since: checkpoint, on: day, touching: [cardID]) { -Self.moneyIn($0, $1) }
+    }
+}
