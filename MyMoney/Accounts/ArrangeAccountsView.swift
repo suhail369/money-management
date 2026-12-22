@@ -15,7 +15,7 @@ struct ArrangeAccountsView: View {
             Section {
                 ForEach(shown) { row($0) }.onMove(perform: move)
             } footer: {
-                Text(shown.isEmpty ? "No accounts yet. Tap + to add one." : "Hold and drag to change the order on Home. Swipe left to hide.")
+                Text(shown.isEmpty ? "No accounts yet. Tap + to add one." : "Hold and drag to change the order on Home. Swipe left to hide one from Home and its totals.")
             }
             if !store.ledger.groups.isEmpty {
                 Section("Shared limits") {
@@ -39,7 +39,7 @@ struct ArrangeAccountsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.appBackground.ignoresSafeArea())
-        .navigationTitle("Accounts and cards")
+        .navigationTitle("Accounts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             EditButton()

@@ -73,7 +73,11 @@ struct StatusPill: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.income).accessibilityHidden(true)
             Text(message).foregroundStyle(Color.textPrimary)
             if let actionTitle {
-                Button(actionTitle, action: action).buttonStyle(.plain).foregroundStyle(Color.accentText)
+                Button(action: action) {
+                    Text(actionTitle).foregroundStyle(Color.accentText).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -8)
             }
         }
         .textStyle(.label)

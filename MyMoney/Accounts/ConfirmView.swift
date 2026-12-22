@@ -22,7 +22,9 @@ struct ConfirmView: View {
     private var expected: Money? { store.ledger.figure(for: target, on: store.today) }
     private var items: [ReviewItem] { store.ledger.reviewItems(for: target, on: store.today) }
     private var unticked: Set<ReviewItem.ID> { pending ?? Set(items.filter(\.wasPending).map(\.id)) }
-    private var isNegative: Bool { isBalance && (belowZero ?? expected?.isNegative ?? account?.group.isDebt ?? false) }
+    /// A loan is always money owed, so it needs no minus sign and no choice.
+    private var isLoan: Bool { account?.group == .loan }
+    private var isNegative: Bool { isLoan || isBalance && (belowZero ?? expected?.isNegative ?? account?.group.isDebt ?? false) }
 
     /// What the bank app shows: the typed figure, or the app's own when nothing was typed.
     private var amount: Money? {
@@ -44,8 +46,8 @@ struct ConfirmView: View {
                             .foregroundStyle(calculator.isEmpty ? Color.textLargeMuted : .textPrimary)
                             .lineLimit(1).minimumScaleFactor(0.4)
                         Text(difference).textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
-                        if isBalance {
-                            SegmentedPill(options: [false, true], selection: Binding { isNegative } set: { belowZero = $0 }) { $0 ? "I owe this" : "I have this" }
+                        if isBalance, !isLoan {
+                            SegmentedPill(options: [false, true], selection: Binding { isNegative } set: { choose(owed: $0) }) { $0 ? "I owe this" : "I have this" }
                                 .frame(maxWidth: 260).padding(.top, 8)
                         }
                     }
@@ -66,14 +68,21 @@ struct ConfirmView: View {
         case .limitGroup: "Available limit in your bank app"
         case .account:
             if !isBalance { "Available limit in your bank app" }
+            else if isLoan { "How much do you owe now?" }
             else if account?.group == .cash { "How much cash do you have?" }
             else { "Balance in your bank app" }
         }
     }
 
     private var display: String {
-        guard calculator.isEmpty else { return "\(isNegative ? "-" : "")₹\(calculator.display)" }
-        return amount?.formatted() ?? "₹0"
+        guard calculator.isEmpty else { return "\(isNegative && !isLoan ? "-" : "")₹\(calculator.display)" }
+        return amount.map { (isLoan ? -$0 : $0).formatted() } ?? "₹0"
+    }
+
+    /// Switching sides changes the figure, so the app's own figure becomes the typed one.
+    private func choose(owed: Bool) {
+        if calculator.isEmpty, let amount { calculator = Calculator(amount.isNegative ? -amount : amount) }
+        belowZero = owed
     }
 
     private var difference: String {
@@ -82,7 +91,9 @@ struct ConfirmView: View {
         let change = amount + waiting - expected
         if calculator.isEmpty { return "The app's figure. Type if yours is different." }
         if change == .zero { return "Matches the app" }
-        return "\((change.isNegative ? -change : change).formatted()) \(change.isNegative ? "less" : "more") than the app had"
+        let size = (change.isNegative ? -change : change).formatted()
+        if isNegative, expected.isNegative { return "\(size) \(change.isNegative ? "more" : "less") owed than the app had" }
+        return "\(size) \(change.isNegative ? "less" : "more") than the app had"
     }
 
     private var buttonTitle: String {

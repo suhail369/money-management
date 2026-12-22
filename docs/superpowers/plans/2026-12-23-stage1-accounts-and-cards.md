@@ -15,12 +15,14 @@
 5. An account with entries can be hidden, not deleted. Names must be unique, because import matches accounts by name.
 6. A payment dated the day a figure was confirmed asks "already in that figure?" for each side.
 7. A failed save changes nothing on disk or on screen.
+8. When confirming, recent entries start ticked as "already in that figure". Only one you unticked last time starts unticked. An entry added after the last figure is new, not unprocessed.
+9. A hidden account is left out of the totals on Home, and the app says so where you hide it.
 
 ## Tasks
 
-- [ ] **Money rules:** `.cardOwed` checkpoint, `Ledger.figure(for:on:)`, `Ledger.adding(_:)`, `Ledger.reviewItems(for:on:)`, `AmountInput`.
-- [ ] **Storage:** records shaped for iCloud (defaults, no unique rules, UUID links), `MoneyStore` with save, hide, reorder, delete, limit groups, confirm, pay bill, delete and restore entry. Tests cover reopening from disk, each rule above, and speed with 10,000 entries.
-- [ ] **Home and navigation:** empty state, in bank, card dues, accounts, cards, family, other accounts, "confirmed 12 days ago".
-- [ ] **Account and card form, shared limit form, arrange and hide.**
-- [ ] **Confirm balance and pay card bill**, each showing the result before saving.
-- [ ] **Check** light, dark and large text in the simulator; quit and reopen to prove the data stays.
+- [x] **Money rules:** `.cardOwed` checkpoint, `Ledger.figure(for:on:)`, `Ledger.adding(_:)`, `Ledger.reviewItems(for:on:)`, `AmountInput`.
+- [x] **Storage:** records shaped for iCloud (defaults, no unique rules, UUID links), `MoneyStore` with save, hide, reorder, delete, limit groups, confirm, pay bill, delete and restore entry. Tests cover reopening from disk, each rule above, and speed with 10,000 entries.
+- [x] **Home and navigation:** empty state, in bank, card dues, accounts, cards, family, other accounts, "confirmed 12 days ago".
+- [x] **Account and card form, shared limit form, arrange and hide.**
+- [x] **Confirm balance and pay card bill**, each showing the result before saving.
+- [x] **Check** light, dark and large text in the simulator; quit and reopen to prove the data stays.

@@ -18,7 +18,7 @@ struct AccountPage: View {
                     }
                     Text(store.confirmedLabel(.account(accountID)) ?? "Not set yet").textStyle(.label).foregroundStyle(Color.textSecondary)
                 }
-                Button(account.group == .cash ? "Count your cash" : "Confirm balance") { router.sheet = .confirm(.account(accountID)) }.buttonStyle(.pill())
+                Button(account.group == .cash ? "Count your cash" : account.group == .loan ? "Confirm amount owed" : "Confirm balance") { router.sheet = .confirm(.account(accountID)) }.buttonStyle(.pill())
             }
         }
     }
@@ -93,7 +93,7 @@ struct CreditLinePage: View {
                         .accessibilityHint("Edits the card")
                         Button { router.sheet = .confirm(.cardOwed(card.id)) } label: {
                             Text(owed.map { "Owe \($0.formatted())" } ?? "Set dues").textStyle(.label).fontWeight(.medium)
-                                .foregroundStyle(Color.accentText).frame(minHeight: 44)
+                                .foregroundStyle(Color.accentText).frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel(owed.map { "\(card.name), owe \($0.formatted())" } ?? "Set dues for \(card.name)")
                     }
