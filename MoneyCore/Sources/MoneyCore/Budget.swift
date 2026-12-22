@@ -8,6 +8,8 @@ public struct BudgetReport: Hashable, Sendable {
     /// Days after today in this month.
     public let daysLeft: Int
     public let level: Level
+    /// How much of the month has gone, from 0 to 1.
+    public let elapsed: Double
 
     /// Nil when there is no budget to measure against.
     public init?(budget: Money, spent: Money, emiStillDue: Money = .zero, today: Day) {
@@ -17,6 +19,7 @@ public struct BudgetReport: Hashable, Sendable {
         self.emiStillDue = emiStillDue
         let monthDays = today.inMonth.dayCount
         daysLeft = monthDays - today.day
+        elapsed = Double(today.day) / Double(monthDays)
 
         let committed = (spent + emiStillDue).paise
         if committed * 10 >= budget.paise * 9 {

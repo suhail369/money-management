@@ -1,0 +1,131 @@
+import MoneyCore
+import SwiftUI
+
+/// Coloured icon: a rounded tile on cards, a circle in lists.
+struct IconTile: View {
+    enum Shape { case tile, round }
+
+    let symbol: String
+    var color: Color = .iconBlue
+    var shape: Shape = .tile
+
+    var body: some View {
+        let side = shape == .tile ? Metrics.iconTile : Metrics.rowIcon
+        Image(systemName: symbol)
+            .font(.system(size: side * 0.46, weight: .semibold))
+            .foregroundStyle(color == .track ? Color.textPrimary : .white)
+            .frame(width: side, height: side)
+            .background(color, in: RoundedRectangle(cornerRadius: shape == .tile ? 10 : side / 2, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+struct EntryRow: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let subtitle: String
+    let amount: Money
+    let kind: EntryKind
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: symbol, color: color, shape: .round)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1)
+                Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(amountText).textStyle(.row).foregroundStyle(amountColor).lineLimit(1).layoutPriority(1)
+        }
+        .frame(minHeight: Metrics.rowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var amountText: String {
+        switch kind {
+        case .income, .refund: "+\(amount.formatted())"
+        case .expense, .transfer: amount.formatted()
+        }
+    }
+
+    private var amountColor: Color {
+        switch kind {
+        case .income, .refund: .income
+        case .expense: .textPrimary
+        case .transfer: .textSecondary
+        }
+    }
+}
+
+/// Past notes that match what is being typed, with the matching letters in bold.
+struct NoteSuggestionList: View {
+    let suggestions: [NoteSuggestion]
+    let onPick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(suggestions, id: \.text) { suggestion in
+                Button { onPick(suggestion.text) } label: {
+                    Text(highlighted(suggestion))
+                        .textStyle(.body)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(suggestion.text)
+                .accessibilityHint("Fills the note")
+                if suggestion != suggestions.last { DashedLine() }
+            }
+        }
+    }
+
+    private func highlighted(_ suggestion: NoteSuggestion) -> AttributedString {
+        var text = AttributedString(suggestion.text)
+        text.foregroundColor = .textSecondary
+        for match in suggestion.matches {
+            guard let range = Range(match, in: text) else { continue }
+            text[range].foregroundColor = .accentText
+            text[range].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return text
+    }
+}
+
+struct DashedLine: View {
+    var body: some View {
+        Line().stroke(Color.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [5, 4])).frame(height: 1).accessibilityHidden(true)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
+        }
+    }
+}
+
+struct EmptyState: View {
+    let symbol: String
+    let title: String
+    let message: String
+    let buttonTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(Color.textLargeMuted)
+                .frame(width: 76, height: 48)
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.tick, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                .padding(.bottom, 10)
+                .accessibilityHidden(true)
+            Text(title).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.textPrimary)
+            Text(message).textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+            Button(buttonTitle, action: action).buttonStyle(.pill()).fixedSize().padding(.top, 12)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}

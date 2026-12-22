@@ -42,7 +42,17 @@ import Testing
         #expect(r.current == 7)
         #expect(r.isPaused)
         #expect(r.unanswered == [today.adding(days: -3)])
-        #expect(r.earned.isEmpty)
+        // Four sure days came before the gap, so 3 is earned and 7 has to wait.
+        #expect(r.best == 4)
+        #expect(r.earned == [3])
+    }
+
+    @Test func rewardsAreKeptWhenAStreakEnds() {
+        let r = report(spent: ago([0]), answered: ago(1..<8), start: today.adding(days: -7))
+        #expect(r.current == 0)
+        #expect(r.best == 7)
+        #expect(r.earned == [3, 7])
+        #expect(r.nextReward == 3)
     }
 
     @Test func aForgottenSpendCorrectsIt() {

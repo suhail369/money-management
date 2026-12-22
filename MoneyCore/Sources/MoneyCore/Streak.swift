@@ -11,6 +11,7 @@ public struct StreakReport: Hashable, Sendable {
     public enum DayState: Sendable { case noSpend, spent, unanswered, outside }
 
     public let current: Int
+    /// Longest streak without an unanswered day inside it.
     public let best: Int
     /// True when a past day inside the current streak still needs an answer. Rewards wait until then.
     public let isPaused: Bool
@@ -37,7 +38,7 @@ public struct StreakReport: Hashable, Sendable {
             } else if answeredDays.contains(day) {
                 paused = paused || gap
                 (run, gap) = (run + 1, false)
-                best = max(best, run)
+                if !paused { best = max(best, run) }
             } else if day != today {
                 open.append(day)
                 // A gap before the first counted day says nothing about the streak.
@@ -56,9 +57,10 @@ public struct StreakReport: Hashable, Sendable {
         return answeredDays.contains(day) ? .noSpend : .unanswered
     }
 
-    /// Rewards reached by the current streak.
-    public var earned: [Int] { isPaused ? [] : StreakReward.milestones.filter { $0 <= current } }
+    /// Rewards reached so far. They are kept when a streak ends.
+    public var earned: [Int] { StreakReward.milestones.filter { $0 <= best } }
 
+    /// The next one for the current streak, even if an earlier streak already earned it.
     public var nextReward: Int? { StreakReward.milestones.first { $0 > current } }
 
     public var daysToNextReward: Int? { nextReward.map { $0 - current } }
