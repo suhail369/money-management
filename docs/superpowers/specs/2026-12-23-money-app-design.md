@@ -70,10 +70,12 @@ This was my recommendation. Approving this plan approves it.
 
 Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the way Duolingo rewards daily practice, with a streak view that is easy to see.
 
-**Proposed rule (which spends break a streak is still to be confirmed):**
+**Rule (confirmed on 23 Dec 2026: only avoidable spends break a streak):**
 
 - A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak.
-- Each category has a "breaks my streak" switch. Rent, bills, loan, medicine and similar start switched off, because otherwise a month or a year could never be reached.
+- Each category and subcategory has a "breaks my streak" switch. Home, bills, EMI, loan, insurance, health, food, transport, pets, education, work, grooming and investment start switched off, because otherwise a month or a year could never be reached.
+- Avoidable names start switched on even inside those, such as Junk Food inside Food. A category the app doesn't recognise also starts on, so a reward is never given too easily.
+- The import screen shows these switches once, so they can be checked before the first streak starts.
 - **A day must be answered.** Logging any entry answers it, and so does tapping "No spend today". An unanswered past day pauses the streak and the app asks about it, so a forgotten entry can't earn a reward.
 - Adding a forgotten spend later corrects the streak.
 - Today counts only after it is answered; until then the streak shows the days completed so far.

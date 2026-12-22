@@ -11,15 +11,15 @@ final class SampleStore {
         let name: String
         let symbol: String
         let color: Color
-        var breaksStreak = true
+        var breaksStreak: Bool { StreakDefault.breaksStreak(category: name) }
     }
 
     let today = Day(2026, 12, 23)
     let budget = Money(rupees: 80_000)
 
-    let food = Category(name: "Food", symbol: "fork.knife", color: .iconOrange)
+    let food = Category(name: "Eating out", symbol: "fork.knife", color: .iconOrange)
     let transport = Category(name: "Transport", symbol: "car.fill", color: .iconBlue)
-    let home = Category(name: "Home", symbol: "house.fill", color: .iconGreen, breaksStreak: false)
+    let home = Category(name: "Home", symbol: "house.fill", color: .iconGreen)
     let shopping = Category(name: "Shopping", symbol: "bag.fill", color: .iconViolet)
     let salary = Category(name: "Salary", symbol: "banknote.fill", color: .iconGreen)
     var categories: [Category] { [food, transport, shopping, home, salary] }
@@ -51,9 +51,9 @@ final class SampleStore {
         add(.expense, 640, 15, mainBank, food, "Butter Chicken")
         add(.expense, 700, 15, travelCard, transport, "Taxi")
         add(.expense, 12_000, 12, dailyCard, shopping, "Winter jacket")
-        add(.expense, 3_000, 9, mainBank, food, "Groceries")
-        add(.expense, 3_000, 6, mainBank, food, "Groceries")
-        add(.expense, 6_693, 3, mainBank, food, "Groceries")
+        add(.expense, 3_000, 9, mainBank, shopping, "Online order")
+        add(.expense, 3_000, 6, mainBank, shopping, "Online order")
+        add(.expense, 6_693, 3, mainBank, shopping, "Online order")
         add(.expense, 45_000, 1, mainBank, home, "Rent")
         add(.income, 110_000, 1, mainBank, salary, "Salary")
         entries += plan.missingEntries(posted: [], through: today)

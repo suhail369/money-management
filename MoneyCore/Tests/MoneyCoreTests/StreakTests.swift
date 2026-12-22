@@ -104,3 +104,22 @@ import Testing
         #expect(days.answered == [day(2), day(3), day(4), day(6), day(7)])
     }
 }
+
+@Suite struct StreakDefaultTests {
+    @Test(arguments: [
+        // Needed, so the streak is safe.
+        ("Rent", "Home", false), ("Home", nil, false), ("Ongoing EMIs", nil, false), ("Medicine", "Health", false),
+        ("Food", nil, false), ("Healthy Food", "Food", false), ("Mobile recharge", "Personal", false),
+        ("Card one", "Ongoing EMIs", false), ("Taxi", "Transportation", false), ("ELECTRICITY BILL", nil, false),
+        // Avoidable, even inside a needed category.
+        ("Junk Food", "Food", true), ("Eating out", "Food", true), ("Home shopping", nil, true),
+        ("Shopping", nil, true), ("Shoes", "Shopping", true), ("Movie", "Culture", true),
+        // Unknown names break it, so a reward is never given too easily.
+        ("Something new", nil, true), ("", nil, true),
+        // Only whole words count: "parent" holds "rent", "premium" holds "emi".
+        ("Apparent", nil, true), ("Premium apps", nil, true),
+    ] as [(String, String?, Bool)])
+    func startsWith(name: String, parent: String?, breaks: Bool) {
+        #expect(StreakDefault.breaksStreak(category: name, parent: parent) == breaks)
+    }
+}

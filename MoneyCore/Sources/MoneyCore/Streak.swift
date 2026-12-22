@@ -80,3 +80,31 @@ extension Ledger {
         return (breaking, answered)
     }
 }
+
+/// Where a category's "breaks my streak" switch starts: only avoidable spending ends a streak. The user can change it.
+public enum StreakDefault {
+    private static let avoidable: Set<String> = [
+        "junk", "snack", "restaurant", "dining", "eating", "takeaway", "party", "shopping", "movie", "entertainment",
+        "game", "gaming", "alcohol", "smoking",
+    ]
+    private static let needed: Set<String> = [
+        "home", "house", "household", "rent", "maintenance", "electricity", "water", "gas", "internet", "wifi", "broadband",
+        "recharge", "bill", "maid", "emi", "loan", "insurance", "tax", "taxes", "health", "hospital", "doctor", "medicine",
+        "medical", "pharmacy", "gym", "yoga", "diet", "food", "grocery", "groceries", "milk", "vegetable", "fruit",
+        "transport", "transportation", "commute", "bus", "train", "metro", "fuel", "petrol", "diesel", "pet", "education",
+        "school", "college", "tuition", "work", "office", "investment", "sip", "savings", "grooming", "haircut", "family",
+    ]
+
+    /// The category's own name decides, then its parent's. An unknown name breaks the streak.
+    public static func breaksStreak(category: String, parent: String? = nil) -> Bool {
+        verdict(category) ?? parent.flatMap(verdict) ?? true
+    }
+
+    private static func verdict(_ name: String) -> Bool? {
+        let words = name.lowercased().split { !$0.isLetter }.flatMap { word in
+            word.hasSuffix("s") ? [String(word), String(word.dropLast())] : [String(word)]
+        }
+        if words.contains(where: avoidable.contains) { return true }
+        return words.contains(where: needed.contains) ? false : nil
+    }
+}
