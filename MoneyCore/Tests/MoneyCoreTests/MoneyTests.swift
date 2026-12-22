@@ -53,3 +53,12 @@ import Testing
         #expect(Day(2026, 12, 23) < Day(2027, 1, 1))
     }
 }
+
+@Suite struct DayDateTests {
+    @Test func knowsWeekdaysAndDates() {
+        #expect(Day(2026, 12, 23).weekday == 3)
+        #expect(Day(2026, 12, 27).weekday == 7)
+        #expect(Day(1969, 12, 31).weekday == 3)
+        #expect(Day(Day(2026, 12, 23).date()) == Day(2026, 12, 23))
+    }
+}
