@@ -43,7 +43,7 @@ import Testing
         let later = Sample.spend(3), future = Sample.spend(4, day: Day(2026, 12, 25)), elsewhere = Sample.spend(5, from: Sample.savings)
         let incoming = Sample.transfer(6, from: Sample.savings, to: Sample.bank, day: Day(2026, 12, 22))
         let checkpoint = Sample.confirmed(.account(Sample.bank), rupees: 10_000, day: 18)
-        var stuck = Sample.spend(7, day: Day(2026, 12, 11))
+        var stuck = Sample.spend(7, day: Day(2026, 12, 11), created: Sample.at(21, day: 11))
         stuck.fromChoice = InclusionChoice(checkpointID: checkpoint.id, isIncluded: false)
 
         let items = Sample.ledger([old, recent, later, future, elsewhere, incoming, stuck], [checkpoint])
@@ -69,6 +69,29 @@ import Testing
         let input = AmountInput(raw)
         #expect(input.text == text)
         #expect(input.money == Money(paise: paise))
+    }
+
+    /// Old text, where the change starts and ends, what was typed, new text, new cursor.
+    @Test(arguments: [
+        ("8,000", 5, 5, "0", "80,000", 6), ("", 0, 0, "5", "5", 1),
+        ("1,20,000", 1, 1, "5", "15,20,000", 3), ("1,20,000", 8, 8, ".", "1,20,000.", 9),
+        // Deleting a comma deletes the digit before it, or the key would seem broken.
+        ("1,20,000", 4, 5, "", "12,000", 3), ("1,20,000", 7, 8, "", "12,000", 6),
+        ("1,20,000", 0, 8, "4500.5", "4,500.5", 7), ("12", 0, 2, "", "", 0), ("12.34", 5, 5, "5", "12.34", 5),
+        ("1,200", 5, 5, "a", "1,200", 5),
+    ] as [(String, Int, Int, String, String, Int)])
+    func editsKeepEveryDigitAndTheCursor(old: String, from: Int, to: Int, typed: String, new: String, cursor: Int) {
+        let result = AmountInput.edit(old, replacing: from..<to, with: typed)
+        #expect(result.input.text == new)
+        #expect(result.cursor == cursor)
+    }
+
+    @Test func typingAnyNumberOneKeyAtATimeLosesNothing() {
+        for number in [80_000, 120_000, 1_234_567, 999_999_999] as [Int64] {
+            var text = ""
+            for key in String(number) { text = AmountInput.edit(text, replacing: text.count..<text.count, with: String(key)).input.text }
+            #expect(AmountInput(text).money == Money(rupees: number))
+        }
     }
 
     @Test func emptyAmountIsUnknownNotZero() {

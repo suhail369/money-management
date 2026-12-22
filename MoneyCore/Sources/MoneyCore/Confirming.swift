@@ -41,7 +41,7 @@ extension Ledger {
         // An entry keeps one answer per side, and on a grouped card that belongs to the shared limit.
         case .cardOwed: return []
         }
-        let checkpointID = latest[target]?.id
+        let checkpoint = latest[target]
         let firstDay = day.adding(days: -days)
 
         var items: [ReviewItem] = []
@@ -49,7 +49,8 @@ extension Ledger {
             for side in [LedgerEntry.Side.from, .to] {
                 guard let accountID = side == .from ? entry.accountID : entry.toAccountID, accountIDs.contains(accountID) else { continue }
                 let choice = side == .from ? entry.fromChoice : entry.toChoice
-                let isPending = choice.map { $0.checkpointID == checkpointID && !$0.isIncluded } ?? false
+                // Unticked while confirming. An entry added later was only left out of that figure because it is newer.
+                let isPending = checkpoint.map { choice?.checkpointID == $0.id && choice?.isIncluded == false && entry.createdAt <= $0.at } ?? false
                 guard isPending || entry.day >= firstDay else { continue }
                 items.append(ReviewItem(entry: entry, side: side, effect: effect(of: entry, side), wasPending: isPending))
             }
@@ -77,6 +78,25 @@ public struct AmountInput: Hashable, Sendable {
         let whole = Money(rupees: rupees)
         text = whole.parts.whole + (point == kept.endIndex ? "" : ".\(fraction)")
         money = whole + Money(paise: Int64(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) ?? 0)
+    }
+
+    /// One key press or paste in a text field. `range` and the returned cursor count characters from the start.
+    public static func edit(_ text: String, replacing range: Range<Int>, with new: String) -> (input: AmountInput, cursor: Int) {
+        let old = Array(text)
+        var start = min(range.lowerBound, old.count)
+        let end = min(max(range.upperBound, start), old.count)
+        if new.isEmpty, old[start..<end].elementsEqual(","), start > 0 { start -= 1 }
+
+        let tail = old[end...]
+        let input = AmountInput(String(old[..<start]) + new + String(tail))
+        // Commas move, so the cursor is placed by how many digits stay to its right.
+        var toTheRight = tail.filter { $0 != "," }.count
+        var cursor = input.text.count
+        for character in input.text.reversed() where toTheRight > 0 {
+            cursor -= 1
+            if character != "," { toTheRight -= 1 }
+        }
+        return (input, cursor)
     }
 
     public init(_ amount: Money) {

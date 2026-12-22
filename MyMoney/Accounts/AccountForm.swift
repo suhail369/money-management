@@ -1,0 +1,178 @@
+import MoneyCore
+import MoneyStorage
+import SwiftUI
+
+/// Adds or edits a bank account, card or anything else that holds money.
+struct AccountForm: View {
+    private enum Sharing: Hashable { case own, shared }
+
+    @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    private let isNew: Bool
+    @State private var draft: Account
+    @State private var limit: Money?
+    /// Balance, or available limit. Nil when left empty.
+    @State private var figure: Money?
+    @State private var sharing: Sharing
+    @State private var groupID: UUID?
+    @State private var newGroup = LimitGroup(name: "", limit: .zero)
+    @State private var newGroupLimit: Money?
+    @State private var asksDelete = false
+    @State private var problem: String?
+
+    init(editing account: Account?) {
+        isNew = account == nil
+        let draft = account ?? Account(name: "", group: .bank)
+        _draft = State(initialValue: draft)
+        _limit = State(initialValue: draft.creditLimit > .zero ? draft.creditLimit : nil)
+        _sharing = State(initialValue: draft.limitGroupID == nil ? .own : .shared)
+        _groupID = State(initialValue: draft.limitGroupID)
+    }
+
+    private var isCard: Bool { draft.group == .creditCard }
+    private var kinds: [AccountGroup] {
+        if isNew { return [.bank, .creditCard] + AccountGroup.bankKinds.dropFirst() }
+        return isCard ? [.creditCard] : AccountGroup.bankKinds
+    }
+
+    var body: some View {
+        FormSheet(title: isNew ? "Add account" : isCard ? "Edit card" : "Edit account", buttonTitle: "Save",
+                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit], save: save) {
+            FormField(label: "Name") {
+                TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel("Name")
+            }
+            if kinds.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(kinds, id: \.self) { kind in
+                            ChoiceChip(symbol: kind.symbol, title: kind.title, isSelected: draft.group == kind) { draft.group = kind }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                SegmentedPill(options: [Owner.mine, .family], selection: $draft.owner) { $0 == .mine ? "Mine" : "Family" }
+                if draft.owner == .family {
+                    Text("Family money stays out of your totals and budget.").textStyle(.label).foregroundStyle(Color.textSecondary)
+                        .padding(.horizontal, 14)
+                }
+            }
+            if isCard { cardLimit } else if isNew { balanceField }
+            if !isNew { removal }
+        }
+        .confirmationDialog("Delete \(draft.name)?", isPresented: $asksDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive, action: delete)
+        } message: {
+            Text("This can't be undone.")
+        }
+    }
+
+    private var balanceField: some View {
+        MoneyField(label: draft.group.isDebt ? "Amount you owe now" : "Balance now",
+                   hint: "Copy it from your bank app. Leave empty to set it later.", amount: $figure)
+    }
+
+    // MARK: Card limit
+
+    @ViewBuilder private var cardLimit: some View {
+        SegmentedPill(options: [Sharing.own, .shared], selection: $sharing) { $0 == .own ? "Own limit" : "Shared limit" }
+        switch sharing {
+        case .own:
+            LimitFields(limit: $limit, available: $figure, asksAvailable: asksAvailable)
+        case .shared:
+            let groups = store.ledger.groups
+            if !groups.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(groups) { group in
+                            ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { groupID = group.id }
+                        }
+                        ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { groupID = nil }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+            if let group = chosenGroup {
+                let others = store.ledger.cards(in: .limitGroup(group.id)).filter { $0.id != draft.id }.map(\.name)
+                Text(others.isEmpty ? "No other card uses this limit yet." : "Shared with \(others.formatted(.list(type: .and))).")
+                    .textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+            } else {
+                FormField(label: "Name for the shared limit") {
+                    TextField("", text: $newGroup.name, prompt: Text("Such as the bank's name").foregroundStyle(Color.textSecondary))
+                        .textInputAutocapitalization(.words).autocorrectionDisabled().accessibilityLabel("Name for the shared limit")
+                }
+                LimitFields(limit: $newGroupLimit, available: $figure, asksAvailable: true)
+            }
+        }
+    }
+
+    private var chosenGroup: LimitGroup? { store.ledger.groups.first { $0.id == groupID } }
+
+    /// Asked the first time, and again whenever the card's own limit changes.
+    private var asksAvailable: Bool {
+        let old = draft.limitGroupID == nil ? draft.creditLimit : .zero
+        return store.ledger.latestCheckpoint(for: .account(draft.id)) == nil || (limit ?? .zero) != old
+    }
+
+    // MARK: Hide and delete
+
+    @ViewBuilder private var removal: some View {
+        VStack(spacing: 10) {
+            Toggle(isOn: Binding { !draft.isHidden } set: { draft.isHidden = !$0 }) {
+                Text("Show on Home").textStyle(.row).foregroundStyle(Color.textPrimary)
+            }
+            .tint(.accent)
+            .card(padding: 14)
+            if store.canDelete(draft.id) {
+                Button("Delete account") { asksDelete = true }.buttonStyle(.pill(.blocked))
+            }
+            if let problem { Text(problem).textStyle(.label).foregroundStyle(Color.danger) }
+        }
+    }
+
+    private func delete() {
+        do {
+            try store.delete(accountID: draft.id)
+            router.path = router.path.filter { $0 != .account(draft.id) && $0 != .creditLine(.account(draft.id)) }
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func save() throws {
+        var account = draft
+        var choice = LimitChoice.unchanged
+        var typed = figure
+        if isCard {
+            switch sharing {
+            case .own:
+                account.creditLimit = limit ?? .zero
+                choice = .own
+            case .shared:
+                if let chosenGroup {
+                    choice = .shared(chosenGroup)
+                    typed = nil
+                } else {
+                    var group = newGroup
+                    group.limit = newGroupLimit ?? .zero
+                    choice = .shared(group)
+                }
+            }
+        } else if draft.group.isDebt {
+            typed = typed.map { -$0 }
+        }
+        try store.save(account, figure: typed, limit: choice)
+        // The page of a card moves when it starts or stops sharing a limit.
+        if isCard, !isNew, store.ledger.account(account.id)?.limitGroupID != draft.limitGroupID { router.path = router.path.filter { $0 == .arrange } }
+        router.say(isNew ? "\(account.name) added" : "Saved")
+    }
+}

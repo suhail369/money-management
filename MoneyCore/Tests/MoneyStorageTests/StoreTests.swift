@@ -63,12 +63,15 @@ final class Clock: @unchecked Sendable {
         clock.now += 60
         try store.payCardBill(from: bank.id, to: card.id, amount: Money(rupees: 2_000), day: today, isInFromFigure: false, isInCardFigure: false)
         clock.now += 60
+        // Added after the last figure, so it is new. That says nothing about whether the bank has processed it since.
+        #expect(store.ledger.reviewItems(for: .account(bank.id), on: today).map(\.wasPending) == [false])
         // The bank app still shows the money, so the payment stays pending.
         let item = try #require(store.ledger.reviewItems(for: .account(bank.id), on: today).first)
         try store.confirm(.account(bank.id), amount: Money(rupees: 10_000), pending: [item.id])
         #expect(store.ledger.balance(of: bank.id, on: today) == Money(rupees: 8_000))
         #expect(store.confirmations(for: .account(bank.id)).first?.correction == .zero)
         #expect(store.ledger.creditLine(.account(card.id), on: today)?.left == Money(rupees: 72_000))
+        #expect(store.ledger.reviewItems(for: .account(bank.id), on: today).map(\.wasPending) == [true])
 
         clock.now += 60
         try store.confirm(.account(bank.id), amount: Money(rupees: 8_000), pending: [])

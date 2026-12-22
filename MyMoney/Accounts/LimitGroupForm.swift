@@ -1,0 +1,103 @@
+import MoneyCore
+import MoneyStorage
+import SwiftUI
+
+/// Edits a limit that several cards share, and which cards they are.
+struct LimitGroupForm: View {
+    @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
+
+    let group: LimitGroup
+    @State private var name: String
+    @State private var limit: Money?
+    @State private var available: Money?
+    @State private var cardIDs: Set<UUID>?
+
+    init(group: LimitGroup) {
+        self.group = group
+        _name = State(initialValue: group.name)
+        _limit = State(initialValue: group.limit)
+    }
+
+    private var chosen: Set<UUID> { cardIDs ?? Set(store.ledger.cards(in: .limitGroup(group.id)).map(\.id)) }
+
+    var body: some View {
+        FormSheet(title: "Shared limit", buttonTitle: "Save", edited: [name, limit, available, cardIDs], save: save) {
+            FormField(label: "Name") { TextField("", text: $name).autocorrectionDisabled().accessibilityLabel("Name") }
+            LimitFields(limit: $limit, available: $available,
+                        asksAvailable: limit != group.limit || store.ledger.latestCheckpoint(for: .limitGroup(group.id)) == nil)
+            Text("Cards using this limit").textStyle(.row).foregroundStyle(Color.textPrimary).padding(.top, 8)
+            VStack(spacing: 0) {
+                ForEach(store.ledger.accounts.filter { $0.group == .creditCard }) { card in
+                    CheckRow(title: card.name, detail: elsewhere(card), isOn: chosen.contains(card.id)) {
+                        cardIDs = chosen.symmetricDifference([card.id])
+                    }
+                }
+            }
+            if chosen.isEmpty {
+                Text("Saving with no cards removes this shared limit.").textStyle(.label).foregroundStyle(Color.warning)
+            }
+        }
+    }
+
+    private func elsewhere(_ card: Account) -> String? {
+        guard let id = card.limitGroupID, id != group.id else { return nil }
+        return "Now shares \(store.title(of: .limitGroup(id)))"
+    }
+
+    private func save() throws {
+        try store.save(LimitGroup(id: group.id, name: name, limit: limit ?? .zero), cardIDs: chosen, available: available)
+        if chosen.isEmpty { router.path = router.path.filter { $0 != .creditLine(.limitGroup(group.id)) } }
+        router.say("Saved")
+    }
+}
+
+/// A credit limit with its available part beside it, so the keyboard never hides one of them.
+struct LimitFields: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var limit: Money?
+    @Binding var available: Money?
+    let asksAvailable: Bool
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: Metrics.cardGap))
+        VStack(alignment: .leading, spacing: 6) {
+            layout {
+                MoneyField(label: "Credit limit", amount: $limit)
+                if asksAvailable { MoneyField(label: "Available now", amount: $available) }
+            }
+            if asksAvailable {
+                Text("Look for \u{201C}Available limit\u{201D} in your bank app.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+            }
+        }
+    }
+}
+
+/// Row with a tick, for choosing several things.
+struct CheckRow: View {
+    let title: String
+    var detail: String?
+    var trailing: String?
+    let isOn: Bool
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 12) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22)).foregroundStyle(isOn ? Color.accentText : .textLargeMuted).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1)
+                    if let detail { Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                if let trailing { Text(trailing).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1).layoutPriority(1) }
+            }
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+    }
+}

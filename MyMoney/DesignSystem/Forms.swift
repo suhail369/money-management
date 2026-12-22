@@ -1,0 +1,190 @@
+import MoneyCore
+import SwiftUI
+
+/// Outlined box with a small label above whatever is edited.
+struct FormField<Content: View>: View {
+    let label: String
+    var hint: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).textStyle(.label).foregroundStyle(Color.textSecondary)
+                content.textStyle(.title).foregroundStyle(Color.textPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: 14)
+            if let hint { Text(hint).textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14) }
+        }
+    }
+}
+
+/// Rupee amount that groups itself the Indian way while typing. Empty means "not entered", never ₹0.
+struct MoneyField: View {
+    let label: String
+    var hint: String?
+    @Binding var amount: Money?
+
+    var body: some View {
+        FormField(label: label, hint: hint) {
+            HStack(spacing: 2) {
+                Text("₹").foregroundStyle(amount == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true)
+                AmountTextField(label: label, amount: $amount)
+            }
+        }
+    }
+}
+
+/// UIKit field, because it can regroup digits within the key press. Doing it a moment later loses fast typing.
+private struct AmountTextField: UIViewRepresentable {
+    let label: String
+    @Binding var amount: Money?
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.keyboardType = .decimalPad
+        field.delegate = context.coordinator
+        field.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .monospacedDigitSystemFont(ofSize: AppTextStyle.title.size, weight: .semibold))
+        field.adjustsFontForContentSizeCategory = true
+        field.textColor = UIColor(Color.textPrimary)
+        field.attributedPlaceholder = NSAttributedString(string: "0", attributes: [.foregroundColor: UIColor(Color.textSecondary)])
+        field.accessibilityLabel = label
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.amount = $amount
+        field.accessibilityLabel = label
+        if AmountInput(field.text ?? "").money != amount { field.text = amount.map { AmountInput($0).text } }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(amount: $amount) }
+
+    @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
+        var amount: Binding<Money?>
+        init(amount: Binding<Money?>) { self.amount = amount }
+
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            let edit = AmountInput.edit(field.text ?? "", replacing: range.lowerBound..<range.upperBound, with: string)
+            field.text = edit.input.text
+            if let cursor = field.position(from: field.beginningOfDocument, offset: edit.cursor) {
+                field.selectedTextRange = field.textRange(from: cursor, to: cursor)
+            }
+            amount.wrappedValue = edit.input.money
+            return false
+        }
+    }
+}
+
+/// Title, close button and scrolling content with one main button at the bottom.
+struct FormSheet<Content: View>: View {
+    let title: String
+    let buttonTitle: String
+    /// Everything the form edits. A change clears the last problem.
+    let edited: [AnyHashable?]
+    /// Throws when it can't save. The sheet then stays open and says why.
+    let save: () throws -> Void
+    @ViewBuilder let content: Content
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: title)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.vertical, 8)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            SaveButton(title: buttonTitle, problem: $problem) { try save(); dismiss() }
+        }
+        .onChange(of: edited) { problem = nil }
+    }
+}
+
+struct SheetHeader: View {
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack {
+            Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.textSecondary)
+                    .frame(width: 44, height: 44).background(Color.track, in: Circle())
+            }
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, Metrics.margin)
+        .padding(.trailing, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+}
+
+/// Main button with room above it for the reason when saving fails.
+struct SaveButton: View {
+    let title: String
+    var isEnabled = true
+    @Binding var problem: String?
+    let action: () throws -> Void
+    @State private var failures = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let problem {
+                Text(problem).textStyle(.label).foregroundStyle(Color.danger).multilineTextAlignment(.center)
+            }
+            Button(title) {
+                do {
+                    try action()
+                    problem = nil
+                } catch {
+                    problem = error.localizedDescription
+                    failures += 1
+                    AccessibilityNotification.Announcement(error.localizedDescription).post()
+                }
+            }
+            .buttonStyle(.pill(isEnabled ? .primary : .blocked))
+            .disabled(!isEnabled)
+        }
+        .padding(.horizontal, Metrics.margin)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .sensoryFeedback(.error, trigger: failures)
+    }
+}
+
+/// Outlined capsule that is filled when chosen.
+struct ChoiceChip: View {
+    var symbol: String?
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+                Text(title).lineLimit(1)
+            }
+            .textStyle(.label)
+            .fontWeight(.medium)
+            .foregroundStyle(isSelected ? Color.onAccent : .textPrimary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(isSelected ? Color.accent : .card, in: Capsule())
+            .overlay { if !isSelected { Capsule().strokeBorder(Color.cardBorder) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

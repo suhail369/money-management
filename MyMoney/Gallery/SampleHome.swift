@@ -9,7 +9,6 @@ struct SampleHome: View {
     private enum Tab { case home, entries, stats, settings }
     @State private var tab = Tab.home
     @State private var choosesKind = false
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let ledger = store.ledger
@@ -27,27 +26,27 @@ struct SampleHome: View {
                         .textStyle(.body).foregroundStyle(Color.textSecondary)
                 }
                 if let report = store.budgetReport { BudgetCard(title: "December budget", report: report) }
-                section("Accounts") {
-                    grid {
+                TitledSection(title: "Accounts") {
+                    CardGrid {
                         ForEach([store.mainBank, store.savings, store.cash]) { account in
-                            AccountCard(name: account.name, symbol: symbol(account.group), color: color(account.group),
+                            AccountCard(name: account.name, symbol: account.group.symbol, color: account.group.color,
                                         balance: ledger.balance(of: account.id, on: store.today))
                         }
                     }
                 }
-                section("Cards") {
-                    grid {
+                TitledSection(title: "Cards") {
+                    CardGrid {
                         ForEach([store.travelCard, store.dailyCard]) { card in
-                            if let line = ledger.creditLine(.account(card.id), on: store.today) { CreditCardCard(name: card.name, line: line) }
+                            CreditCardCard(name: card.name, line: ledger.creditLine(.account(card.id), on: store.today))
                         }
                     }
                 }
-                section("Family") {
-                    grid {
+                TitledSection(title: "Family") {
+                    CardGrid {
                         AccountCard(name: store.parents.name, symbol: "figure.2", color: .iconViolet, balance: ledger.balance(of: store.parents.id, on: store.today))
                     }
                 }
-                section("Recent") {
+                TitledSection(title: "Recent") {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(store.recentDays, id: \.day) { group in
                             Text(group.day == store.today ? "Today" : group.day.shortTitle)
@@ -75,121 +74,6 @@ struct SampleHome: View {
             KindChoices { choosesKind = false; onAdd() }
         }
         .sensoryFeedback(.impact, trigger: choosesKind) { _, isShown in isShown }
-    }
-
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
-    private func grid(@ViewBuilder content: () -> some View) -> some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : 2
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Metrics.cardGap), count: columns),
-                         spacing: Metrics.cardGap, content: content)
-    }
-
-    private func symbol(_ group: AccountGroup) -> String {
-        switch group {
-        case .cash: "indianrupeesign"
-        case .savings: "leaf.fill"
-        default: "building.columns.fill"
-        }
-    }
-
-    private func color(_ group: AccountGroup) -> Color {
-        switch group {
-        case .cash: .iconOrange
-        case .savings: .iconGreen
-        default: .iconBlue
-        }
-    }
-}
-
-struct BudgetCard: View {
-    let title: String
-    let report: BudgetReport
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary)
-                Spacer()
-                Badge(text: report.level.title, tone: report.level.badge)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) { amounts }
-                VStack(alignment: .leading, spacing: 2) { amounts }
-            }
-            TickBar(fraction: Double(report.percent) / 100, color: report.level.barColor,
-                    marker: report.elapsed)
-            ViewThatFits(in: .horizontal) {
-                HStack { spent; Spacer(); pace }
-                VStack(alignment: .leading, spacing: 2) { spent; pace }
-            }
-            .textStyle(.label)
-            .foregroundStyle(Color.textSecondary)
-        }
-        .card()
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var amounts: some View {
-        let isOver = report.left.isNegative
-        AmountText(amount: isOver ? -report.left : report.left, style: .number, showsPaise: false)
-        Text("\(isOver ? "over" : "left of") \(report.budget.formatted())").textStyle(.label).foregroundStyle(Color.textSecondary)
-    }
-
-    private var spent: some View { Text("\(report.percent)% spent") }
-    private var pace: some View { Text("\(report.safePerDay.formatted()) a day, \(report.daysLeft) days") }
-}
-
-struct AccountCard: View {
-    let name: String
-    let symbol: String
-    let color: Color
-    /// Nil when the balance was never confirmed.
-    let balance: Money?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            IconTile(symbol: symbol, color: color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)
-                if let balance {
-                    Text(balance.formatted()).textStyle(.title).foregroundStyle(Color.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
-                } else {
-                    Text("Set balance").textStyle(.title).foregroundStyle(Color.accentText)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(dashed: balance == nil)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct CreditCardCard: View {
-    let name: String
-    let line: CreditLine
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            IconTile(symbol: "creditcard.fill", color: .iconBlack)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)
-                Text("\(line.left.formatted()) \(Text("left").foregroundStyle(Color.textSecondary))")
-                    .textStyle(.title).foregroundStyle(Color.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
-            }
-            TickBar(fraction: Double(line.used.paise) / Double(max(1, line.limit.paise)), color: .accentText)
-            Text("\(line.used.formatted()) used of \(line.limit.formatted())")
-                .textStyle(.caption).foregroundStyle(Color.textSecondary).lineLimit(2, reservesSpace: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -227,18 +111,6 @@ private struct KindChoices: View {
     }
 
     private func row(_ title: String, _ detail: String, _ symbol: String, _ color: Color) -> some View {
-        Button(action: onPick) {
-            HStack(spacing: 12) {
-                IconTile(symbol: symbol, color: color, shape: .round)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary)
-                    Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary)
-                }
-                Spacer()
-            }
-            .frame(minHeight: 60)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        ChoiceRow(title: title, detail: detail, symbol: symbol, color: color, action: onPick)
     }
 }

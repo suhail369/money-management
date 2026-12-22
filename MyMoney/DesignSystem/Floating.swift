@@ -55,10 +55,10 @@ struct AddButton: View {
                 withAnimation(.snappy(duration: 0.2)) { isPressed = pressing }
             }
             .accessibilityElement()
-            .accessibilityLabel("Add expense")
+            .accessibilityLabel("Add")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, onTap)
-            .accessibilityAction(named: "Income, transfer or refund", onHold)
+            .accessibilityAction(named: "More choices", onHold)
     }
 }
 

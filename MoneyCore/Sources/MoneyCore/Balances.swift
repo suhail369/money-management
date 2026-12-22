@@ -81,6 +81,13 @@ extension Ledger {
         return self.account(account)?.group == .creditCard ? availableIn(entry, side) : Self.moneyIn(entry, side)
     }
 
+    /// What an entry changes across these accounts together. Moving money between two of them only costs the fee.
+    public func effect(of entry: LedgerEntry, on accountIDs: Set<UUID>) -> Money {
+        var total = accountIDs.contains(entry.accountID) ? effect(of: entry, .from) : .zero
+        if let to = entry.toAccountID, accountIDs.contains(to) { total += effect(of: entry, .to) }
+        return total
+    }
+
     // MARK: Accounts
 
     /// Money in an account, or nil when it was never confirmed. Cards use `creditLine` instead.
