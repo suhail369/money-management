@@ -149,6 +149,63 @@ import Testing
         #expect(try open(container).ledger.plans == [plan])
     }
 
+    /// Like an entry a repeat added: once deleted, it doesn't come back by itself.
+    @Test func aDeletedInstalmentStaysDeleted() throws {
+        let container = try MoneyStore.container(at: nil)
+        let store = try makeStore(container: container)
+        clock.now = Day(2027, 2, 25).date()
+        store.refreshToday()
+        let plan = try store.plan(from: draft(day: today))
+        try store.save(plan)
+        #expect(numbers(store) == [1, 2, 3])
+        let second = try #require(store.ledger.entries.first { $0.emi?.number == 2 }), undo = store.undo(of: second.id)
+        try store.delete(entryID: second.id)
+        store.refreshToday()
+        #expect(numbers(store) == [1, 3])
+        #expect(try numbers(open(container)) == [1, 3])
+        // The price is still blocked, and the others still come.
+        #expect(try left(open(container)) == Money(rupees: 20_000 - 415 * 2 + 415))
+        let backup = try Backup(data: store.backup().data()), restored = try open(MoneyStore.container(at: nil))
+        #expect(backup == store.backup())
+        try restored.restore(backup)
+        #expect(numbers(restored) == [1, 3])
+        clock.now = Day(2027, 3, 25).date()
+        restored.refreshToday()
+        #expect(numbers(restored) == [1, 3, 4])
+
+        try undo()
+        #expect(numbers(store) == [1, 2, 3])
+        store.refreshToday()
+        #expect(numbers(store) == [1, 2, 3, 4])
+        #expect(store.ledger.plans == [plan])
+        #expect(try numbers(open(container)) == [1, 2, 3, 4])
+    }
+
+    /// The bank may take another amount one month.
+    @Test func undoKeepsWhatWasChangedInOneInstalment() throws {
+        let container = try MoneyStore.container(at: nil), store = try makeStore(container: container), plan = try store.plan(from: draft())
+        try store.save(plan)
+        var change = store.ledger.draft(editing: try #require(store.ledger.entries.first))
+        (change.amount, change.accountID, change.categoryID) = (Money(rupees: 5_500), bank.id, home.id)
+        try store.save(store.entry(from: change))
+        let before = store.ledger.entries, undo = store.undo(of: plan.id)
+        try store.delete(entryID: plan.id)
+        try undo()
+        #expect(store.ledger.entries == before && store.ledger.plans == [plan])
+        #expect(try open(container).ledger.entries == before)
+    }
+
+    /// The Undo of one instalment can still be there when the whole EMI goes.
+    @Test func anInstalmentComesBackAsAnEntryWithoutItsEMI() throws {
+        let store = try makeStore(), plan = try store.plan(from: draft())
+        try store.save(plan)
+        let first = try #require(store.ledger.entries.first), undo = store.undo(of: first.id)
+        try store.delete(entryID: first.id)
+        try store.delete(entryID: plan.id)
+        try undo()
+        #expect(store.ledger.entries.map(\.emi) == [nil] && store.ledger.entries.map(\.amount) == [first.amount])
+    }
+
     @Test func undoOfSomethingNewRemovesIt() throws {
         let store = try makeStore()
         let plan = try store.plan(from: draft())

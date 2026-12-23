@@ -217,12 +217,14 @@ public final class MoneyStore {
             place = id
         }
         let before = backup(), left = ledger.removing(accountID, removal ?? .withEntries)
-        let kept = Dictionary(uniqueKeysWithValues: left.entries.map { ($0.id, $0) }), own = ledger.entries.filter { $0.accountID == accountID || $0.toAccountID == accountID }
+        let kept = Dictionary(uniqueKeysWithValues: left.entries.map { ($0.id, $0) }), own = ledger.entries.filter { kept[$0.id] != $0 }
         try change(entries: .edited(put: own.compactMap { kept[$0.id] }, removed: Set(own.map(\.id)))) {
             for record in try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.accountID == accountID || $0.toAccountID == accountID })) {
                 if let entry = kept[record.id] { record.update(entry) } else { context.delete(record) }
             }
-            for record in try context.fetch(FetchDescriptor<EMIPlanRecord>(predicate: #Predicate { $0.cardID == accountID })) {
+            // On other accounts only instalments change, when their EMI goes.
+            try put(own.filter { !$0.uses(accountID) }.compactMap { kept[$0.id] })
+            for record in try context.fetch(FetchDescriptor<EMIPlanRecord>()) where left.plan(record.id) != record.value {
                 if let plan = left.plan(record.id) { record.update(plan) } else { context.delete(record) }
             }
             for old in ledger.repeats where old.entry.uses(accountID) {
@@ -568,16 +570,26 @@ public final class MoneyStore {
             try put(entries)
             for id in plans { try remove(EMIPlanRecord.self, where: #Predicate { $0.id == id }) }
             for id in instalments { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
+            for link in entries.compactMap(\.emi) { try setSkipped(link, false) }
         }
     }
 
     /// Adds something bought on EMI, or replaces the EMI or purchase it was made from. Its instalments up to today are entries.
-    public func save(_ plan: EMIPlan) throws {
+    public func save(_ plan: EMIPlan) throws { try save(plan, with: []) }
+
+    /// `instalments` are the ones to bring back as they were. The others are made from the plan.
+    private func save(_ plan: EMIPlan, with instalments: [LedgerEntry]) throws {
         try requireAccounts(plan.cardID)
         var plan = plan
         plan.categoryID = existing(plan.categoryID)
         let id = plan.id
-        let due = plan.missingEntries(posted: [], through: today)
+        // One on an account that is gone is made again, on the card.
+        let old = instalments.filter { ledger.account($0.accountID) != nil }.map { entry in
+            var entry = entry
+            entry.categoryID = existing(entry.categoryID)
+            return entry
+        }
+        let due = old + plan.missingEntries(posted: old, through: today)
         let gone = instalmentIDs(of: id).union([id]).subtracting(due.map(\.id))
         try change(entries: .edited(put: due, removed: gone)) {
             if let record = try record(EMIPlanRecord.self, where: #Predicate { $0.id == id }) { record.update(plan) } else { context.insert(EMIPlanRecord(plan)) }
@@ -592,6 +604,7 @@ public final class MoneyStore {
         try requireAccounts(entry.accountID, entry.toAccountID)
         var entry = entry
         entry.categoryID = existing(entry.categoryID)
+        if let link = entry.emi, ledger.plan(link.planID) == nil { entry.emi = nil }
         return entry
     }
 
@@ -617,11 +630,20 @@ public final class MoneyStore {
 
     /// Deletes an entry, or something bought on EMI with all its instalments.
     public func delete(entryID: UUID) throws {
-        let gone = instalmentIDs(of: entryID).union([entryID])
+        let gone = instalmentIDs(of: entryID).union([entryID]), link = ledger.entries.first { $0.id == entryID }?.emi
         try change(entries: .edited(put: [], removed: gone)) {
+            if let link { try setSkipped(link, true) }
             try remove(EMIPlanRecord.self, where: #Predicate { $0.id == entryID })
             for id in gone { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
         }
+    }
+
+    /// A deleted instalment would be added again otherwise.
+    private func setSkipped(_ link: EMILink, _ isSkipped: Bool) throws {
+        guard var plan = ledger.plan(link.planID), plan.skipped.contains(link.number) != isSkipped else { return }
+        if isSkipped { plan.skipped.insert(link.number) } else { plan.skipped.remove(link.number) }
+        let id = plan.id
+        try record(EMIPlanRecord.self, where: #Predicate { $0.id == id })?.update(plan)
     }
 
     /// Every picture that something needs now.
@@ -642,7 +664,10 @@ public final class MoneyStore {
 
     /// Ask before a change. It brings back what was saved under this ID, an entry or an EMI, or removes it if there was nothing.
     public func undo(of id: UUID) -> @MainActor () throws -> Void {
-        if let plan = ledger.plan(id) { return { try self.save(plan) } }
+        if let plan = ledger.plan(id) {
+            let instalments = ledger.entries.filter { $0.emi?.planID == id }
+            return { try self.save(plan, with: instalments) }
+        }
         if let entry = ledger.entries.first(where: { $0.id == id }) { return { try self.save(entry) } }
         let hadRepeat = ledger.repeats.contains { $0.id == id }
         return {
@@ -686,7 +711,10 @@ public final class MoneyStore {
     /// Ask before a change. It brings back the repeat as it was, or removes it if there was none.
     public func undo(ofRepeat id: UUID) -> @MainActor () throws -> Void {
         guard let rule = ledger.repeats.first(where: { $0.id == id }) else { return { try self.stopRepeat(id) } }
-        return { try self.save(rule) }
+        return {
+            try self.save(rule)
+            self.addWhatIsDue(tells: false)
+        }
     }
 
     private func put(_ rule: RepeatRule) throws {
@@ -708,7 +736,10 @@ public final class MoneyStore {
     }
 
     /// Also puts back one that was removed, in its old place.
-    public func save(_ star: Star) throws { try change { context.insert(StarRecord(star)) } }
+    public func save(_ star: Star) throws {
+        try requireAccounts(star.entry.accountID, star.entry.toAccountID)
+        try change { context.insert(StarRecord(star)) }
+    }
 
     public func unstar(_ id: UUID) throws { try change { try remove(StarRecord.self, where: #Predicate { $0.id == id }) } }
 

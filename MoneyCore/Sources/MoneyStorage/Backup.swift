@@ -120,6 +120,7 @@ private struct BackupFile: Codable {
     struct EMIPlanRow: Codable {
         let id: UUID, cardID: UUID, price: Int64, instalment: Int64, count: Int, firstDay: Int, purchaseDay: Int, createdAt: Date
         let categoryID: UUID?, note: String, details: String, checkpointID: UUID?, isInFigure: Bool, isImported: Bool, photoIDs: [UUID]?
+        let skipped: [Int]?
     }
     /// What a repeat or a star adds.
     struct TemplateRow: Codable {
@@ -172,7 +173,7 @@ private struct BackupFile: Codable {
             EMIPlanRow(id: $0.id, cardID: $0.cardID, price: $0.purchasePrice.paise, instalment: $0.instalmentAmount.paise, count: $0.count,
                        firstDay: $0.firstDay.stored, purchaseDay: $0.purchaseDay.stored, createdAt: $0.createdAt, categoryID: $0.categoryID, note: $0.note,
                        details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported,
-                       photoIDs: $0.photoIDs.isEmpty ? nil : $0.photoIDs)
+                       photoIDs: $0.photoIDs.isEmpty ? nil : $0.photoIDs, skipped: $0.skipped.isEmpty ? nil : $0.skipped.sorted())
         }
         bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
         repeats = backup.repeats.map {
@@ -211,10 +212,12 @@ private extension Backup {
         }
         plans = try (file.emiPlans ?? []).map { row in
             guard (1...EMIPlan.maxCount).contains(row.count) else { throw BackupError.damaged }
-            return EMIPlan(id: row.id, cardID: row.cardID, purchasePrice: try money(row.price), instalmentAmount: try money(row.instalment), count: row.count,
+            var plan = EMIPlan(id: row.id, cardID: row.cardID, purchasePrice: try money(row.price), instalmentAmount: try money(row.instalment), count: row.count,
                            firstDay: try day(row.firstDay), purchaseDay: try day(row.purchaseDay), createdAt: row.createdAt, categoryID: row.categoryID,
                            note: row.note, details: row.details, photoIDs: row.photoIDs ?? [], choice: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFigure) },
                            isImported: row.isImported)
+            plan.skipped = Set(row.skipped ?? [])
+            return plan
         }
         billAnswers = try (file.bills ?? []).map {
             BillAnswer(cardID: $0.cardID, month: try month($0.month), amount: try $0.amount.map(money), dueDay: try $0.dueDay.map(day), isPaid: $0.isPaid)

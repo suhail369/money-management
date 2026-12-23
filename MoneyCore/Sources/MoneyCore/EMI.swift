@@ -63,6 +63,8 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
     public var photoIDs: [UUID]
     public var choice: InclusionChoice?
     public var isImported: Bool
+    /// Instalments the user deleted, so they aren't added again.
+    public var skipped: Set<Int> = []
 
     public init(id: UUID = UUID(), cardID: UUID, purchasePrice: Money, instalmentAmount: Money, count: Int, firstDay: Day,
                 purchaseDay: Day, createdAt: Date, categoryID: UUID? = nil, note: String = "", details: String = "",
@@ -124,7 +126,7 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
     /// Instalments due by `day` that have no entry yet. IDs are fixed per instalment, so posting twice can't duplicate.
     public func missingEntries(posted: [LedgerEntry], through day: Day) -> [LedgerEntry] {
         let done = Set(posted.compactMap { $0.emi?.planID == id ? $0.emi?.number : nil })
-        return instalments.filter { $0.day <= day && !done.contains($0.number) }.map { instalment in
+        return instalments.filter { $0.day <= day && !done.contains($0.number) && !skipped.contains($0.number) }.map { instalment in
             LedgerEntry(id: entryID(instalment.number), kind: .expense, day: instalment.day, createdAt: createdAt,
                         amount: instalment.amount, accountID: cardID, categoryID: categoryID, note: note, details: details,
                         emi: EMILink(planID: id, number: instalment.number))

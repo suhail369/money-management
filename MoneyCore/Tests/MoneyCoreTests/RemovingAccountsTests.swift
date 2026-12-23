@@ -40,6 +40,26 @@ import Testing
     }
 
     /// The other side of a transfer goes too, so a balance can change. Whoever deletes must hear that.
+    /// It was paid from somewhere else, so it stays there as an ordinary entry.
+    @Test func anInstalmentOnAnotherAccountOutlivesItsEMI() {
+        let plan = plan(red), instalments = plan.missingEntries(posted: [], through: today)
+        var moved = instalments[0]
+        moved.accountID = bank.id
+        let after = ledger([moved] + instalments.dropFirst(), plans: [plan]).removing(red.id, .withEntries)
+        #expect(after.entries.map(\.id) == [moved.id] && after.entries.map(\.emi) == [nil])
+        #expect(after.plans.isEmpty)
+    }
+
+    /// Otherwise the app would add it again, on the card.
+    @Test func anInstalmentThatGoesWithAnotherAccountStaysGone() {
+        let plan = plan(red), instalments = plan.missingEntries(posted: [], through: today)
+        var moved = instalments[0]
+        moved.accountID = bank.id
+        let after = ledger([moved] + instalments.dropFirst(), plans: [plan]).removing(bank.id, .withEntries)
+        #expect(after.plans.map(\.skipped) == [[1]])
+        #expect(after.plans[0].missingEntries(posted: after.entries, through: today).isEmpty)
+    }
+
     @Test func saysWhichFiguresChange() {
         let start = Day(2026, 12, 1)
         let before = ledger([entry(2_000, bank, .transfer, to: red, day: Day(2026, 12, 10)), entry(500, cash)],

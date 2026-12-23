@@ -81,6 +81,16 @@ import Testing
         try expectRefused(store, undo)
     }
 
+    /// It would never be shown, so nobody could take it away again.
+    @Test func aStarStaysAwayWithoutItsAccount() throws {
+        let store = try makeStore(), star = Star(addedAt: clock.now, entry: EntryTemplate(kind: .expense, amount: Money(rupees: 20), accountID: bank.id))
+        try store.save(star)
+        try store.unstar(star.id)
+        try store.delete(accountID: bank.id)
+        #expect(throws: StoreError.accountGone) { try store.save(star) }
+        #expect(store.stars.isEmpty)
+    }
+
     /// Losing the entry would be worse than losing its category.
     @Test func withoutItsCategoryItComesBackWithNone() throws {
         let store = try makeStore(), entry = draft(bank)

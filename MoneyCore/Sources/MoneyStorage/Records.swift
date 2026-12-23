@@ -170,6 +170,8 @@ import SwiftData
     var checkpointID: UUID?
     var isInFigure = false
     var isImported = false
+    /// Numbers of the instalments that were deleted, such as `2,5`.
+    var skipped = ""
 
     init(_ plan: EMIPlan) {
         id = plan.id
@@ -189,15 +191,18 @@ import SwiftData
         details = plan.details
         photos = PhotoRecord.text(of: plan.photoIDs)
         isImported = plan.isImported
+        skipped = plan.skipped.sorted().map(String.init).joined(separator: ",")
         set(plan.choice)
     }
 
     func set(_ choice: InclusionChoice?) { (checkpointID, isInFigure) = (choice?.checkpointID, choice?.isIncluded ?? false) }
 
     var value: EMIPlan {
-        EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
+        var plan = EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
                 firstDay: Day(stored: firstDay), purchaseDay: Day(stored: purchaseDay), createdAt: createdAt, categoryID: categoryID, note: note,
                 details: details, photoIDs: PhotoRecord.ids(in: photos), choice: checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFigure) }, isImported: isImported)
+        plan.skipped = Set(skipped.split(separator: ",").compactMap { Int($0) })
+        return plan
     }
 }
 

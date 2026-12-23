@@ -42,16 +42,27 @@ extension Ledger {
     /// Everything that is left without this account.
     public func removing(_ accountID: UUID, _ removal: AccountRemoval) -> Ledger {
         let place: UUID? = if case .movingEntries(let id) = removal { id } else { nil }
+        var plans = plans.compactMap { $0.moved(from: accountID, to: place) }
+        let planIDs = Set(plans.map(\.id))
+        // One that goes with this account, but not its EMI on another card, must not be added again.
+        for link in entries.filter({ $0.moved(from: accountID, to: place) == nil }).compactMap(\.emi) {
+            if let index = plans.firstIndex(where: { $0.id == link.planID }) { plans[index].skipped.insert(link.number) }
+        }
         return Ledger(accounts: accounts.filter { $0.id != accountID },
                       groups: groups.filter { group in accounts.contains { $0.id != accountID && $0.limitGroupID == group.id } },
-                      entries: entries.compactMap { $0.moved(from: accountID, to: place) },
+                      entries: entries.compactMap { entry in
+                          var entry = entry.moved(from: accountID, to: place)
+                          // An instalment that was paid from another account stays there, without its EMI.
+                          if let link = entry?.emi, !planIDs.contains(link.planID) { entry?.emi = nil }
+                          return entry
+                      },
                       checkpoints: checkpoints.filter { checkpoint in
                           switch checkpoint.target {
                           case .account(let id), .cardOwed(let id): id != accountID
                           case .limitGroup(let id): accounts.contains { $0.id != accountID && $0.limitGroupID == id }
                           }
                       },
-                      plans: plans.compactMap { $0.moved(from: accountID, to: place) },
+                      plans: plans,
                       billAnswers: billAnswers.filter { $0.cardID != accountID },
                       repeats: repeats.compactMap { $0.moved(from: accountID, to: place) })
     }
@@ -69,7 +80,7 @@ extension Ledger {
 // Each is nil when nothing is left of it: there is no other place, or it would go from an account to itself.
 
 extension LedgerEntry {
-    func uses(_ accountID: UUID) -> Bool { self.accountID == accountID || toAccountID == accountID }
+    public func uses(_ accountID: UUID) -> Bool { self.accountID == accountID || toAccountID == accountID }
 
     func moved(from old: UUID, to new: UUID?) -> LedgerEntry? {
         guard uses(old) else { return self }

@@ -169,7 +169,9 @@ import Testing
         #expect(store.ledger.entries.filter { $0.accountID == cash.id }.map(\.amount) == [Money(rupees: 13_000), Money(rupees: 13_000)])
         #expect(store.ledger.entries.filter { $0.accountID == bank.id }.count == 2)
         try undo()
-        #expect(store.ledger.repeats == [old])
+        // As it was, and it has added what it would have added meanwhile.
+        let back = try #require(store.ledger.repeats.first)
+        #expect(back.entry == old.entry && back.frequency == old.frequency && back.start == old.start && back.doneThrough == store.today)
     }
 
     @Test func aRepeatNeedsWhatAnEntryNeeds() throws {
@@ -205,6 +207,17 @@ import Testing
     }
 
     // MARK: Accounts and categories it uses
+
+    /// The repeat that comes back is as it was some days ago.
+    @Test func aLateUndoAddsWhatCameDueMeanwhile() throws {
+        let container = try MoneyStore.container(at: nil), store = try makeStore(container: container)
+        let entry = try add(draft(20, .daily), to: store), undo = store.undo(ofRepeat: entry.id)
+        try store.stopRepeat(entry.id)
+        go(to: today.adding(days: 2), store)
+        try undo()
+        #expect(days(store) == [today.adding(days: 1), today.adding(days: 2)])
+        #expect(try days(open(container)) == days(store))
+    }
 
     @Test func aHiddenAccountIsSkippedAndNotCaughtUp() throws {
         let store = try makeStore()
