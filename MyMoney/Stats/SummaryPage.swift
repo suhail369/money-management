@@ -116,7 +116,7 @@ struct SummaryPage: View {
 
     private func introduction(_ summary: MonthSummary) -> String {
         if !summary.knowsUsual { return "Ideas appear once there are three full months to compare with." }
-        return summary.ideas.isEmpty ? "No ideas for \(month.name). What you can avoid stayed close to your usual." : "What each could save in a month, going by your own earlier months."
+        return summary.ideas.isEmpty ? "No ideas for \(month.name). What you buy often didn't cost much more than usual." : "What each could save in a month, going by your own earlier months."
     }
 }
 
