@@ -98,7 +98,7 @@ struct PayBillView: View {
                         .tint(.accent)
                         .card(padding: 14)
                     }
-                    AlreadyInCard(day: day, fromID: bank?.id, toID: card?.id, isInFrom: $isInBank, isInTo: $isInCard)
+                    AlreadyInCard(kind: .transfer, day: day, fromID: bank?.id, toID: card?.id, isInFrom: $isInBank, isInTo: $isInCard)
                 }
                 .padding(.horizontal, Metrics.margin)
             }

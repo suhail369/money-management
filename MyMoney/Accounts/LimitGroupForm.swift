@@ -79,11 +79,15 @@ struct LimitFields: View {
 
 /// Row with a tick, for choosing several things.
 struct CheckRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     var detail: String?
     var trailing: String?
     let isOn: Bool
     let onToggle: () -> Void
+
+    /// Two lines of very large text hold only a few words.
+    private var lines: Int? { textSize.isAccessibilitySize ? nil : 2 }
 
     var body: some View {
         Button(action: onToggle) {
@@ -91,8 +95,8 @@ struct CheckRow: View {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22)).foregroundStyle(isOn ? Color.accentText : .textLargeMuted).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(2)
-                    if let detail { Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(2) }
+                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(lines)
+                    if let detail { Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(lines) }
                 }
                 Spacer(minLength: 8)
                 if let trailing { Text(trailing).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1).layoutPriority(1) }

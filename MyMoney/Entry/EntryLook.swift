@@ -66,7 +66,9 @@ extension MoneyStore {
         case .becomes(let figure):
             if account.group.isDebt { return "You'll owe \((-figure).formatted()) on \(name)" }
             return "\(name) will have \(figure.formatted())\(account.group == .creditCard ? " left" : "")"
-        case .alreadyIn(let figure): return "Already counted in \(name)'s \((account.group.isDebt ? -figure : figure).formatted())"
+        case .alreadyIn(let figure):
+            if account.group.isDebt { return "You still owe \((-figure).formatted()) on \(name)" }
+            return "\(name) stays at \(figure.formatted())\(account.group == .creditCard ? " left" : "")"
         case .later: return "\(name) changes on \(day.title(today: today))"
         }
     }

@@ -351,7 +351,7 @@ struct EntryForm: View {
             }
         }
         if rule == nil {
-            AlreadyInCard(day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
+            AlreadyInCard(kind: draft.kind, day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
                           isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure).padding(.top, 14)
         }
     }
@@ -590,6 +590,7 @@ private struct FeeForm: View {
 /// Asked only when an entry is dated the day a figure was confirmed.
 struct AlreadyInCard: View {
     @Environment(MoneyStore.self) private var store
+    let kind: EntryKind
     let day: Day
     let fromID: UUID?
     var toID: UUID?
@@ -597,29 +598,41 @@ struct AlreadyInCard: View {
     @Binding var isInTo: Bool
 
     var body: some View {
-        let sides = [(fromID, $isInFrom), (toID, $isInTo)].compactMap { id, isIn in question(id).map { (text: $0, isIn: isIn) } }
+        let sides = [(LedgerEntry.Side.from, $isInFrom), (.to, $isInTo)].compactMap { side, isIn in
+            question(side, isIn: isIn.wrappedValue).map { (text: $0, isIn: isIn) }
+        }
         if !sides.isEmpty {
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {
                 ForEach(sides, id: \.text.title) { side in
                     CheckRow(title: side.text.title, detail: side.text.detail, isOn: side.isIn.wrappedValue) { side.isIn.wrappedValue.toggle() }
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 4)
+            .padding(.vertical, 10)
             .card(padding: 0)
         }
     }
 
-    private func question(_ id: UUID?) -> (title: String, detail: String)? {
-        guard let account = store.ledger.account(id), store.asksIfIncluded(accountID: account.id, day: day),
+    /// The title says when to tick it, the detail what happens to the figure.
+    private func question(_ side: LedgerEntry.Side, isIn: Bool) -> (title: String, detail: String)? {
+        guard let account = store.ledger.account(side == .from ? fromID : toID), store.asksIfIncluded(accountID: account.id, day: day),
               let checkpoint = store.ledger.decidingCheckpoint(for: account.id) else { return nil }
         let when = switch day.days(until: store.today) {
         case 0: "today"
         case 1: "yesterday"
         default: "on \(day.title(today: store.today))"
         }
-        let amount = account.group.isDebt ? -checkpoint.amount : checkpoint.amount
-        return ("Already in \(store.title(for: checkpoint.target))'s \(account.group == .creditCard ? "limit" : "balance")",
-                "Tick if the \(amount.formatted()) you set \(when) had it")
+        let figure = account.group == .creditCard ? "limit left" : "balance"
+        let title = switch kind {
+        case .expense: "I paid this before I set the \(figure)"
+        case .income, .refund: "I got this before I set the \(figure)"
+        // Both accounts can ask. The name comes last, because a long one is cut off.
+        case .transfer:
+            "\(side == .from ? "I sent this" : "It arrived") before I set the \(figure) \(account.group == .creditCard ? "on" : "of") \(store.title(for: checkpoint.target))"
+        }
+        // What is owed on a loan goes the other way.
+        let amount = (account.group.isDebt ? -checkpoint.amount : checkpoint.amount).formatted()
+        let isLess = (side == .from && (kind == .expense || kind == .transfer)) != account.group.isDebt
+        return (title, isIn ? "The \(amount) you set \(when) stays the same" : "It \(isLess ? "comes off" : "adds to") the \(amount) you set \(when)")
     }
 }
