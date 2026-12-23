@@ -22,7 +22,7 @@ struct LockScreen: View {
             Spacer()
             if isLocked {
                 let method = LockMethod.current
-                Button("Unlock with \(method == .passcode ? "your passcode" : method.name)") { Task { await locker.unlock() } }
+                Button("Unlock with \(method == .passcode ? "your passcode" : method.name)") { locker.unlock() }
                     .buttonStyle(.pill())
                     .disabled(locker.isAsking)
             }

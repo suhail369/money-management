@@ -9,17 +9,12 @@ import SwiftUI
 final class Locker {
     private enum Key { static let isOn = "lockIsOn", delay = "lockDelay" }
 
-    private(set) var lock = AppLock()
-    /// Why the last try failed. Nil when it was only cancelled.
-    private(set) var problem: String?
-    /// The question on screen now.
-    private var question: LAContext?
+    private var flow = LockFlow()
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var cover: UIWindow?
-    @ObservationIgnored private var isInUse = false
-    /// Asks by itself once after opening the app. More often would never let go of someone who cancels.
-    @ObservationIgnored private var asksWhenInUse = false
+    /// The question on screen now.
+    @ObservationIgnored private var context: LAContext?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -32,49 +27,49 @@ final class Locker {
         center.addObserver(self, selector: #selector(leave), name: UIScene.didEnterBackgroundNotification, object: nil)
     }
 
-    var isAsking: Bool { question != nil }
+    var lock: AppLock { flow.lock }
+    var problem: String? { flow.problem }
+    var isAsking: Bool { flow.isAsking }
 
     var delay: AppLock.Delay {
         get { lock.delay }
-        set {
-            lock.delay = newValue
-            defaults.set(newValue.rawValue, forKey: Key.delay)
+        set { send(.delayChosen(newValue)) }
+    }
+
+    func unlock() { send(.unlockTapped) }
+
+    func turn(on: Bool) { send(.switched(on: on)) }
+
+    private func send(_ event: LockFlow.Event) {
+        let before = lock, effect = flow.take(event)
+        // Only what the user changed. After opening the app these are what was just read.
+        if case .connected = event {} else { remember(insteadOf: before) }
+        refresh()
+        switch effect {
+        case .ask(let purpose, let number): Task { send(await ask(purpose, number)) }
+        case .withdraw:
+            context?.invalidate()
+            context = nil
+        case nil: break
         }
     }
 
-    func unlock() async {
-        guard lock.isLocked, await isOwner(reason: "Unlock MyMoney") else { return }
-        lock.unlock()
-        refresh()
+    private func remember(insteadOf before: AppLock) {
+        if lock.isOn != before.isOn { defaults.set(lock.isOn, forKey: Key.isOn) }
+        if lock.delay != before.delay { defaults.set(lock.delay.rawValue, forKey: Key.delay) }
     }
 
-    /// Asks first. Turning it on then shows that unlocking works, and nobody else can turn it off.
-    func turn(on: Bool) async {
-        guard await isOwner(reason: on ? "Turn on the lock" : "Turn off the lock") else { return }
-        lock.turn(on: on)
-        defaults.set(lock.isOn, forKey: Key.isOn)
-        refresh()
-    }
-
-    private func isOwner(reason: String) async -> Bool {
-        guard question == nil else { return false }
+    private func ask(_ purpose: LockFlow.Purpose, _ number: Int) async -> LockFlow.Event {
         let context = LAContext()
-        question = context
-        problem = nil
+        self.context = context
+        let reason = switch purpose {
+        case .unlock: "Unlock MyMoney"
+        case .turn(let on): on ? "Turn on the lock" : "Turn off the lock"
+        }
         do {
             try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-            // An answer that comes after the app was left doesn't count.
-            guard question === context else { return false }
-            question = nil
-            return true
-        } catch {
-            if question === context {
-                question = nil
-                problem = Self.text(for: error)
-                refresh()
-            }
-            return false
-        }
+            return .confirmed(number: number)
+        } catch { return .refused(number: number, problem: Self.text(for: error)) }
     }
 
     private static func text(for error: Error) -> String? {
@@ -91,47 +86,27 @@ final class Locker {
     @objc private func connect(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene else { return }
         // Read here, not at launch: iOS can start the app early, when its settings can't be read yet.
-        lock = AppLock(isOn: defaults.bool(forKey: Key.isOn), delay: AppLock.Delay(rawValue: defaults.integer(forKey: Key.delay)) ?? .rightAway)
-        asksWhenInUse = true
+        let isOn = defaults.bool(forKey: Key.isOn), delay = AppLock.Delay(rawValue: defaults.integer(forKey: Key.delay)) ?? .rightAway
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.accessibilityViewIsModal = true
         window.rootViewController = UIHostingController(rootView: LockScreen().environment(self))
         cover = window
-        refresh()
+        send(.connected(isOn: isOn, delay))
     }
 
-    @objc private func comeBack() {
-        lock.comeBack(at: .now)
-        asksWhenInUse = true
-        refresh()
-    }
+    @objc private func comeBack() { send(.cameBack(.now)) }
 
-    @objc private func start() {
-        isInUse = true
-        refresh()
-        guard asksWhenInUse else { return }
-        asksWhenInUse = false
-        Task { await unlock() }
-    }
+    @objc private func start() { send(.started) }
 
-    @objc private func pause() {
-        isInUse = false
-        refresh()
-    }
+    @objc private func pause() { send(.paused) }
 
-    @objc private func leave() {
-        question?.invalidate()
-        question = nil
-        lock.leave(at: .now)
-        refresh()
-    }
+    @objc private func leave() { send(.left(.now)) }
 
     private func refresh() {
         guard let cover else { return }
         let appWindows = cover.windowScene?.windows.filter { $0 !== cover } ?? []
-        // The question itself also takes the app out of use.
-        let hides = lock.hides(isInUse: isInUse || isAsking)
+        let hides = flow.hides
         cover.isHidden = !hides
         if hides {
             // The keyboard would stay above the cover, and it suggests words that were just typed.

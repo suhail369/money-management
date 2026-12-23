@@ -306,6 +306,21 @@ Money-manager/
 
 **Private data:** `Example-photos/`, exports and backups are listed in `.gitignore` before the first commit, so your finances never enter the code history.
 
+## How changes work
+
+Everything stored is one plain value, `MoneyState`. Every change is an event, such as "entry deleted" or "import saved". One function, `MoneyState.after(event, at: moment)`, works out what is stored next. It gets the time and any new ID from outside, so the same events always give the same result. `MoneyStore` saves only the difference, all of it or none, and shows it only once it is saved.
+
+- **Undo** is made of events too. It is checked when it is tapped, not when it was made, and several events of one Undo are saved together.
+- **Import, restore, daily backup and lock** are state machines: `ImportFlow`, `RestoreFlow`, `BackupFlow` and `LockFlow`. Each has one state, takes events, and asks for files, the database or Face ID with an effect. An event that doesn't fit the state is ignored, such as a second tap or an answer that comes too late.
+- **Daily backup** saves one file at a time and reads it back. What changes meanwhile is saved right after it, before iOS may stop the app. One that was cut off is made again at the next opening.
+- **Simple screens stay simple.** Forms, lists and filters keep their own few values. They have no waiting, no failures and nothing that can come in the wrong order, so a state machine would only add code.
+
+**Simulation.** `World` lives random lives of the app: it adds, changes, deletes, imports, restores, taps Undo late, lets days pass, fills the disk and kills the app while it saves. After every step it checks the rules, such as "what is shown is what is stored". One seed gives one life, down to every ID, so a broken rule can be looked at again. `FlowWorld` does the same for the state machines, with answers that come late or in another order. A normal test run has 12 lives. For more:
+
+```
+SIMULATED_LIVES=2000 SIMULATED_STEPS=300 swift test --package-path MoneyCore --filter SimulationTests
+```
+
 ## Stages
 
 ### Stage 1: daily use (this plan)

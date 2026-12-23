@@ -243,4 +243,106 @@ import Testing
         try newPhone.restore(await newPhone.open(folder.appending(path: names(folder)[0])).backup)
         #expect(empty.backup() == store.backup())
     }
+
+    // MARK: While a backup is being saved
+
+    /// Waits before the first file is written, like a folder of an app that takes its time.
+    nonisolated static func slow(_ gate: DispatchSemaphore, _ started: DispatchSemaphore) -> Disk {
+        let writes = Mutex(0)
+        var disk = Disk()
+        disk.write = { [write = disk.write] data, file in
+            if writes.withLock({ count in count += 1; return count == 1 }) {
+                started.signal()
+                gate.wait()
+            }
+            try write(data, file)
+        }
+        return disk
+    }
+
+    func wait(for started: DispatchSemaphore) async { await Task.detached { started.waitSoon() }.value }
+
+    /// The app is left while the backup of opening it is still being saved.
+    @Test func whatChangedMeanwhileIsSavedToo() async throws {
+        try store.save(bank, figure: nil)
+        let (gate, started) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)), backups = makeBackups(Self.slow(gate, started))
+        let opening = Task { await backups.choose(folder) }
+        await wait(for: started)
+        #expect(backups.isRunning)
+        try store.save(Account(name: "Second", group: .bank), figure: nil)
+        let leaving = Task { await backups.run() }
+        await settle()
+        gate.signal()
+        // Only then may iOS stop the app.
+        await leaving.value
+        #expect(try accounts(in: #require(names(folder).first), of: folder) == ["Main Bank", "Second"] && names(folder).count == 1)
+        await opening.value
+        #expect(!backups.isRunning)
+    }
+
+    /// Two at the same time could put an older file over a newer one.
+    @Test func choosingTheSameFolderAgainWaitsForTheFirst() async throws {
+        try store.save(bank, figure: nil)
+        let (gate, started) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)), backups = makeBackups(Self.slow(gate, started))
+        let first = Task { await backups.choose(folder) }
+        await wait(for: started)
+        try store.save(Account(name: "Second", group: .bank), figure: nil)
+        let second = Task { await backups.choose(folder) }
+        await settle()
+        #expect(backups.isRunning && names(folder).isEmpty)
+        gate.signal()
+        await first.value
+        await second.value
+        #expect(backups.problem == nil)
+        #expect(try names(folder).map { try accounts(in: $0, of: folder).count }.sorted() == [1, 2])
+    }
+
+    @Test func turningItOffMeanwhileKeepsItOff() async throws {
+        try store.save(bank, figure: nil)
+        let (gate, started) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)), backups = makeBackups(Self.slow(gate, started))
+        let first = Task { await backups.choose(folder) }
+        await wait(for: started)
+        backups.turnOff()
+        gate.signal()
+        await first.value
+        #expect(backups.folderName == nil && backups.lastDate == nil && !backups.isRunning && makeBackups().folderName == nil)
+    }
+
+    /// The next opening makes up for it, also on the same day.
+    @Test func aBackupThatWasCutOffIsMadeAgain() async throws {
+        try store.save(bank, figure: nil)
+        await makeBackups().choose(folder)
+        try store.save(Account(name: "Second", group: .bank), figure: nil)
+        let (gate, started) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)), killed = makeBackups(Self.slow(gate, started))
+        let leaving = Task { await killed.run() }
+        await wait(for: started)
+        // The app is opened again. Nothing changed since.
+        let container = try MoneyStore.container(at: nil), again = try MoneyStore(container: container, now: { [clock] in clock.now })
+        try again.restore(store.backup())
+        let fresh = try MoneyStore(container: container, now: { [clock] in clock.now })
+        await Backups(store: fresh, folder: root.appending(path: "App"), defaults: defaults).run()
+        #expect(try accounts(in: #require(names(folder).first), of: folder) == ["Main Bank", "Second"])
+        gate.signal()
+        await leaving.value
+    }
+
+    /// The file of today holds what the restore replaced, also when it was still being saved.
+    @Test func restoringMeanwhileLeavesTheFileOfToday() async throws {
+        let empty = store.backup()
+        try store.save(bank, figure: nil)
+        let (gate, started) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)), backups = makeBackups(Self.slow(gate, started))
+        let first = Task { await backups.choose(folder) }
+        await wait(for: started)
+        try backups.restore(empty)
+        try store.save(Account(name: "New", group: .cash), figure: nil)
+        gate.signal()
+        await first.value
+        await backups.run()
+        #expect(try names(folder).map { try accounts(in: $0, of: folder) }.sorted { $0[0] < $1[0] } == [["Main Bank"], ["New"]])
+    }
+}
+
+extension DispatchSemaphore {
+    /// Never longer than a test may take.
+    func waitSoon() { _ = wait(timeout: .now() + 10) }
 }

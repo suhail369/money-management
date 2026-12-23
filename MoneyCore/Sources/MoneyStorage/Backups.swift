@@ -6,29 +6,30 @@ import Observation
 @MainActor @Observable
 public final class Backups {
     /// Nil while automatic backup is off.
-    public private(set) var folderName: String? { didSet { defaults.set(folderName, forKey: Key.folderName) } }
+    public var folderName: String? { flow.folder?.name }
     /// When the last automatic backup was saved.
-    public private(set) var lastDate: Date? { didSet { defaults.set(lastDate, forKey: Key.lastDate) } }
+    public var lastDate: Date? { flow.lastDate }
     /// Why the last automatic backup failed.
-    public private(set) var problem: String? { didSet { defaults.set(problem, forKey: Key.problem) } }
-    public private(set) var isRunning = false
+    public var problem: String? { flow.problem }
+    public var isRunning: Bool { flow.isRunning }
     /// What the last restore replaced.
     public private(set) var safetyCopy: URL?
 
-    private enum Key { static let bookmark = "backup.folder", folderName = "backup.folderName", lastDate = "backup.lastDate", lastFile = "backup.lastFile", problem = "backup.problem" }
+    private var flow: BackupFlow { didSet { if flow != oldValue { remember() } } }
+
+    private enum Key {
+        static let bookmark = "backup.folder", folderName = "backup.folderName", lastDate = "backup.lastDate", lastFile = "backup.lastFile", problem = "backup.problem",
+                   isUnfinished = "backup.isUnfinished"
+    }
 
     private struct FolderGone: LocalizedError { var errorDescription: String? { "The backup folder is gone. Change the folder, or put it back and try again." } }
-
-    private struct Saved: Sendable { let fileName, folderName: String, newBookmark: Data?, photoProblem: String? }
 
     @ObservationIgnored private let store: MoneyStore
     @ObservationIgnored private let safetyFile: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let disk: Disk
-    /// The changes that were already saved by the last automatic backup.
-    @ObservationIgnored private var savedChanges = 0
-    /// Goes up when the folder changes, so a slow backup to the old one is ignored.
-    @ObservationIgnored private var turn = 0
+    /// Saves what is asked for, one after the other.
+    @ObservationIgnored private var saving: Task<Void, Never>?
     /// Pictures that were needed when the app opened. What was deleted since can be brought back.
     @ObservationIgnored private let photosOnOpening: (ids: Set<UUID>, date: Date)
 
@@ -41,9 +42,9 @@ public final class Backups {
         (self.store, self.defaults, self.disk) = (store, defaults, disk)
         photosOnOpening = (store.photoIDs, store.date)
         safetyFile = folder.appending(path: "Before restore.\(Backup.fileExtension)")
-        folderName = defaults.string(forKey: Key.folderName)
-        lastDate = defaults.object(forKey: Key.lastDate) as? Date
-        problem = defaults.string(forKey: Key.problem)
+        flow = BackupFlow(folder: defaults.data(forKey: Key.bookmark).map { BackupFlow.Folder(bookmark: $0, name: defaults.string(forKey: Key.folderName) ?? "") },
+                          lastDate: defaults.object(forKey: Key.lastDate) as? Date, lastFile: defaults.string(forKey: Key.lastFile),
+                          problem: defaults.string(forKey: Key.problem), isUnfinished: defaults.bool(forKey: Key.isUnfinished))
         safetyCopy = FileManager.default.fileExists(atPath: safetyFile.path) ? safetyFile : nil
     }
 
@@ -51,51 +52,47 @@ public final class Backups {
 
     /// Uses this folder from now on, and saves the first backup there.
     public func choose(_ folder: URL) async {
-        turnOff()
         let isOpen = folder.startAccessingSecurityScopedResource()
         defer { if isOpen { folder.stopAccessingSecurityScopedResource() } }
-        do {
-            defaults.set(try folder.bookmarkData(), forKey: Key.bookmark)
-            folderName = folder.lastPathComponent
-            await run()
-        } catch {
-            problem = error.localizedDescription
-        }
+        do { await send(.folderChosen(try folder.bookmarkData(), name: folder.lastPathComponent, need)) } catch { await send(.folderRefused(error.localizedDescription)) }
     }
 
     /// Backups already saved stay in the folder.
-    public func turnOff() {
-        turn += 1
-        isRunning = false
-        for key in [Key.bookmark, Key.lastFile] { defaults.removeObject(forKey: key) }
-        (folderName, lastDate, problem) = (nil, nil, nil)
-    }
+    public func turnOff() { _ = flow.take(.turnedOff) }
 
     /// Saves a backup if today has none yet, or something changed since. Call when the app opens and when it is left.
-    public func run() async {
-        guard !isRunning, isDue, let bookmark = defaults.data(forKey: Key.bookmark) else { return }
-        isRunning = true
-        let (turn, changes, today, last) = (turn, store.changes, store.today, defaults.string(forKey: Key.lastFile))
+    /// Returns when everything is saved, also when another one was being saved already.
+    public func run() async { await send(.asked(need)) }
+
+    private var need: BackupFlow.Need { BackupFlow.Need(changes: store.changes, day: store.today, isEmpty: store.isEmpty) }
+
+    private func send(_ event: BackupFlow.Event) async {
+        if let first = flow.take(event) {
+            saving = Task {
+                var next: BackupFlow.Effect? = first
+                while case .save(let job) = next { next = flow.take(await save(job)) }
+            }
+        }
+        await saving?.value
+    }
+
+    private func save(_ job: BackupFlow.Job) async -> BackupFlow.Event {
         let (backup, photos, disk) = (store.backup(), store.photos, disk)
-        let result = await Task.detached(priority: .userInitiated) { Result { try Self.save(backup, photos, bookmark: bookmark, on: today, replacing: last, disk) } }.value
-        guard turn == self.turn else { return }
-        isRunning = false
-        switch result {
-        case .success(let saved):
-            defaults.set(saved.fileName, forKey: Key.lastFile)
-            if let new = saved.newBookmark { defaults.set(new, forKey: Key.bookmark) }
-            (folderName, lastDate, problem, savedChanges) = (saved.folderName, backup.madeAt, saved.photoProblem, changes)
-        case .failure(let error):
-            problem = error.localizedDescription
+        let result = await Task.detached(priority: .userInitiated) { Result { try Self.save(backup, photos, bookmark: job.bookmark, on: job.day, replacing: job.replacing, disk) } }.value
+        return switch result {
+        case .success(let saved): .saved(saved, madeAt: backup.madeAt, need)
+        case .failure(let error): .notSaved(error.localizedDescription, need)
         }
     }
 
-    private var isDue: Bool {
-        guard !store.isEmpty else { return false }
-        return problem != nil || savedChanges != store.changes || lastDate.map { Day($0) } != store.today
+    /// For the next time the app is opened.
+    private func remember() {
+        let kept: [String: Any?] = [Key.bookmark: flow.folder?.bookmark, Key.folderName: flow.folder?.name, Key.lastDate: flow.lastDate, Key.lastFile: flow.lastFile,
+                                    Key.problem: flow.problem, Key.isUnfinished: flow.isUnfinished ? true : nil]
+        for (key, value) in kept { if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) } }
     }
 
-    private nonisolated static func save(_ backup: Backup, _ photos: PhotoStore, bookmark: Data, on day: Day, replacing last: String?, _ disk: Disk) throws -> Saved {
+    private nonisolated static func save(_ backup: Backup, _ photos: PhotoStore, bookmark: Data, on day: Day, replacing last: String?, _ disk: Disk) throws -> BackupFlow.Saved {
         try inFolder(bookmark) { folder, isOld in
             // The entries first. They matter most, and a problem with a picture mustn't stop them.
             let name = try BackupFolder(url: folder, disk: disk).save(backup.data(), on: day, replacing: last), pictures = PhotoFolder(nextToBackupsIn: folder)
@@ -107,7 +104,7 @@ public final class Backups {
             } catch {
                 photoProblem = "The photos aren't in the backup yet. \(error.localizedDescription)"
             }
-            return Saved(fileName: name, folderName: folder.lastPathComponent, newBookmark: isOld ? try? folder.bookmarkData() : nil, photoProblem: photoProblem)
+            return BackupFlow.Saved(fileName: name, folderName: folder.lastPathComponent, newBookmark: isOld ? try? folder.bookmarkData() : nil, photoProblem: photoProblem)
         }
     }
 
@@ -141,7 +138,7 @@ public final class Backups {
 
     /// Reads and checks a backup file, and looks for its pictures: in the file, on this iPhone, and in the backup folder.
     public func open(_ file: URL) async throws -> OpenedBackup {
-        let (photos, bookmark) = (store.photos, defaults.data(forKey: Key.bookmark))
+        let (photos, bookmark) = (store.photos, flow.folder?.bookmark)
         return try await Task.detached(priority: .userInitiated) {
             var opened = try OpenedBackup(PickedFile.copy(of: file))
             if !opened.missing.isEmpty { opened.missing.subtract(try photos.ids()) }
@@ -180,7 +177,7 @@ public final class Backups {
         }
         if !isEmpty { safetyCopy = safetyFile }
         // Today's file holds what was just replaced, so the next backup gets its own.
-        defaults.removeObject(forKey: Key.lastFile)
+        _ = flow.take(.restored(changes: store.changes))
         return undo
     }
 }

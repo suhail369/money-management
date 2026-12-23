@@ -15,13 +15,13 @@ struct FlowWorld<Flow: StateMachine> {
     mutating func send(_ event: Flow.Event) { if let effect = flow.take(event) { waiting.append(effect) } }
 
     /// One tap, or one answer. `check` looks at every step.
-    mutating func live(_ steps: Int, taps: [Flow.Event], answers: (Flow.Effect) -> [Flow.Event], check: (_ before: Flow, _ event: Flow.Event, _ after: FlowWorld) -> Void) {
+    mutating func live(_ steps: Int, taps: @autoclosure () -> [Flow.Event], answers: (Flow.Effect) -> [Flow.Event], check: (_ before: Flow, _ event: Flow.Event, _ after: FlowWorld) -> Void) {
         for _ in 0..<steps {
             let before = flow, event: Flow.Event
             if !waiting.isEmpty, chance(1...2) == 1 {
                 event = answers(waiting.remove(at: chance(0...waiting.count - 1))).randomElement(using: &random)!
             } else {
-                event = taps.randomElement(using: &random)!
+                event = taps().randomElement(using: &random)!
             }
             send(event)
             check(before, event, self)

@@ -9,7 +9,7 @@ struct LockSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: Binding { locker.lock.isOn } set: { isOn in Task { await locker.turn(on: isOn) } }) {
+                    Toggle(isOn: Binding { locker.lock.isOn } set: { locker.turn(on: $0) }) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Lock MyMoney").textStyle(.row).foregroundStyle(Color.textPrimary)
                             Text("Opens with \(method.asked)").textStyle(.label).foregroundStyle(Color.textSecondary)
