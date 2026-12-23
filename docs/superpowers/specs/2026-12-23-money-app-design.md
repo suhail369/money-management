@@ -48,6 +48,7 @@ This was my recommendation. Approving this plan approves it.
    - Limit used = limit − confirmed available limit + new card spends + new EMI purchases at full price − bill payments − refunds.
    - Left = limit − limit used.
    - Card dues = limit used − EMI instalments still to come. This is everything owed so far, not only the current statement.
+   - EMI can bring the dues down to zero, never below. When less of the limit is used than the EMI still to come, the bank doesn't block all of it. The card page then says the dues may be higher.
    - A card inside a shared group can also store its own amount owed (optional).
 6. **EMI**
    - Stores purchase price, instalment amount, count, start date and card.

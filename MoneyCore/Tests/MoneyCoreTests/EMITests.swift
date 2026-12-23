@@ -107,6 +107,26 @@ import Testing
         #expect(line.dues == Money(rupees: 15_000))
     }
 
+    /// Some banks don't block the whole price, so the figure they show can be less than what is still to come.
+    @Test func aLimitThatDoesNotHoldTheEMIOwesNothingLess() throws {
+        let plan = phone(day: Day(2026, 11, 23), created: Sample.at(22), terms: EMITerms(count: 12, firstDay: today))
+        let ledger = ledger(plan, [], [Sample.confirmed(.account(Sample.soloCard), rupees: 90_000)])
+        let line = try #require(ledger.creditLine(solo, on: today))
+        #expect(line.used == Money(rupees: 10_000))
+        #expect(line.emiToCome == Money(rupees: 55_000))
+        #expect(line.dues == .zero)
+        #expect(!line.holdsEMI)
+        #expect(ledger.homeTotals(on: today).cardDues == .zero)
+    }
+
+    @Test(arguments: [(used: 0, toCome: 0, dues: 0, holds: true), (-500, 0, -500, true), (-500, 1_000, -500, false),
+                      (1_000, 1_000, 0, true), (1_500, 1_000, 500, true), (999, 1_000, 0, false)])
+    func duesLeaveOutWhatIsStillToCome(used: Int64, toCome: Int64, dues: Int64, holds: Bool) {
+        let line = CreditLine(id: solo, limit: Money(rupees: 9_000), used: Money(rupees: used), emiToCome: Money(rupees: toCome))
+        #expect(line.dues == Money(rupees: dues))
+        #expect(line.holdsEMI == holds)
+    }
+
     @Test func effectsOnTheLimit() {
         let plan = phone(terms: EMITerms(count: 12, instalment: Money(rupees: 5_415), firstDay: today))
         let ledger = ledger(plan)

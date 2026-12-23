@@ -74,6 +74,10 @@ struct CreditLinePage: View {
             figure("Used", line.used)
             if line.emiToCome > .zero { figure("EMI still to come", line.emiToCome) }
             figure("Dues", line.dues)
+            if !line.holdsEMI {
+                Text("Less of the limit is used than the EMI still to come, so your dues may be higher. Check the figure in your bank app.")
+                    .textStyle(.label).foregroundStyle(Color.textSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+            }
         }
     }
 

@@ -11,7 +11,9 @@ public struct CreditLine: Hashable, Sendable {
     public let emiToCome: Money
     public var left: Money { limit - used }
     /// What is owed so far, without future EMI instalments.
-    public var dues: Money { used - emiToCome }
+    public var dues: Money { max(min(used, .zero), used - emiToCome) }
+    /// False when less is used than the EMI still to come. Then the bank doesn't block all of it, and `dues` may be too low.
+    public var holdsEMI: Bool { emiToCome == .zero || emiToCome <= used }
 }
 
 extension Ledger {
