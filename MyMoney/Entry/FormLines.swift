@@ -32,12 +32,14 @@ struct KindTabs: View {
     }
 }
 
-/// One line of the entry form: its name on the left, and what was chosen beside it, on a line that is purple while it is being filled in.
+/// One line of the entry form: its name small on the left, and what was chosen large beside it, on a line that is purple while it is being filled in.
 struct FormLine<Value: View, Extra: View>: View {
     let label: String
     /// What VoiceOver says for the value.
     var spoken = ""
     var isActive = false
+    /// The last one of a group only gets its line while it is being filled in.
+    var isLast = false
     /// Smaller text below the value.
     var detail: String?
     var isProblem = false
@@ -47,9 +49,9 @@ struct FormLine<Value: View, Extra: View>: View {
     @ViewBuilder let extra: Extra
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 84
+    @ScaledMetric(relativeTo: .footnote) private var labelWidth: CGFloat = 72
     private var isStacked: Bool { typeSize.isAccessibilitySize }
-    private var indent: CGFloat { isStacked ? 0 : labelWidth + 10 }
+    private var indent: CGFloat { isStacked ? 0 : labelWidth + 14 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -70,24 +72,23 @@ struct FormLine<Value: View, Extra: View>: View {
                     .contentShape(Rectangle())
                     .onTapGesture { action?() }
                     .padding(.leading, indent)
-                    .padding(.top, -5)
-                    .padding(.bottom, 8)
+                    .padding(.top, -8)
+                    .padding(.bottom, 12)
             }
         }
         .overlay(alignment: .bottom) {
-            Rectangle().fill(isActive ? Color.accentText : .cardBorder).frame(height: isActive ? 2 : 1).padding(.leading, indent)
+            Rectangle().fill(isActive ? Color.accentText : isLast ? .clear : .cardBorder).frame(height: isActive ? 2 : 1).padding(.leading, indent)
         }
     }
 
     private var line: some View {
-        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 10))
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 14))
         return layout {
-            Text(label).foregroundStyle(isActive ? Color.accentText : .textSecondary).frame(width: isStacked ? nil : labelWidth, alignment: .leading)
-            value.frame(maxWidth: .infinity, alignment: .leading)
+            Text(label).textStyle(.label).foregroundStyle(isActive ? Color.accentText : .textSecondary).frame(width: isStacked ? nil : labelWidth, alignment: .leading)
+            value.textStyle(.field).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .textStyle(.body)
-        .padding(.vertical, isStacked ? 6 : 2)
-        .frame(minHeight: 48)
+        .padding(.vertical, isStacked ? 8 : 10)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
 }
@@ -102,8 +103,18 @@ extension FormLine where Extra == EmptyView {
 struct LineValue: View {
     let text: String?
     let hint: String
+    /// Takes the place of the text where that needs a second line.
+    var shorter: String?
 
     var body: some View {
+        if let shorter {
+            ViewThatFits(in: .horizontal) { line(text); line(shorter) }
+        } else {
+            line(text)
+        }
+    }
+
+    private func line(_ text: String?) -> some View {
         Text(text ?? hint).fontWeight(text == nil ? .regular : .medium).foregroundStyle(text == nil ? Color.textLargeMuted : .textPrimary)
             .lineLimit(2).multilineTextAlignment(.leading)
     }
@@ -125,9 +136,9 @@ struct LineButton: View {
             .textStyle(.label)
             .fontWeight(.medium)
             .foregroundStyle(isChosen ? Color.accentText : .textSecondary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .frame(minHeight: 32)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
+            .frame(minHeight: 36)
             .background(isChosen ? Color.accentText.opacity(0.1) : .track, in: Capsule())
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -145,11 +156,12 @@ struct TypedAmount: View {
     var body: some View {
         HStack(spacing: 3) {
             Text("₹\(calculator.display)")
-                .textStyle(.number)
+                .textStyle(.amount)
                 .foregroundStyle(calculator.isEmpty ? Color.textLargeMuted : .textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-            if isActive { Capsule().fill(Color.accentText).frame(width: 2, height: 24) }
+            if isActive { Capsule().fill(Color.accentText).frame(width: 2, height: 32) }
         }
+        .frame(minHeight: 38)
     }
 }

@@ -199,6 +199,8 @@ struct KeypadAmount: View {
 /// Large number keys, with the calculator signs in a row above them.
 struct Keypad: View {
     @Binding var calculator: Calculator
+    /// Adds a key that puts the keypad away.
+    var onHide: (() -> Void)?
 
     private static let signs: [Calculator.Key] = [.add, .subtract, .multiply, .divide]
     private static let rows: [[Calculator.Key]] = [
@@ -210,7 +212,21 @@ struct Keypad: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 6) { ForEach(Self.signs, id: \.self) { button($0, fill: .accentText.opacity(0.1)) } }.frame(maxHeight: 46)
+            HStack(spacing: 6) {
+                ForEach(Self.signs, id: \.self) { button($0, fill: .accentText.opacity(0.1)) }
+                if let onHide {
+                    Button(action: onHide) {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(Color.textPrimary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(KeyStyle(fill: .track))
+                    .accessibilityLabel("Hide keypad")
+                }
+            }
+            .frame(maxHeight: 46)
             ForEach(Self.rows, id: \.self) { row in
                 HStack(spacing: 6) { ForEach(row, id: \.self) { button($0, fill: .track) } }
             }

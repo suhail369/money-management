@@ -99,7 +99,9 @@ Built on 23 Dec 2026.
 - Tapping + opens a new expense at once. Holding it offers expense, income, transfer, refund, card bill payment, and account or card. With no account yet, + asks for one first.
 - It starts with today and the account last used for that kind of entry. The main button names the next missing thing: an amount, where it goes, a category. A category can be skipped.
 - "Save, add more" keeps the kind, account and day, and clears the rest.
-- A line under the amount says what the account or card will have after saving, or that the entry is already counted in the confirmed figure.
+- Each line has its name small on the left and what was chosen large on the right. All five lines show above the number pad, also on a 6.1-inch iPhone.
+- The key at the top right of the number pad hides it, which shows the rest of the screen. Tapping the amount brings it back.
+- A line under the account says what the account or card will have after saving, or that the entry is already counted in the confirmed figure.
 - An entry dated the day a balance was confirmed asks whether that figure already had it. A transfer asks for each side.
 - A new category or sub-category can be made while choosing one, and is picked right away.
 - A description is separate from the note and is never suggested.
@@ -249,7 +251,7 @@ Colours were sampled from compressed captures and sizes measured by scaling them
 
 Fuse's own grey text (`#B1B1B1`) is too faint to read easily, so labels are darker. Spends stay in the main text colour, because a list that is almost all red says nothing.
 
-**Type:** Apple's system font, equal-width digits. Big number 46 bold, with paise in grey; screen title 17 semibold; row title 15 medium; label 13 regular. Text follows the iPhone's text-size setting.
+**Type:** Apple's system font, equal-width digits. Big number 46 bold, with paise in grey; typed amount 32 semibold and what was chosen on a form line 17 medium; screen title 17 semibold; row title 15 medium; label 13 regular. Text follows the iPhone's text-size setting.
 
 **App icon:** a ₹ inside a ring of ticks, partly filled like the budget bar, white on `#5227E7`. Chosen from four ideas on 23 Dec 2026. The ₹ is our own drawing, because Apple's font and symbols may not be used in an icon. There is a dark version, and a grey one that iOS tints. The drawings are in `docs/design/icon/`; the app uses 1024 pixel PNG copies of them.
 

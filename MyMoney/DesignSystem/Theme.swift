@@ -66,13 +66,14 @@ enum Metrics {
 
 /// Text styles from the spec. All grow with the iPhone's text-size setting.
 enum AppTextStyle {
-    case bigNumber, number, title, row, body, label, caption
+    case bigNumber, amount, number, title, field, row, body, label, caption
 
     var size: CGFloat {
         switch self {
         case .bigNumber: 46
+        case .amount: 32
         case .number: 24
-        case .title: 17
+        case .title, .field: 17
         case .row, .body: 15
         case .label: 13
         case .caption: 12
@@ -82,8 +83,8 @@ enum AppTextStyle {
     var weight: Font.Weight {
         switch self {
         case .bigNumber: .bold
-        case .number, .title: .semibold
-        case .row: .medium
+        case .amount, .number, .title: .semibold
+        case .field, .row: .medium
         case .body, .label, .caption: .regular
         }
     }
@@ -91,8 +92,10 @@ enum AppTextStyle {
     var relative: Font.TextStyle {
         switch self {
         case .bigNumber: .largeTitle
+        case .amount: .title
         case .number: .title2
         case .title: .headline
+        case .field: .body
         case .row, .body: .subheadline
         case .label: .footnote
         case .caption: .caption
@@ -102,6 +105,7 @@ enum AppTextStyle {
     var tracking: CGFloat {
         switch self {
         case .bigNumber: -1.4
+        case .amount: -0.8
         case .number: -0.5
         default: 0
         }

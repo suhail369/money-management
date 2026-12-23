@@ -105,7 +105,7 @@ struct EntryForm: View {
                     VStack(spacing: 0) {
                         if rule == nil {
                             KindTabs(kinds: [.income, .expense, .transfer, .refund].filter { row?.kinds.contains($0) ?? true },
-                                     selection: Binding { draft.kind } set: { change(to: $0) }).padding(.bottom, 4)
+                                     selection: Binding { draft.kind } set: { change(to: $0) }).padding(.bottom, 8)
                         }
                         if let row, !row.text.isEmpty {
                             Text(row.text).textStyle(.label).foregroundStyle(Color.textPrimary).lineLimit(2)
@@ -291,10 +291,10 @@ struct EntryForm: View {
                 LineValue(text: draft.repeats?.frequency.title, hint: "Choose")
             }
         } else {
-            let day = draft.day.days(until: store.today)
-            let title = day == 0 || day == 1 ? "\(draft.day.title(today: store.today)), \(draft.day.nearTitle)" : draft.day.title(today: store.today)
+            let day = draft.day.days(until: store.today), isNear = day == 0 || day == 1, name = draft.day.title(today: store.today)
+            let title = isNear ? "\(name), \(draft.day.nearTitle)" : name
             FormLine(label: "Date", spoken: title, detail: repeatDetail, action: { editsNote = false; picker = .day }) {
-                LineValue(text: title, hint: "")
+                LineValue(text: title, hint: "", shorter: isNear ? "\(name), \(draft.day.shortDate)" : nil)
             } extra: {
                 if isNew, draft.kind != .refund, !isOnEMI {
                     LineButton(symbol: "repeat", title: draft.repeats?.frequency.title ?? "Repeat", isChosen: draft.repeats != nil) { extra = .repeats }
@@ -318,14 +318,13 @@ struct EntryForm: View {
     }
 
     private var noteRow: some View {
-        FormLine(label: "Note", isActive: editsNote) {
+        FormLine(label: "Note", isActive: editsNote, isLast: true) {
             TextField("Note", text: $draft.note, prompt: Text("What was it for?").foregroundStyle(Color.textLargeMuted))
                 .fontWeight(.medium)
                 .foregroundStyle(Color.textPrimary)
                 .focused($editsNote)
                 .submitLabel(.done)
                 .autocorrectionDisabled()
-                .frame(minHeight: 44)
         } extra: {
             if !draft.note.isEmpty {
                 Button { draft.note = "" } label: {
@@ -335,13 +334,15 @@ struct EntryForm: View {
                 .accessibilityLabel("Clear note")
             }
         }
+        // The field itself is only as high as its text.
+        .onTapGesture { editsNote = true }
         .id(Row.note)
     }
 
     /// What most entries don't need.
     @ViewBuilder private var more: some View {
         Rectangle().fill(Color.track).frame(height: 8).padding(.horizontal, -Metrics.margin).padding(.vertical, 12)
-        FormLine(label: "Description", spoken: draft.details, action: { extra = .details }) {
+        FormLine(label: "Description", spoken: draft.details, isLast: true, action: { extra = .details }) {
             LineValue(text: draft.details.isEmpty ? nil : draft.details, hint: "Anything more")
         } extra: {
             if rule == nil {
@@ -402,7 +403,7 @@ struct EntryForm: View {
                     AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true) { draft.toAccountID = $0; active = nextRow }
                 }
             case .amount:
-                Keypad(calculator: $calculator).padding(.horizontal, 14).padding(.top, 12)
+                Keypad(calculator: $calculator, onHide: { active = nil }).padding(.horizontal, 14).padding(.top, 12)
                 saveButtons
             case .note, nil:
                 saveButtons
