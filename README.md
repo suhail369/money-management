@@ -99,8 +99,9 @@ To look around without adding your own data, open **Settings → Design gallery*
 
 1. In Xcode, sign in with your Apple ID under **Settings → Accounts**.
 2. Select the MyMoney target, open **Signing & Capabilities** and choose your team. If Xcode says the bundle identifier is taken, change it to one of your own.
-3. Turn on **Developer Mode** on the iPhone, under **Settings → Privacy & Security**.
-4. Connect the iPhone, choose it in Xcode and press Run.
+3. Connect the iPhone, then turn on **Developer Mode** on it, under **Settings → Privacy & Security**.
+4. Choose the iPhone in Xcode and press Run.
+5. If the iPhone says "Untrusted Developer", trust your Apple ID there under **Settings → General → VPN & Device Management**, then open the app again.
 
 With a free Apple ID the app stops opening after 7 days. Run it from Xcode again and it continues with all its data. Don't delete the app first, because that deletes the data too.
 
@@ -131,7 +132,7 @@ SIMULATED_LIVES=2000 SIMULATED_STEPS=300 swift test --package-path MoneyCore --f
 Every change follows the same path:
 
 ```
-a tap  →  StoreEvent  →  MoneyState.after(event, at: moment)  →  saved to the database  →  shown
+a tap → StoreEvent → MoneyState.after(event, at: moment) → saved → shown
 ```
 
 The middle step is a plain function. It reads no clock, file or database, so the same events always give the same result. That makes Undo dependable and the simulated lives repeatable. Import, restore, daily backup and the Face ID lock are state machines, so a second tap or a late answer can't put them in a wrong state.
