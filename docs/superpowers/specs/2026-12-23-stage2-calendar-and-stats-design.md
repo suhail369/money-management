@@ -11,7 +11,7 @@ Money Manager shows a month as a calendar, a year as a list of months, and spend
 | Part | What |
 |---|---|
 | **1. Calendar, months, stats** | This document |
-| **2. Cards on time** | Statement and due day per card, amount due, reminders to pay and to confirm balances. Chosen on 23 Dec 2026 as the next one |
+| **2. Cards on time** | Statement and due day per card, amount due, reminders to pay and to confirm balances. [Its design](2026-12-23-stage2-cards-on-time-design.md) |
 | 3. Search and filters | Find by note or amount; filter by account, category and dates |
 | 4. Less typing | Repeating entries such as salary, copy an entry, bookmarks |
 | 5. Extras | Tags, photos, other currencies, month start day, CSV import with column matching |
