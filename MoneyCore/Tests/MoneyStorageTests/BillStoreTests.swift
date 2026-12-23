@@ -108,10 +108,20 @@ import Testing
         #expect(store.ledger.entries.count == 3 && store.ledger.balance(of: bank.id, on: today) == Money(rupees: 49_010))
     }
 
-    @Test func anAmountBelowZeroIsRefused() throws {
+    /// The bank can owe the user, after a refund or an early payment.
+    @Test func anAmountBelowZeroIsKept() throws {
         let store = try makeStore()
         try fill(store)
-        #expect(throws: StoreError.amountMissing) { try store.save(BillAnswer(cardID: card.id, month: december, amount: Money(rupees: -1))) }
+        let line = store.ledger.creditLine(.account(card.id), on: today), undo = store.undo(of: try bill(store))
+        try store.save(BillAnswer(cardID: card.id, month: december, amount: Money(rupees: -500, paise: -50)))
+        #expect(try bill(store).amount == Money(paise: -500_50) && bill(store).status == .nothing)
+        // Only the bill changes, not what is left on the card.
+        #expect(store.ledger.creditLine(.account(card.id), on: today) == line)
+        let copy = try makeStore()
+        try copy.restore(Backup(data: store.backup().data()))
+        #expect(try bill(copy) == bill(store))
+        try store.send(undo)
+        #expect(try bill(store).left == Money(rupees: 1_000))
         try store.save(BillAnswer(cardID: card.id, month: december, amount: .zero))
         #expect(try bill(store).status == .nothing)
     }

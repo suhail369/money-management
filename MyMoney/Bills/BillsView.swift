@@ -29,7 +29,11 @@ struct BillsView: View {
                 section("To pay", due) { bills in
                     BillRow(due: bills, today: store.today) { open(bills) }
                 }
-                section("Statement not out yet", all.filter { $0.latest.status == .nothing }) { bills in
+                let empty = all.filter { $0.latest.status == .nothing }
+                section("Nothing to pay", empty.filter(\.latest.amount.isNegative)) { bills in
+                    BillRow(title: bills.title, detail: "Your bank owes you this", warning: warning(bills), amount: bills.latest.amount.formatted()) { open(bills) }
+                }
+                section("Statement not out yet", empty.filter { !$0.latest.amount.isNegative }) { bills in
                     BillRow(title: bills.title, detail: "Statement on \(bills.next.statementDay.nearTitle)", warning: warning(bills),
                             amount: "\(max(.zero, bills.next.amount).formatted()) so far") { open(bills) }
                 }

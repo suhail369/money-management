@@ -26,10 +26,12 @@ struct MoneyField: View {
     var hint: String?
     /// Opens the keyboard at once. For forms that ask only for this.
     var startsEditing = false
+    /// Shows a minus before the amount, which itself stays above zero. The number pad has no minus key.
+    var hasMinus = false
     @Binding var amount: Money?
 
     var body: some View {
-        DecimalField(label: label, hint: hint, sign: "₹", startsEditing: startsEditing, value: Binding { amount?.decimal } set: { amount = $0.flatMap { AmountInput($0).money } })
+        DecimalField(label: label, hint: hint, sign: hasMinus ? "-₹" : "₹", startsEditing: startsEditing, value: Binding { amount?.decimal } set: { amount = $0.flatMap { AmountInput($0).money } })
     }
 }
 

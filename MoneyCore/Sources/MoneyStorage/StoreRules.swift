@@ -264,7 +264,6 @@ extension MoneyState {
     }
 
     private mutating func save(_ answer: BillAnswer) throws {
-        guard answer.amount.map({ $0 >= .zero }) ?? true else { throw StoreError.amountMissing }
         try requireAccounts(answer.cardID)
         billAnswers.put([answer])
     }

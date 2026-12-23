@@ -30,7 +30,7 @@ public struct BillAnswer: Identifiable, Hashable, Sendable {
     public let cardID: UUID
     /// The month of the statement.
     public let month: Month
-    /// Nil uses the amount the app worked out.
+    /// Nil uses the amount the app worked out. Below zero when the bank owes the user.
     public var amount: Money?
     /// Nil uses the card's due day.
     public var dueDay: Day?
@@ -77,9 +77,9 @@ public struct Bill: Identifiable, Hashable, Sendable {
     public var currentAnswer: BillAnswer { answer ?? BillAnswer(cardID: cardID, month: month) }
 
     public var status: Status {
-        if isOld || answer?.isPaid == true { return .paid }
+        if isOld { return .paid }
         if amount <= .zero { return .nothing }
-        return payments >= amount ? .paid : .due
+        return answer?.isPaid == true || payments >= amount ? .paid : .due
     }
 
     public var left: Money { status == .due ? amount - payments : .zero }

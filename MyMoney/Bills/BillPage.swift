@@ -72,7 +72,7 @@ struct BillPage: View {
     }
 
     private func amount(_ bill: Bill) -> some View {
-        AmountText(amount: bill.status == .due ? bill.left : max(.zero, bill.amount), style: .number, showsPaise: bill.amount.paise % 100 != 0 || bill.left.paise % 100 != 0)
+        AmountText(amount: bill.status == .due ? bill.left : bill.amount, style: .number, showsPaise: bill.amount.paise % 100 != 0 || bill.left.paise % 100 != 0)
     }
 
     private func change(_ bill: Bill) -> some View {
@@ -87,11 +87,12 @@ struct BillPage: View {
         let part: String? = switch bill.status {
         case .due where bill.payments > .zero: "\(bill.payments.formatted()) of \(bill.amount.formatted()) is paid."
         case .paid where bill.payments > .zero && bill.payments != bill.amount: "You paid \(bill.payments.formatted())."
+        case .nothing where bill.amount.isNegative: "Your bank owes you this. It comes off your next bill, so enter the bank's amount then."
         default: nil
         }
         let typed = bill.isTyped && bill.amount != bill.counted ? "Changed by you. The entries below add up to \(bill.counted.formatted())." : nil
         let texts = [part, typed].compactMap(\.self)
-        return texts.isEmpty ? nil : texts.joined(separator: " ")
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
     }
 
     private func mark(_ bill: Bill, isPaid: Bool) {

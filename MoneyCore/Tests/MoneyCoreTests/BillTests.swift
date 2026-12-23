@@ -146,6 +146,26 @@ import Testing
         #expect(try bills([entries[0]], answers: others).latest.status == .due)
     }
 
+    /// After a refund, or paying more or earlier than asked, the bank owes the user.
+    @Test func aStatementBelowZeroIsNothingToPay() throws {
+        let entries = [spend(1_000, Day(2026, 12, 1)), spend(300, Day(2026, 12, 8))], minus = BillAnswer(cardID: card, month: december, amount: Money(rupees: -500))
+        let ledger = ledger(entries, answers: [minus]), bills = ledger.bills(on: Sample.today)
+        let bill = try #require(bills.first).latest
+        #expect(bill.status == .nothing && bill.amount == Money(rupees: -500) && bill.left == .zero && bill.isTyped)
+        #expect(bills.toPay.isEmpty && bills.leftToPay == .zero)
+        // The next one is counted as always, and nothing is asked about this one.
+        let january = try #require(ledger.bills(of: card, on: Day(2027, 1, 6)))
+        #expect(january.latest.left == Money(rupees: 300) && january.before == nil)
+        let due = ledger.reminders(ReminderSettings(bills: true), on: Sample.today, after: 10 * 60)
+        #expect(!due.isEmpty && due.allSatisfy { $0.about == .bills(cardIDs: [card], due: Day(2027, 1, 26)) })
+    }
+
+    @Test func aStatementBelowZeroIsNotPaidEither() throws {
+        let spent = [spend(1_000, Day(2026, 12, 1)), pay(1_000, Day(2026, 12, 10))]
+        let bill = try bills(spent, answers: [BillAnswer(cardID: card, month: december, amount: Money(rupees: -500), isPaid: true)]).latest
+        #expect(bill.status == .nothing && bill.paidOn == nil)
+    }
+
     @Test func aBillCanBeMarkedAsPaid() throws {
         let bill = try bills([spend(1_000, Day(2026, 12, 1))], answers: [BillAnswer(cardID: card, month: december, isPaid: true)]).latest
         #expect(bill.status == .paid && bill.left == .zero && bill.paidOn == nil)

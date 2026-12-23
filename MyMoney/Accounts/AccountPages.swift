@@ -76,7 +76,8 @@ struct CreditLinePage: View {
                 switch bill.status {
                 case .due: BillRow(title: title, detail: bill.dueText(today: store.today), color: bill.dueColor(today: store.today), warning: warning, amount: bill.left.formatted()) { open(card) }
                 case .paid: BillRow(title: title, detail: bill.paidText, color: .income, warning: warning, amount: bill.amount.formatted()) { open(card) }
-                case .nothing: BillRow(title: title, detail: "Nothing to pay. Next statement on \(bills.next.statementDay.nearTitle)", warning: warning) { open(card) }
+                case .nothing: BillRow(title: title, detail: "Nothing to pay. Next statement on \(bills.next.statementDay.nearTitle)", warning: warning,
+                                       amount: bill.amount.isNegative ? bill.amount.formatted() : nil) { open(card) }
                 }
             } else {
                 BillRow(title: name, detail: "Add its statement and due day") { router.sheet = .billDays(cardID: card.id) }
