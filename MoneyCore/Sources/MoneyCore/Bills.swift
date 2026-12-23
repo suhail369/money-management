@@ -118,9 +118,9 @@ extension Ledger {
     /// Nil when the card's days aren't known.
     public func bills(of cardID: UUID, on day: Day) -> CardBills? { bills(for: accounts.filter { $0.id == cardID }, on: day).first }
 
-    /// What is on a bill, newest first. Together they are its `counted` amount.
+    /// What is on a bill, newest first. Together they are its `counted` amount, so the full price of something on EMI isn't one of them.
     public func entries(in bill: Bill) -> [LedgerEntry] {
-        entries.filter { $0.accountID == bill.cardID && bill.firstDay...bill.statementDay ~= $0.day && $0.day <= bill.lastCountedDay }
+        entries.filter { $0.accountID == bill.cardID && !$0.isEMIPurchase && bill.firstDay...bill.statementDay ~= $0.day && $0.day <= bill.lastCountedDay }
             .sorted { ($0.day, $0.createdAt) > ($1.day, $1.createdAt) }
     }
 

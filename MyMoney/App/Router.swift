@@ -17,6 +17,12 @@ enum Page: Hashable {
     case backup
     case importing
     case balances
+    /// Every card bill.
+    case bills
+    /// The bill of one card.
+    case bill(UUID)
+    case billDays
+    case reminders
     case lock
     case gallery
 }
@@ -25,7 +31,10 @@ enum SheetPage: Identifiable, Hashable {
     case account(Account?)
     case limitGroup(LimitGroup)
     case confirm(Checkpoint.Target)
-    case payBill(cardID: UUID?)
+    /// `isForBill` starts with what is left of the card's latest bill.
+    case payBill(cardID: UUID?, isForBill: Bool = false)
+    case changeBill(Bill)
+    case billDays(cardID: UUID)
     case category(MoneyCategory, isNew: Bool)
     case entry(EntryDraft, isNew: Bool)
     /// Nil for the monthly total.

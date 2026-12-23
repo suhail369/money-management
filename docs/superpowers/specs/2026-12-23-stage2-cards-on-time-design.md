@@ -82,11 +82,14 @@ The reminders are planned on the iPhone, without a server or a paid Apple accoun
 3. **Screens:** the days, the bill on a card's page, the list, Home, and the pay screen.
 4. **Reminders** and the monthly balance check.
 
+All four steps were built on 23 Dec 2026.
+
 ## Checks
 
 - Every rule above has a test.
 - Data saved by today's version opens in the new one with nothing lost. Tested on a copy before it goes on the iPhone.
-- For three cards, the app's bill is compared with the bank's latest statement. Only you can do this one.
+- For three cards, the app's bill is compared with the bank's latest statement. Only you can do this one. **Still open.**
 - The planned reminders are checked for a paid bill, a changed bill, a hidden card and changed settings.
 - Every page in light, dark and very large text, and with VoiceOver labels.
+- A reminder arrives and opens its bill with the app open, closed and locked. Checked in the simulator, not yet on the iPhone.
 - **Not known yet:** whether reminders still arrive after the free 7-day signing ends. This will be tried on the iPhone.

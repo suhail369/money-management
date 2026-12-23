@@ -5,11 +5,12 @@ import SwiftUI
 struct MyMoneyApp: App {
     @State private var storage = Storage.open()
     @State private var locker = Locker()
+    @State private var reminders = ReminderPlanner()
 
     var body: some Scene {
         WindowGroup {
             switch storage {
-            case .ready(let store, let backups): RootView().environment(store).environment(backups).environment(locker)
+            case .ready(let store, let backups): RootView().environment(store).environment(backups).environment(locker).environment(reminders)
             case .failed(let reason): StorageProblem(reason: reason) { storage = .open() }
             }
         }

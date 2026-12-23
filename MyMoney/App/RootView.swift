@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Backups.self) private var backups
     @Environment(Locker.self) private var locker
+    @Environment(ReminderPlanner.self) private var reminders
     @Environment(\.scenePhase) private var scenePhase
     @State private var router = Router()
     @State private var tab = Tab.home
@@ -59,7 +60,9 @@ struct RootView: View {
                 case .account(let account): AccountForm(editing: account)
                 case .limitGroup(let group): LimitGroupForm(group: group)
                 case .confirm(let target): ConfirmView(target: target)
-                case .payBill(let cardID): PayBillView(cardID: cardID)
+                case .payBill(let cardID, let isForBill): PayBillView(cardID: cardID, isForBill: isForBill)
+                case .changeBill(let bill): ChangeBillForm(bill: bill)
+                case .billDays(let cardID): BillDaysForm(card: store.ledger.account(cardID))
                 case .category(let category, let isNew): CategoryForm(category, isNew: isNew)
                 case .entry(let draft, let isNew): EntryForm(draft, isNew: isNew)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
@@ -89,12 +92,26 @@ struct RootView: View {
         .environment(router)
         .onChange(of: scenePhase, initial: true) {
             switch scenePhase {
-            case .active: backUpOnOpening()
+            case .active:
+                backUpOnOpening()
+                reminders.clearShown()
+                reminders.plan(for: store)
             case .background: backUpBeforeLeaving()
             default: break
             }
         }
+        .onChange(of: store.changes) { reminders.plan(for: store) }
+        .onChange(of: reminders.settings) { reminders.plan(for: store) }
+        .onChange(of: reminders.tapped, initial: true) { openTapped() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
+    }
+
+    /// Goes to the page of a reminder. A form that is open stays on top, so nothing typed is lost.
+    private func openTapped() {
+        guard let page = reminders.tapped else { return }
+        reminders.tapped = nil
+        (router.opened, router.found, choosesAdd) = (nil, nil, false)
+        router.path = [page]
     }
 
     private func backUpOnOpening() {
@@ -161,6 +178,10 @@ struct RootView: View {
         case .backup: BackupView()
         case .importing: ImportView()
         case .balances: BalancesView()
+        case .bills: BillsView()
+        case .bill(let cardID): BillPage(cardID: cardID)
+        case .billDays: BillDaysView()
+        case .reminders: RemindersView()
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }

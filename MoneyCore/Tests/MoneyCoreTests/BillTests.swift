@@ -82,6 +82,16 @@ import Testing
         #expect(listed.map(\.day) == listed.map(\.day).sorted(by: >) && listed.count == 6)
     }
 
+    @Test func theFullPriceOfSomethingOnEMIIsNotOnTheBill() throws {
+        let plan = EMIPlan(cardID: card, purchasePrice: Money(rupees: 6_000), instalmentAmount: Money(rupees: 1_000), count: 6, firstDay: Day(2026, 11, 20),
+                           purchaseDay: Day(2026, 11, 20), createdAt: Sample.at(9))
+        let instalment = entry(.expense, 1_000, Day(2026, 11, 20), emi: EMILink(planID: plan.id, number: 1))
+        let ledger = ledger([entry(.expense, 6_000, Day(2026, 11, 20), emi: EMILink(planID: plan.id, number: 0)), instalment], plans: [plan])
+        let bill = try #require(ledger.bills(of: card, on: Sample.today)).latest
+        #expect(bill.counted == Money(rupees: 1_000))
+        #expect(ledger.entries(in: bill).map(\.id) == [instalment.id])
+    }
+
     @Test func theNextBillStopsAtToday() throws {
         let now = try bills([spend(100, Day(2026, 12, 7)), spend(200, Sample.today), spend(400, Day(2026, 12, 24))])
         #expect(now.next.counted == Money(rupees: 300))

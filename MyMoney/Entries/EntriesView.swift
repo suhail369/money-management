@@ -143,6 +143,8 @@ struct EntryLine: View {
     var effect: Money?
     /// On a page about one category or note: which one, so that it isn't repeated. The day is shown there too.
     var topic: Stats.Topic?
+    /// On a card's bill: the day is shown, and the card itself isn't repeated.
+    var isOnBill = false
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
@@ -165,7 +167,9 @@ struct EntryLine: View {
         let refund = entry.kind == .refund ? "Refund" : nil, emi = store.emiText(of: entry)
         if effect != nil { return [entry.day.title(today: store.today), refund, emi, entry.isInstalment ? "interest" : category].compactMap(\.self).joined(separator: ", ") }
         let fee = entry.fee > .zero ? "Fee \(entry.fee.formatted())" : nil
-        return [topic == nil ? nil : entry.day.title(today: store.today), refund, emi, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
+        let showsDay = topic != nil || isOnBill
+        let accounts = isOnBill ? entry.toAccountID.flatMap { store.ledger.account($0) }.map { "to \($0.name)" } : store.accountNames(of: entry)
+        return [showsDay ? entry.day.title(today: store.today) : nil, refund, emi, category, fee, accounts].compactMap(\.self).joined(separator: ", ")
     }
 }
 

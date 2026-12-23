@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(Router.self) private var router
     @Environment(Backups.self) private var backups
     @Environment(Locker.self) private var locker
+    @Environment(ReminderPlanner.self) private var reminders
 
     var body: some View {
         let method = LockMethod.current
@@ -19,6 +20,12 @@ struct SettingsView: View {
                 }
                 ChoiceRow(title: "Budget", detail: "What you plan to spend each month", symbol: "chart.pie.fill", color: .iconGreen) {
                     router.path.append(.budget)
+                }
+                ChoiceRow(title: "Card bills", detail: "What is due, statement and due days", symbol: "creditcard.fill", color: .iconBlack) {
+                    router.path.append(.bills)
+                }
+                ChoiceRow(title: "Reminders", detail: reminders.settings.summary, symbol: "bell.fill", color: .iconOrange) {
+                    router.path.append(.reminders)
                 }
                 ChoiceRow(title: "Import", detail: "Your entries from Money Manager", symbol: "square.and.arrow.down.fill", color: .iconBlue) {
                     router.path.append(.importing)

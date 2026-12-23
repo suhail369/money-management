@@ -8,9 +8,12 @@ struct BalancesView: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        let all = store.figures, open = all.filter { !$0.isSet }, done = all.filter(\.isSet)
+        let all = store.figures, open = all.filter { !$0.isSet }
+        // The one checked longest ago is the likeliest to be off.
+        let done = all.filter(\.isSet).sorted { ($0.confirmed ?? store.today) < ($1.confirmed ?? store.today) }
         List {
-            ListIntro(text: "Copy each figure from your bank apps. From then on, what you add keeps it right.")
+            ListIntro(text: open.isEmpty ? "Compare each figure with your bank app. Tap it to confirm it or put it right."
+                : "Copy each figure from your bank apps. From then on, what you add keeps it right.")
             if !open.isEmpty {
                 Section {
                     ForEach(open, content: row)
@@ -20,7 +23,7 @@ struct BalancesView: View {
                     Text("Swipe left to hide one you no longer use. Its entries stay in your history.")
                 }
             }
-            if !done.isEmpty { Section("Set") { ForEach(done, content: row) } }
+            if !done.isEmpty { Section(open.isEmpty ? "" : "Set") { ForEach(done, content: row) } }
             Section {
                 Button { router.path.append(.streakSwitches) } label: {
                     label("What ends your streak", "Check it once, before your first streak starts", symbol: "flame.fill", color: .iconOrange, trailing: "chevron.right")
@@ -38,7 +41,7 @@ struct BalancesView: View {
 
     private func row(_ figure: MoneyStore.Figure) -> some View {
         Button { router.sheet = figure.sheet } label: {
-            label(figure.name, figure.detail, symbol: figure.group.symbol, color: figure.group.color, trailing: figure.isSet ? "checkmark" : "chevron.right")
+            label(figure.name, figure.detail, symbol: figure.group.symbol, color: figure.group.color, trailing: figure.confirmed == store.today ? "checkmark" : "chevron.right")
         }
         .listRowBackground(Color.card)
         .swipeActions {
@@ -69,6 +72,8 @@ extension MoneyStore {
         let name, detail: String
         let group: AccountGroup
         let isSet: Bool
+        /// The day it was last confirmed.
+        let confirmed: Day?
         /// Where it is entered.
         let sheet: SheetPage
         /// Nil for a shared limit.
@@ -79,17 +84,21 @@ extension MoneyStore {
     var figures: [Figure] {
         let accounts = ledger.accounts.filter { !$0.isHidden && $0.group != .creditCard }.map { account in
             let balance = ledger.balance(of: account.id, on: today)
-            return Figure(id: .account(account.id), name: account.name, detail: balance?.formatted() ?? (account.group == .cash ? "How much you have" : "Balance"),
-                          group: account.group, isSet: balance != nil, sheet: .confirm(.account(account.id)), accountID: account.id)
+            return Figure(id: .account(account.id), name: account.name, detail: balance.map { detail($0.formatted(), .account(account.id)) } ?? (account.group == .cash ? "How much you have" : "Balance"),
+                          group: account.group, isSet: balance != nil, confirmed: ledger.latestCheckpoint(for: .account(account.id))?.day, sheet: .confirm(.account(account.id)), accountID: account.id)
         }
         let cards = ledger.creditLineIDs.map { id in
             let line = ledger.creditLine(id, on: today)
             var accountID: UUID?
             if case .account(let id) = id { accountID = id }
-            return Figure(id: id.target, name: title(of: id), detail: line.map { "\($0.left.formatted()) left of \($0.limit.formatted())" } ?? "Limit, and what is left of it",
-                          group: .creditCard, isSet: line != nil, sheet: line == nil ? sheetToSet(id) : .confirm(id.target), accountID: accountID)
+            return Figure(id: id.target, name: title(of: id), detail: line.map { detail("\($0.left.formatted()) left of \($0.limit.formatted())", id.target) } ?? "Limit, and what is left of it",
+                          group: .creditCard, isSet: line != nil, confirmed: ledger.latestCheckpoint(for: id.target)?.day, sheet: line == nil ? sheetToSet(id) : .confirm(id.target), accountID: accountID)
         }
         return accounts + cards
+    }
+
+    private func detail(_ figure: String, _ target: Checkpoint.Target) -> String {
+        [figure, confirmedLabel(target)].compactMap(\.self).joined(separator: "\n")
     }
 
     /// Accounts and cards without a figure yet.

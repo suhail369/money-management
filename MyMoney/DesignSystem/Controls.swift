@@ -257,3 +257,48 @@ struct Keypad: View {
         }
     }
 }
+
+/// Two buttons side by side, or below each other when text is very large.
+struct ButtonPair<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout { content }
+    }
+}
+
+/// A line with a choice from a menu. The choice moves below the title when they don't fit side by side.
+struct MenuRow<Value: Hashable>: View {
+    let title: String
+    let options: [Value]
+    @Binding var selection: Value
+    let name: (Value) -> String
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { ForEach(options, id: \.self) { Text(name($0)).tag($0) } }
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { heading; Spacer(minLength: 8); choice }
+                VStack(alignment: .leading, spacing: 2) { heading; choice }
+            }
+            .textStyle(.row)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(title), \(name(selection))")
+    }
+
+    private var heading: some View { Text(title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.leading) }
+
+    private var choice: some View {
+        HStack(spacing: 6) {
+            Text(name(selection))
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+        }
+        .foregroundStyle(Color.accentText)
+    }
+}

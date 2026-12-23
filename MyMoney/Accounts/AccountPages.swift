@@ -42,14 +42,44 @@ struct CreditLinePage: View {
                 }
                 Text(store.confirmedLabel(lineID.target) ?? "Not set yet").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.top, 8)
             }
-            HStack(spacing: 10) {
-                Button("Pay bill") { router.sheet = .payBill(cardID: cards.first?.id) }.buttonStyle(.pill())
+            bills(cards.filter { !$0.isHidden })
+            ButtonPair {
+                Button("Pay bill") {
+                    let first = firstToPay(cards)
+                    router.sheet = .payBill(cardID: first ?? cards.first?.id, isForBill: first != nil)
+                }
+                .buttonStyle(.pill())
                 Button("Confirm limit") { router.sheet = .confirm(lineID.target) }.buttonStyle(.pill(.secondary))
             }
             if case .limitGroup = lineID { members(cards) }
             emis(Set(cards.map(\.id)))
         }
     }
+
+    private func firstToPay(_ cards: [Account]) -> UUID? {
+        store.ledger.bills(on: store.today).toPay.first { bill in cards.contains { $0.id == bill.id } }?.id
+    }
+
+    /// The bill of each card, also when they share the limit. A hidden card has none.
+    @ViewBuilder private func bills(_ cards: [Account]) -> some View {
+        let known = Dictionary(store.ledger.bills(on: store.today).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if !cards.isEmpty { RowCard(items: cards) { card in
+            let name = cards.count == 1 ? "Bill" : card.name
+            if let bills = known[card.id] {
+                let bill = bills.latest, warning = bills.before == nil ? nil : "Check the bill before"
+                let title = cards.count == 1 ? bill.title : card.name
+                switch bill.status {
+                case .due: BillRow(title: title, detail: bill.dueText(today: store.today), color: bill.dueColor(today: store.today), warning: warning, amount: bill.left.formatted()) { open(card) }
+                case .paid: BillRow(title: title, detail: bill.paidText, color: .income, warning: warning, amount: bill.amount.formatted()) { open(card) }
+                case .nothing: BillRow(title: title, detail: "Nothing to pay. Next statement on \(bills.next.statementDay.nearTitle)", warning: warning) { open(card) }
+                }
+            } else {
+                BillRow(title: name, detail: "Add its statement and due day") { router.sheet = .billDays(cardID: card.id) }
+            }
+        } }
+    }
+
+    private func open(_ card: Account) { router.path.append(.bill(card.id)) }
 
     /// Those with instalments still to come.
     @ViewBuilder private func emis(_ cardIDs: Set<UUID>) -> some View {

@@ -8,6 +8,7 @@ public enum StoreError: LocalizedError, Equatable {
     case accountMissing, categoryNotAllowed
     case categoryNameTaken, parentNotAllowed, categoryInUse
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
+    case billDaysMissing
 
     public var errorDescription: String? {
         switch self {
@@ -28,6 +29,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .monthsMissing: "Choose from 2 to \(EMIPlan.maxCount) months."
         case .instalmentsTooLow: "These instalments add up to less than the price."
         case .firstInstalmentTooEarly: "The first instalment can't be before the purchase."
+        case .billDaysMissing: "Choose both the statement day and the due day."
         }
     }
 }

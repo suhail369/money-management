@@ -19,6 +19,9 @@ struct AccountForm: View {
     @State private var groupID: UUID?
     @State private var newGroup = LimitGroup(name: "", limit: .zero)
     @State private var newGroupLimit: Money?
+    /// Zero until chosen.
+    @State private var statementDay: Int
+    @State private var dueDay: Int
     @State private var asksDelete = false
     @State private var problem: String?
 
@@ -29,6 +32,8 @@ struct AccountForm: View {
         _limit = State(initialValue: draft.creditLimit > .zero ? draft.creditLimit : nil)
         _sharing = State(initialValue: draft.limitGroupID == nil ? .own : .shared)
         _groupID = State(initialValue: draft.limitGroupID)
+        _statementDay = State(initialValue: draft.billDays?.statement ?? 0)
+        _dueDay = State(initialValue: draft.billDays?.due ?? 0)
     }
 
     private var isCard: Bool { draft.group == .creditCard }
@@ -39,7 +44,7 @@ struct AccountForm: View {
 
     var body: some View {
         FormSheet(title: isNew ? "Add account" : isCard ? "Edit card" : "Edit account", buttonTitle: "Save",
-                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit], save: save) {
+                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit, statementDay, dueDay], save: save) {
             FormField(label: "Name") {
                 TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
                     .textInputAutocapitalization(.words)
@@ -60,7 +65,12 @@ struct AccountForm: View {
                         .padding(.horizontal, 14)
                 }
             }
-            if isCard { cardLimit } else if isNew { balanceField }
+            if isCard {
+                cardLimit
+                billDays
+            } else if isNew {
+                balanceField
+            }
             if !isNew { removal }
         }
         .confirmationDialog("Delete \(draft.name)?", isPresented: $asksDelete, titleVisibility: .visible) {
@@ -114,6 +124,18 @@ struct AccountForm: View {
         return store.ledger.latestCheckpoint(for: .account(draft.id)) == nil || (limit ?? .zero) != old
     }
 
+    private var billDays: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 0) {
+                MenuRow(title: "Statement day", options: Array(0...31), selection: $statementDay) { $0 == 0 ? "Not set" : $0.ordinal }
+                DashedLine()
+                MenuRow(title: "Due day", options: Array(0...31), selection: $dueDay) { $0 == 0 ? "Not set" : $0.ordinal }
+            }
+            .card(padding: 14)
+            Text("Both are on the card's statement. You can add them later too.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+        }
+    }
+
     // MARK: Hide and delete
 
     @ViewBuilder private var removal: some View {
@@ -121,7 +143,7 @@ struct AccountForm: View {
             Toggle(isOn: Binding { !draft.isHidden } set: { draft.isHidden = !$0 }) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Show on Home").textStyle(.row).foregroundStyle(Color.textPrimary)
-                    if draft.isHidden { Text("Left out of your totals too").textStyle(.label).foregroundStyle(Color.textSecondary) }
+                    if draft.isHidden { Text(isCard ? "Left out of your totals, bills and reminders too" : "Left out of your totals too").textStyle(.label).foregroundStyle(Color.textSecondary) }
                 }
             }
             .tint(.accent)
@@ -148,6 +170,8 @@ struct AccountForm: View {
         var choice = LimitChoice.unchanged
         var typed = figure
         if isCard {
+            guard (statementDay == 0) == (dueDay == 0) else { throw StoreError.billDaysMissing }
+            account.billDays = statementDay == 0 ? nil : BillDays(statement: statementDay, due: dueDay, since: store.today)
             switch sharing {
             case .own:
                 account.creditLimit = limit ?? .zero
