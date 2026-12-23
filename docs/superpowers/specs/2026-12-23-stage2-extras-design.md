@@ -149,6 +149,8 @@ Opened from an account's or card's page, or from Settings > Import, where you ch
 3. Amounts in another currency, with search, export and import.
 4. Photos, then photos in backups.
 
+All four steps were built on 23 Dec 2026.
+
 Each step ends tested, pushed, and usable by itself. Real statements help with step 1: one from each bank and card, saved in the ignored `Private/` folder. Without them it is built against invented files in the usual layouts.
 
 ## Checks
