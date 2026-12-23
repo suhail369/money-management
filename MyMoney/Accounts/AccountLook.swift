@@ -55,6 +55,14 @@ extension MoneyStore {
         }
     }
 
+    /// Without a second card there is nothing to share a limit with.
+    var hasSeveralCards: Bool { ledger.accounts.count { $0.group == .creditCard } > 1 }
+
+    /// The cards on a limit, such as `Green Card and Travel Card`.
+    func cardNames(on line: CreditLine.ID, without cardID: UUID? = nil) -> String {
+        ledger.cards(in: line).filter { $0.id != cardID }.map(\.name).formatted(.list(type: .and))
+    }
+
     func title(for target: Checkpoint.Target) -> String {
         switch target {
         case .account(let id), .cardOwed(let id): ledger.account(id)?.name ?? "Account"

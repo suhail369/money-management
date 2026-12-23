@@ -4,8 +4,6 @@ import SwiftUI
 
 /// Adds or edits a bank account, card or anything else that holds money.
 struct AccountForm: View {
-    private enum Sharing: Hashable { case own, shared }
-
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -15,12 +13,9 @@ struct AccountForm: View {
     @State private var limit: Money?
     /// Balance, or available limit. Nil when left empty.
     @State private var figure: Money?
-    @State private var sharing: Sharing
-    @State private var groupID: UUID?
-    @State private var newGroup = LimitGroup(name: "", limit: .zero)
-    @State private var newGroupLimit: Money?
-    /// The other cards ticked for the shared limit. Nil until one is tapped.
-    @State private var sharedWith: Set<UUID>?
+    /// Where a new card gets its limit from. Nil for its own.
+    @State private var sameAs: CreditLine.ID?
+    @State private var isSharing = false
     /// Zero until chosen.
     @State private var statementDay: Int
     @State private var dueDay: Int
@@ -35,8 +30,6 @@ struct AccountForm: View {
         let draft = account ?? Account(name: "", group: group)
         _draft = State(initialValue: draft)
         _limit = State(initialValue: draft.creditLimit > .zero ? draft.creditLimit : nil)
-        _sharing = State(initialValue: draft.limitGroupID == nil ? .own : .shared)
-        _groupID = State(initialValue: draft.limitGroupID)
         _statementDay = State(initialValue: draft.billDays?.statement ?? 0)
         _dueDay = State(initialValue: draft.billDays?.due ?? 0)
     }
@@ -49,7 +42,7 @@ struct AccountForm: View {
 
     var body: some View {
         FormSheet(title: "\(isNew ? "Add" : "Edit") \(isCard ? "card" : "account")", buttonTitle: "Save",
-                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit, sharedWith, statementDay, dueDay], save: save) {
+                  edited: [draft, limit, figure, sameAs, statementDay, dueDay], save: save) {
             FormField(label: "Name") {
                 TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
                     .textInputAutocapitalization(.words)
@@ -83,6 +76,7 @@ struct AccountForm: View {
         .sheet(isPresented: $isDeleting) {
             if let account = store.ledger.account(draft.id) { DeleteAccountView(account: account).appSheet() }
         }
+        .sheet(isPresented: $isSharing) { ShareLimitForm(from: store.ledger.lineNow(.account(draft.id)), in: store.ledger).appSheet() }
     }
 
     private var balanceField: some View {
@@ -93,47 +87,51 @@ struct AccountForm: View {
     // MARK: Card limit
 
     @ViewBuilder private var cardLimit: some View {
-        SegmentedPill(options: [Sharing.own, .shared], selection: $sharing) { $0 == .own ? "Own limit" : "Shared limit" }
-        switch sharing {
-        case .own:
-            LimitFields(limit: $limit, available: $figure, asksAvailable: asksAvailable, target: draft.limitGroupID == nil ? .account(draft.id) : nil)
-        case .shared:
-            let groups = store.ledger.groups
-            if !groups.isEmpty {
-                ChipRow {
-                    ForEach(groups) { group in
-                        ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { choose(group.id) }
-                    }
-                    ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { choose(nil) }
-                }
+        if isNew {
+            newCardLimit
+        } else if let groupID {
+            let others = store.cardNames(on: .limitGroup(groupID), without: draft.id), limit = store.ledger.groups.first { $0.id == groupID }?.limit ?? .zero
+            FigureField(target: .limitGroup(groupID))
+            if others.isEmpty { ShareLimitRow { isSharing = true } } else {
+                ShareLimitRow(title: "Shared with \(others)", detail: "One limit of \(limit.formatted()). Tap to change.") { isSharing = true }
             }
-            if let group = chosenGroup {
-                if group.id == draft.limitGroupID { FigureField(target: .limitGroup(group.id)) }
-            } else {
-                FormField(label: "Name for the shared limit") {
-                    TextField("", text: $newGroup.name, prompt: Text("Such as the bank's name").foregroundStyle(Color.textSecondary))
-                        .textInputAutocapitalization(.words).autocorrectionDisabled().accessibilityLabel("Name for the shared limit")
-                }
-                LimitFields(limit: $newGroupLimit, available: $figure, asksAvailable: true)
-            }
-            let others = store.ledger.accounts.filter { $0.group == .creditCard && $0.id != draft.id }
-            if others.isEmpty {
-                Text("You have no other card yet. When you add one, you can tick it here.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
-            } else {
-                let members = Set(others.filter { $0.limitGroupID != nil && $0.limitGroupID == chosenGroup?.id }.map(\.id))
-                CardTicks(title: "Which other cards share it?", cards: others, groupID: chosenGroup?.id, chosen: sharedWith ?? members) { sharedWith = $0 }
-            }
+        } else {
+            LimitFields(limit: $limit, available: $figure, asksAvailable: asksAvailable, target: .account(draft.id))
+            if store.hasSeveralCards { ShareLimitRow { isSharing = true } }
         }
     }
 
-    private var chosenGroup: LimitGroup? { store.ledger.groups.first { $0.id == groupID } }
-    /// Each limit starts with the cards already on it.
-    private func choose(_ id: UUID?) { (groupID, sharedWith) = (id, nil) }
+    /// As stored, because it changes while this form is open.
+    private var groupID: UUID? { store.ledger.account(draft.id)?.limitGroupID }
+
+    /// A new card can take the limit of one that is there, so nothing is typed twice.
+    @ViewBuilder private var newCardLimit: some View {
+        let lines = store.ledger.creditLineIDs
+        if !lines.isEmpty {
+            MenuRow(title: "Same limit as", options: [nil] + lines, selection: Binding { sameAs } set: { choose($0) }) { $0.map { store.cardNames(on: $0) } ?? "No other card" }
+                .padding(.vertical, -6).card(padding: 14)
+        }
+        if case .limitGroup = sameAs, let sameAs {
+            let line = store.ledger.creditLine(sameAs, on: store.today)
+            FormField(label: "Limit left", hint: line.map { "One limit of \($0.limit.formatted()) for all of these cards." } ?? "One limit for all of these cards.") {
+                Text(line?.left.formatted() ?? "Not set yet")
+            }
+        } else {
+            LimitFields(limit: $limit, available: $figure, asksAvailable: true)
+        }
+    }
+
+    /// Fills in the figures of that card, to check before saving.
+    private func choose(_ line: CreditLine.ID?) {
+        sameAs = line
+        guard case .account(let id) = line else { return (limit, figure) = (nil, nil) }
+        let known = store.ledger.sharedLimit(of: [id], on: store.today)
+        (limit, figure) = (known.limit, known.left)
+    }
 
     /// Asked the first time, and again whenever the card's own limit changes.
     private var asksAvailable: Bool {
-        let old = draft.limitGroupID == nil ? draft.creditLimit : .zero
-        return store.ledger.latestCheckpoint(for: .account(draft.id)) == nil || (limit ?? .zero) != old
+        store.ledger.latestCheckpoint(for: .account(draft.id)) == nil || (limit ?? .zero) != draft.creditLimit
     }
 
     private var billDays: some View {
@@ -171,26 +169,24 @@ struct AccountForm: View {
         if isCard {
             guard (statementDay == 0) == (dueDay == 0) else { throw StoreError.billDaysMissing }
             account.billDays = statementDay == 0 ? nil : BillDays(statement: statementDay, due: dueDay, since: store.today)
-            switch sharing {
-            case .own:
+            switch sameAs {
+            case .limitGroup(let id):
+                guard let group = store.ledger.groups.first(where: { $0.id == id }) else { throw StoreError.changedSince }
+                (choice, typed) = (.shared(group), nil)
+            case .account(let id):
+                let names = [store.ledger.account(id)?.name ?? "", account.name.trimmingCharacters(in: .whitespacesAndNewlines)]
+                choice = .shared(LimitGroup(name: LimitGroup.name(for: names), limit: limit ?? .zero), with: [id])
+            // Sharing is changed on its own screen.
+            case nil where groupID == nil:
                 account.creditLimit = limit ?? .zero
                 choice = .own
-            case .shared:
-                if let chosenGroup {
-                    choice = .shared(chosenGroup, with: sharedWith)
-                    typed = nil
-                } else {
-                    var group = newGroup
-                    group.limit = newGroupLimit ?? .zero
-                    choice = .shared(group, with: sharedWith)
-                }
+            case nil: typed = nil
             }
         } else if draft.group.isDebt {
             typed = typed.map { -$0 }
         }
         try store.save(account, figure: typed, limit: choice)
-        // The page of a card moves when it starts or stops sharing a limit.
-        if isCard, !isNew, store.ledger.account(account.id)?.limitGroupID != draft.limitGroupID { router.path = router.path.filter { $0 == .arrange } }
+        router.follow(store.ledger)
         router.say(isNew ? "\(account.name) added" : "Saved")
     }
 }

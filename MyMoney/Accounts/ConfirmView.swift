@@ -64,6 +64,10 @@ struct ConfirmView: View {
                     }
                     .padding(.top, 8)
                     if !items.isEmpty { review }
+                    // Before the first figure, because a card that shares needs none of its own.
+                    if let account, account.group == .creditCard, canEdit, expected == nil, store.hasSeveralCards {
+                        ShareLimitRow { router.sheet = .shareLimit(from: .account(account.id)) }
+                    }
                 }
                 .padding(.horizontal, Metrics.margin)
             }

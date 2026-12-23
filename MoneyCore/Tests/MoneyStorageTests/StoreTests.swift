@@ -78,6 +78,24 @@ final class Clock: @unchecked Sendable {
         #expect(store.ledger.balance(of: bank.id, on: today) == Money(rupees: 8_000))
     }
 
+    /// What the app fills in can be saved as it is: nothing jumps on Home.
+    @Test func sharingWithTheFilledInFiguresKeepsWhatIsLeft() throws {
+        let store = try makeStore()
+        let other = Account(name: "Card B", group: .creditCard, creditLimit: card.creditLimit)
+        try store.save(card, figure: Money(rupees: 70_000))
+        try store.save(other, figure: nil)
+        clock.now += 60
+        try store.save(LedgerEntry(kind: .expense, day: today, createdAt: clock.now, amount: Money(rupees: 1_500), accountID: other.id))
+        clock.now += 60
+        let known = store.ledger.sharedLimit(of: [card.id, other.id], on: today)
+        let limit = try #require(known.limit)
+        #expect(known.left == Money(rupees: 68_500))
+        let group = LimitGroup(name: known.name, limit: limit)
+        try store.save(group, cardIDs: [card.id, other.id], available: known.left)
+        #expect(store.ledger.creditLine(.limitGroup(group.id), on: today)?.left == Money(rupees: 68_500))
+        #expect(store.ledger.sharedLimit(of: [card.id, other.id], on: today) == SharedLimit(group: group, name: known.name, limit: limit, used: known.used))
+    }
+
     @Test func sharingAndSplittingALimit() throws {
         let store = try makeStore()
         let other = Account(name: "Card B", group: .creditCard)

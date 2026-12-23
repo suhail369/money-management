@@ -70,6 +70,32 @@ public struct LimitGroup: Identifiable, Hashable, Sendable {
         self.name = name
         self.limit = limit
     }
+
+    /// A name for the limit of these cards, such as `City cards` for "City Red Card" and "City Blue Card".
+    public static func name(for cards: [String]) -> String {
+        guard let first = cards.first, cards.count > 1 else { return cards.first ?? "" }
+        let words = cards.map { $0.split(separator: " ").map(String.init) }
+        let common = words[0].indices.prefix { place in
+            words.allSatisfy { $0.indices.contains(place) && $0[place].caseInsensitiveCompare(words[0][place]) == .orderedSame }
+        }.map { words[0][$0] }
+        let start = withoutCard(common)
+        if !start.isEmpty { return "\(start) cards" }
+        guard cards.count == 2 else { return "\(first) and \(cards.count - 1) more" }
+        let short = words.map(withoutCard)
+        // Said on neither, it is short enough for Home.
+        return zip(short, cards).allSatisfy { !$0.isEmpty && $0 != $1 } ? "\(short[0]) and \(short[1])" : "\(first) and \(cards[1])"
+    }
+
+    /// True for names that start with the same word, such as the bank's.
+    public static func areSimilar(_ a: String, _ b: String) -> Bool {
+        guard let bank = a.split(separator: " ").first else { return false }
+        return b.split(separator: " ").first?.caseInsensitiveCompare(bank) == .orderedSame
+    }
+
+    private static func withoutCard(_ words: [String]) -> String {
+        let said: Set = ["card", "cards", "credit"]
+        return words.prefix((words.lastIndex { !said.contains($0.lowercased()) } ?? -1) + 1).joined(separator: " ")
+    }
 }
 
 /// A figure read from the bank and typed in by the user.

@@ -43,6 +43,8 @@ struct CreditCardCard: View {
                 if let line {
                     Text("\(line.left.formatted()) \(Text("left").foregroundStyle(Color.textSecondary))")
                         .textStyle(.title).foregroundStyle(Color.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
+                        // Only a narrow card makes it smaller. Without this, the tallest one in a row does too.
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Set limit").textStyle(.title).foregroundStyle(Color.accentText)
                 }

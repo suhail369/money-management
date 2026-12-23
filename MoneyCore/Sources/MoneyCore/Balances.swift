@@ -16,6 +16,29 @@ public struct CreditLine: Hashable, Sendable {
     public var dues: Money { max(min(used, .zero), used - emiToCome) }
     /// False when less is used than the EMI still to come. Then the bank doesn't block all of it, and `dues` may be too low.
     public var holdsEMI: Bool { emiToCome == .zero || emiToCome <= used }
+
+    public init(id: ID, limit: Money, used: Money, emiToCome: Money = .zero) {
+        (self.id, self.limit, self.used, self.emiToCome) = (id, limit, used, emiToCome)
+    }
+}
+
+/// One limit for several cards, as far as the app knows it already.
+public struct SharedLimit: Hashable, Sendable {
+    /// The one that is there. Nil for a new one.
+    public let group: LimitGroup?
+    public let name: String
+    /// Nil when none of the cards has a limit.
+    public let limit: Money?
+    /// Nil when what is left of this limit was never confirmed.
+    public let used: Money?
+
+    /// What is left when the limit is this, or as it is known. Nil when that is unknown or below zero.
+    public func left(of limit: Money?) -> Money? { limit.flatMap { limit in used.flatMap { $0 <= limit ? limit - $0 : nil } } }
+    public var left: Money? { left(of: limit) }
+
+    public init(group: LimitGroup?, name: String, limit: Money?, used: Money?) {
+        (self.group, self.name, self.limit, self.used) = (group, name, limit, used)
+    }
 }
 
 extension Ledger {
@@ -134,10 +157,46 @@ extension Ledger {
         }
         guard let limit, limit > .zero, !cardIDs.isEmpty, let checkpoint = latest[target] else { return nil }
 
-        let used = limit - checkpoint.amount - change(since: checkpoint, on: day, touching: cardIDs, effect: availableIn)
+        let used = used(of: limit, since: checkpoint, cardIDs, on: day)
         let emiToCome = plans.filter { cardIDs.contains($0.cardID) && $0.purchaseDay <= day }
             .flatMap { $0.instalments(after: day) }.map(\.principal).sum()
         return CreditLine(id: id, limit: limit, used: used, emiToCome: emiToCome)
+    }
+
+    private func used(of limit: Money, since checkpoint: Checkpoint, _ cardIDs: Set<UUID>, on day: Day) -> Money {
+        limit - checkpoint.amount - change(since: checkpoint, on: day, touching: cardIDs, effect: availableIn)
+    }
+
+    // MARK: Cards that share a limit
+
+    /// This card and those that have one limit with it.
+    public func cardsSharing(with cardID: UUID) -> Set<UUID> {
+        guard let groupID = accountsByID[cardID]?.limitGroupID else { return [cardID] }
+        return Set(cards(in: .limitGroup(groupID)).map(\.id))
+    }
+
+    /// Where a card's limit is now, after it started or stopped sharing. Nil when that limit is gone.
+    public func lineNow(_ id: CreditLine.ID) -> CreditLine.ID? {
+        switch id {
+        case .account(let cardID): accountsByID[cardID].map { $0.limitGroupID.map { .limitGroup($0) } ?? id }
+        case .limitGroup(let groupID): groups.contains { $0.id == groupID } ? id : nil
+        }
+    }
+
+    /// What these cards would have as one limit. `groupID` is the shared limit that is being changed.
+    /// A bank shows the same figure on every card that shares, so the newest one counts for all of them.
+    public func sharedLimit(of cardIDs: Set<UUID>, keeping groupID: UUID? = nil, on day: Day) -> SharedLimit {
+        let cards = accounts.filter { cardIDs.contains($0.id) }
+        let group = groups.first { $0.id == groupID } ?? groups.first { group in cards.contains { $0.limitGroupID == group.id } }
+        let limit = group?.limit ?? cards.map(\.creditLimit).filter { $0 > .zero }.max()
+        let checkpoint = if let group { latest[.limitGroup(group.id)] } else {
+            // A card with a smaller limit shows something else.
+            cards.filter { $0.creditLimit == limit }.compactMap { latest[.account($0.id)] }.max { $0.at < $1.at }
+        }
+        let used = if let limit, let checkpoint { used(of: limit, since: checkpoint, cardIDs, on: day) } else { nil as Money? }
+        // A name the app made changes with the cards.
+        let isOwnName = group.map { $0.name != LimitGroup.name(for: self.cards(in: .limitGroup($0.id)).map(\.name)) } ?? false
+        return SharedLimit(group: group, name: isOwnName ? group?.name ?? "" : LimitGroup.name(for: cards.map(\.name)), limit: limit, used: used)
     }
 
     /// Amount owed on one card of a shared limit, if the user chose to track it.

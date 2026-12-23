@@ -17,15 +17,14 @@ struct ArrangeAccountsView: View {
             } footer: {
                 Text(shown.isEmpty ? "No accounts yet. Tap + to add one." : "Tap one to rename it. Hold and drag to change the order on Home. Swipe left to hide or delete one.")
             }
-            if !store.ledger.groups.isEmpty {
-                Section("Shared limits") {
+            if store.hasSeveralCards {
+                Section {
                     ForEach(store.ledger.groups) { group in
-                        Button { router.sheet = .limitGroup(group) } label: {
+                        Button { router.sheet = .shareLimit(from: .limitGroup(group.id)) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(group.name).textStyle(.row).foregroundStyle(Color.textPrimary)
-                                    Text(store.ledger.cards(in: .limitGroup(group.id)).map(\.name).formatted(.list(type: .and)))
-                                        .textStyle(.label).foregroundStyle(Color.textSecondary)
+                                    Text(store.cardNames(on: .limitGroup(group.id))).textStyle(.label).foregroundStyle(Color.textSecondary)
                                 }
                                 Spacer()
                                 Text(group.limit.formatted()).textStyle(.row).foregroundStyle(Color.textSecondary)
@@ -33,6 +32,14 @@ struct ArrangeAccountsView: View {
                         }
                         .listRowBackground(Color.card)
                     }
+                    Button { router.sheet = .shareLimit(from: nil) } label: {
+                        Label("Cards with one limit", systemImage: "link").textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44)
+                    }
+                    .listRowBackground(Color.card)
+                } header: {
+                    Text("Shared limits")
+                } footer: {
+                    Text("For cards that have one credit limit together.")
                 }
             }
             if !hidden.isEmpty { Section("Hidden") { ForEach(hidden) { row($0) } } }

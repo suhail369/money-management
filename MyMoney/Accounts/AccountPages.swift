@@ -52,7 +52,10 @@ struct CreditLinePage: View {
                 .buttonStyle(.pill())
                 Button("Update limit") { router.sheet = .confirm(lineID.target) }.buttonStyle(.pill(.secondary))
             }
-            StatementLink(accountIDs: Set(cards.map(\.id)))
+            VStack(alignment: .leading, spacing: 8) {
+                if cards.count == 1, store.hasSeveralCards { ShareLimitRow(isBoxed: false) { router.sheet = .shareLimit(from: lineID) } }
+                StatementLink(accountIDs: Set(cards.map(\.id)))
+            }
             if case .limitGroup = lineID { members(cards) }
             emis(Set(cards.map(\.id)))
         }
@@ -96,7 +99,7 @@ struct CreditLinePage: View {
     private func edit() {
         switch lineID {
         case .account(let id): router.sheet = store.ledger.account(id).map { .account($0) }
-        case .limitGroup(let id): router.sheet = store.ledger.groups.first { $0.id == id }.map { .limitGroup($0) }
+        case .limitGroup: router.sheet = .shareLimit(from: lineID)
         }
     }
 

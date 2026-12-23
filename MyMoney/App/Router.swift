@@ -41,7 +41,8 @@ enum SheetPage: Identifiable, Hashable {
     /// Starts with this kind chosen.
     case addAccount(AccountGroup)
     case deleteAccount(Account)
-    case limitGroup(LimitGroup)
+    /// Which cards have one limit. Starts with those on this limit ticked.
+    case shareLimit(from: CreditLine.ID?)
     /// `shown` is the figure to start with, such as from a statement.
     case confirm(Checkpoint.Target, shown: Money? = nil)
     /// `isForBill` starts with what is left of the card's latest bill.
@@ -92,6 +93,14 @@ final class Router {
 
     func say(_ text: String, isProblem: Bool = false, undo: (() -> Void)? = nil) {
         withAnimation(.snappy) { message = Message(text: text, isProblem: isProblem, undo: undo) }
+    }
+
+    /// The page of a card moves along when the card starts or stops sharing its limit.
+    func follow(_ ledger: Ledger) {
+        path = path.compactMap { page in
+            guard case .creditLine(let id) = page else { return page }
+            return ledger.lineNow(id).map { .creditLine($0) }
+        }
     }
 
     /// Runs a change that has no form to show a problem in, and says what went wrong.
