@@ -11,12 +11,24 @@ enum Spreadsheet {
     /// Without any sheet there are no rows.
     static func rows(_ file: Data) throws -> [Row] {
         let files = try Packing.unzip(file)
-        guard let sheet = files["xl/worksheets/sheet1.xml"] else { return [] }
+        let sheets = files.keys.filter { $0.hasPrefix("xl/worksheets/") && $0.hasSuffix(".xml") }.sorted()
+        guard let sheet = files["xl/worksheets/sheet1.xml"] ?? sheets.first.flatMap({ files[$0] }) else { return [] }
         let texts = TextReader(), reader = SheetReader()
         if let shared = files["xl/sharedStrings.xml"] { try texts.read(shared) }
         reader.texts = texts.all
         try reader.read(sheet)
         return reader.rows
+    }
+}
+
+extension Money {
+    /// Excel keeps amounts as decimals that can be off by a tiny bit, so they are rounded to whole paise.
+    init?(decimal text: String) {
+        guard Double(text) != nil, var paise = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")).map({ $0 * 100 }),
+              abs(paise) < 1_000_000_000_000_000 else { return nil }
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &paise, 0, .plain)
+        self.init(paise: NSDecimalNumber(decimal: rounded).int64Value)
     }
 }
 

@@ -61,7 +61,7 @@ public struct MoneyManagerFile: Equatable, Sendable {
             func skip(_ reason: String) { problems.append(Problem(row: row.number, reason: reason)) }
             guard let isIncome = ["Exp.": false, "Expense": false, "Income": true][kindName] else { skip("“\(kindName)” can't be imported yet"); continue }
             guard let (day, seconds) = Self.date(text(columns.date)) else { skip("The date can't be read"); continue }
-            guard let amount = Self.money(text(columns.amount)) else { skip("The amount can't be read"); continue }
+            guard let amount = Money(decimal: text(columns.amount)) else { skip("The amount can't be read"); continue }
             guard !account.isEmpty else { skip("It has no account"); continue }
             if isIncome, amount.isNegative { skip("The income is below zero"); continue }
 
@@ -70,7 +70,7 @@ public struct MoneyManagerFile: Equatable, Sendable {
             copies[content, default: 0] += 1
             let originalCurrency = text(columns.originalCurrency)
             let original = originalCurrency.isEmpty || originalCurrency == columns.currency ? nil
-                : Self.money(text(columns.original)).map { "Original amount: \($0.plainText) \(originalCurrency)" }
+                : Money(decimal: text(columns.original)).map { "Original amount: \($0.plainText) \(originalCurrency)" }
             rows.append(Row(id: UUID(hashing: "\(content)\u{1F}\(copies[content]!)"), kind: isIncome ? .income : amount.isNegative ? .refund : .expense,
                             day: day, at: Self.moment(day, seconds, calendar), amount: amount.isNegative ? -amount : amount, account: account,
                             category: category, subcategory: subcategory, note: note,
@@ -116,14 +116,5 @@ public struct MoneyManagerFile: Equatable, Sendable {
         gregorian.timeZone = calendar.timeZone
         let time = DateComponents(year: day.year, month: day.month, day: day.day, hour: seconds / 3_600, minute: seconds / 60 % 60, second: seconds % 60)
         return gregorian.date(from: time) ?? day.date(calendar: calendar)
-    }
-
-    /// Excel keeps amounts as decimals that can be off by a tiny bit, so they are rounded to whole paise.
-    private static func money(_ text: String) -> Money? {
-        guard Double(text) != nil, var paise = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")).map({ $0 * 100 }),
-              abs(paise) < 1_000_000_000_000_000 else { return nil }
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &paise, 0, .plain)
-        return Money(paise: NSDecimalNumber(decimal: rounded).int64Value)
     }
 }
