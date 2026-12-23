@@ -2,13 +2,32 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// Everything added in one month, by day.
+/// Everything added, by day, on a calendar, or as the months of a year.
 struct EntriesView: View {
+    private enum Look: String, CaseIterable {
+        case days, calendar, months
+        var title: String { rawValue.capitalized }
+    }
+
     @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
     let onAdd: () -> Void
+    @AppStorage("entriesLook") private var look = Look.days
     @State private var chosen: Month?
+    @State private var chosenDay: Day?
+    /// Months whose weeks are showing. Nil until the first tap, for this month only.
+    @State private var opened: Set<Month>?
+    /// The day to scroll to after coming from a week.
+    @State private var target: Day?
 
     private var month: Month { chosen ?? store.today.inMonth }
+
+    /// On the calendar: the day that was tapped, or today.
+    private var day: Day? {
+        guard look == .calendar else { return nil }
+        if let chosenDay, chosenDay.inMonth == month { return chosenDay }
+        return month == store.today.inMonth ? store.today : nil
+    }
 
     var body: some View {
         if store.ledger.activity.isEmpty {
@@ -19,67 +38,102 @@ struct EntriesView: View {
                 .padding(Metrics.margin)
                 .frame(maxHeight: .infinity)
         } else {
-            let days = store.ledger.days(in: month)
             VStack(spacing: 0) {
-                monthBar
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        totals(days)
-                        if days.isEmpty {
-                            Text("Nothing in \(month.title)").textStyle(.body).foregroundStyle(Color.textSecondary)
-                                .frame(maxWidth: .infinity).padding(.top, 60)
-                        }
-                        ForEach(days) { group in
-                            Color.track.frame(height: 8)
-                            DayHeader(group: group).padding(.horizontal, Self.margin).padding(.vertical, 9)
-                            line
-                            ForEach(group.entries) { DayEntryRow(entry: $0).padding(.horizontal, Self.margin) }
-                        }
+                bar
+                SegmentedPill(options: Look.allCases, selection: $look) { $0.title }.padding(.horizontal, Self.margin).padding(.vertical, 8)
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        // Not lazy, because scrolling to a day needs the ones above it. A month is short enough.
+                        VStack(alignment: .leading, spacing: 0) { content }.padding(.bottom, 14)
                     }
-                    .padding(.bottom, 14)
+                    .scrollIndicators(.hidden)
+                    .id(look)
+                    .onChange(of: target) {
+                        guard let target else { return }
+                        scroller.scrollTo(target, anchor: .top)
+                        self.target = nil
+                    }
                 }
-                .scrollIndicators(.hidden)
             }
+            .onChange(of: day, initial: true) { router.dayToAddOn = day }
+            .onAppear { router.dayToAddOn = day }
+            .onDisappear { router.dayToAddOn = nil }
         }
     }
 
-    private var monthBar: some View {
-        let range = range
+    @ViewBuilder private var content: some View {
+        switch look {
+        case .days:
+            let days = store.ledger.days(in: month)
+            totals(days)
+            if days.isEmpty {
+                Text("Nothing in \(month.title)").textStyle(.body).foregroundStyle(Color.textSecondary)
+                    .frame(maxWidth: .infinity).padding(.top, 60)
+            }
+            ForEach(days) { group in
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.track.frame(height: 8)
+                    DaySection(group: group)
+                }
+                .id(group.day)
+            }
+        case .calendar:
+            let days = store.ledger.days(in: month)
+            totals(days)
+            CalendarView(month: month, days: days, chosen: day) { chosenDay = $0 }
+        case .months:
+            let months = store.ledger.months(in: month.year, today: store.today)
+            totals(income: months.map(\.received).sum(), spent: months.map(\.spent).sum(), hasFamily: hasFamily { $0.day.year == month.year })
+            MonthsView(months: months, opened: Binding { opened ?? [store.today.inMonth] } set: { opened = $0 }, onPick: show)
+        }
+    }
+
+    private var bar: some View {
+        let range = store.ledger.activityDays(today: store.today), step = look == .months ? 12 : 1
+        let unit = look == .months ? "year" : "month"
+        let hasEarlier = look == .months ? month.year > range.lowerBound.year : month > range.lowerBound.inMonth
+        let hasLater = look == .months ? month.year < range.upperBound.year : month < range.upperBound.inMonth
+        func move(_ steps: Int) { chosen = min(max(month.adding(steps), range.lowerBound.inMonth), range.upperBound.inMonth) }
         return HStack {
-            ArrowButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > range.lowerBound) { chosen = month.previous }
+            ArrowButton(symbol: "chevron.left", label: "Previous \(unit)", isEnabled: hasEarlier) { move(-step) }
             Spacer()
-            Text(month.title).textStyle(.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            Text(look == .months ? String(month.year) : month.title).textStyle(.title).foregroundStyle(Color.textPrimary)
+                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Spacer()
-            ArrowButton(symbol: "chevron.right", label: "Next month", isEnabled: month < range.upperBound) { chosen = month.next }
+            ArrowButton(symbol: "chevron.right", label: "Next \(unit)", isEnabled: hasLater) { move(step) }
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
     }
 
-    /// From the first entry to the last, and always this month.
-    private var range: ClosedRange<Month> {
-        let months = store.ledger.activity.map(\.day.inMonth) + [store.today.inMonth]
-        return months.min()!...months.max()!
+    /// Goes to a week's days, or the nearest ones before it.
+    private func show(_ month: Month, _ week: ClosedRange<Day>) {
+        chosen = month
+        look = .days
+        let days = store.ledger.days(in: month).map(\.day)
+        // Waits until the list of days is there.
+        Task { target = days.first { $0 <= week.upperBound } ?? days.last }
     }
 
     /// Narrower than on other pages, because a row has three columns.
-    private static let margin: CGFloat = 20
-
-    private var line: some View { Color.cardBorder.frame(height: 1) }
+    static let margin: CGFloat = 20
 
     private func totals(_ days: [DayEntries]) -> some View {
-        VStack(spacing: 0) {
-            line
-            VStack(spacing: 8) {
-                MonthTotals(income: days.map(\.received).sum(), spent: days.map(\.spent).sum())
-                if days.contains(where: { $0.entries.contains { store.ledger.account($0.accountID)?.owner == .family } }) {
-                    Text("Family accounts aren't in these totals.").textStyle(.label).foregroundStyle(Color.textSecondary)
-                }
-            }
-            .padding(.horizontal, Self.margin)
-            .padding(.vertical, 12)
+        totals(income: days.map(\.received).sum(), spent: days.map(\.spent).sum(), hasFamily: hasFamily { $0.day.inMonth == month })
+    }
+
+    private func totals(income: Money, spent: Money, hasFamily: Bool) -> some View {
+        VStack(spacing: 8) {
+            MonthTotals(income: income, spent: spent)
+            if hasFamily { Text("Family accounts aren't in these totals.").textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center) }
         }
-        .padding(.top, 8)
+        .padding(.horizontal, Self.margin)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
+    }
+
+    private func hasFamily(where isShown: (LedgerEntry) -> Bool) -> Bool {
+        store.ledger.activity.contains { isShown($0) && store.ledger.account($0.accountID)?.owner == .family }
     }
 }
 

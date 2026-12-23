@@ -61,4 +61,13 @@ import Testing
         #expect(Day(1969, 12, 31).weekday == 3)
         #expect(Day(Day(2026, 12, 23).date()) == Day(2026, 12, 23))
     }
+
+    @Test func wholeRupeesAreRoundedForNarrowPlaces() {
+        #expect(Money(paise: 576_666).wholeRupees == "5,767")
+        #expect(Money(paise: 12_050).wholeRupees == "121")
+        #expect(Money(paise: 12_049).wholeRupees == "120")
+        #expect(Money(rupees: 130_010).wholeRupees == "1,30,010")
+        #expect(Money(paise: -20_050).wholeRupees == "-201")
+        #expect(Money(paise: -40).wholeRupees == "0")
+    }
 }

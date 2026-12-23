@@ -34,6 +34,19 @@ struct MonthTotals: View {
     }
 }
 
+/// A day and its entries.
+struct DaySection: View {
+    let group: DayEntries
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DayHeader(group: group).padding(.horizontal, EntriesView.margin).padding(.vertical, 9)
+            Color.cardBorder.frame(height: 1)
+            ForEach(group.entries) { DayEntryRow(entry: $0).padding(.horizontal, EntriesView.margin) }
+        }
+    }
+}
+
 /// The date in large, its weekday, and what came in and went out that day.
 struct DayHeader: View {
     @Environment(MoneyStore.self) private var store
@@ -56,9 +69,9 @@ struct DayHeader: View {
             Text("\(group.day.day)").textStyle(.number).foregroundStyle(Color.textPrimary)
             Text(group.day.date().formatted(.dateTime.weekday(.abbreviated)))
                 .textStyle(.caption).fontWeight(.semibold)
-                .foregroundStyle(weekdayColors.text)
+                .foregroundStyle(group.day.weekdayColor)
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(weekdayColors.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(weekdayBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .fixedSize()
     }
@@ -71,12 +84,11 @@ struct DayHeader: View {
         Text(group.spent.formatted()).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.textPrimary).fixedSize()
     }
 
-    /// Saturday and Sunday stand out, so weeks are easy to see.
-    private var weekdayColors: (text: Color, background: Color) {
+    private var weekdayBackground: Color {
         switch group.day.weekday {
-        case 6: (.saturday, .saturdayBackground)
-        case 7: (.danger, .dangerBackground)
-        default: (.textPrimary, .track)
+        case 6: .saturdayBackground
+        case 7: .dangerBackground
+        default: .track
         }
     }
 }

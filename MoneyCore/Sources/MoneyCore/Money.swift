@@ -42,6 +42,12 @@ extension Money {
         return "\(p.isNegative ? "-" : "")₹\(p.whole)\(tail)"
     }
 
+    /// `5,767` for ₹5,766.66, where there is no room for more. Halves go away from zero.
+    public var wholeRupees: String {
+        let rupees = (paise.magnitude + 50) / 100
+        return "\(isNegative && rupees > 0 ? "-" : "")\(Self.grouped(rupees))"
+    }
+
     /// Last three digits, then groups of two.
     private static func grouped(_ rupees: UInt64) -> String {
         var rest = Substring(String(rupees))

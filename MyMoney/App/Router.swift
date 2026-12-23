@@ -49,6 +49,8 @@ final class Router {
     /// The backup file that was picked, shown over the screen.
     var found: FoundBackup?
     var message: Message?
+    /// The day chosen on the calendar, where + then adds. Nil for today.
+    var dayToAddOn: Day?
 
     func say(_ text: String, isProblem: Bool = false, undo: (() -> Void)? = nil) {
         withAnimation(.snappy) { message = Message(text: text, isProblem: isProblem, undo: undo) }

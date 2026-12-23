@@ -42,7 +42,7 @@ struct RootView: View {
         }
         .tint(.accentText)
         .floatingSheet(isPresented: $choosesAdd) {
-            AddChoices(canPayBill: canPayBill, canBuyOnEMI: hasCards, canAddEntry: hasAccounts) { choosesAdd = false; router.sheet = $0 }
+            AddChoices(day: router.dayToAddOn ?? store.today, canPayBill: canPayBill, canBuyOnEMI: hasCards, canAddEntry: hasAccounts) { choosesAdd = false; router.sheet = $0 }
         }
         .sensoryFeedback(.impact, trigger: choosesAdd) { _, isShown in isShown }
         .floatingSheet(isPresented: Binding { router.opened != nil } set: { if !$0 { router.opened = nil } }) {
@@ -117,7 +117,7 @@ struct RootView: View {
 
     /// Goes straight to an expense, the thing added most. Without an account there is nowhere to add it yet.
     private func add() {
-        router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: store.today), isNew: true) : .account(nil)
+        router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: router.dayToAddOn ?? store.today), isNew: true) : .account(nil)
     }
 
     /// A reward to celebrate, once nothing covers the screen.
@@ -177,6 +177,7 @@ struct RootView: View {
 
 private struct AddChoices: View {
     @Environment(MoneyStore.self) private var store
+    let day: Day
     let canPayBill: Bool
     let canBuyOnEMI: Bool
     let canAddEntry: Bool
@@ -190,13 +191,13 @@ private struct AddChoices: View {
                     if canAddEntry {
                         ForEach(EntryKind.offered, id: \.self) { kind in
                             ChoiceRow(title: kind.title, detail: kind.detail, symbol: kind.symbol, color: kind.color) {
-                                onPick(.entry(store.ledger.draft(kind, on: store.today), isNew: true))
+                                onPick(.entry(store.ledger.draft(kind, on: day), isNew: true))
                             }
                         }
                     }
                     if canBuyOnEMI {
                         ChoiceRow(title: "EMI purchase", detail: "Bought on a card, paid monthly", symbol: "calendar.badge.clock", color: .iconOrange) {
-                            onPick(.entry(store.ledger.emiDraft(on: store.today), isNew: true))
+                            onPick(.entry(store.ledger.emiDraft(on: day), isNew: true))
                         }
                     }
                     if canPayBill {
