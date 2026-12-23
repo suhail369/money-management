@@ -129,5 +129,7 @@ extension View {
         return self.padding(padding)
             .background(dashed ? Color.clear : Color.card, in: shape)
             .overlay(shape.strokeBorder(Color.cardBorder, style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 4] : [])))
+            // Without a background, only the text and icon would take taps.
+            .contentShape(shape)
     }
 }
