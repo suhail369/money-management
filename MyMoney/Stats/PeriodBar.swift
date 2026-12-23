@@ -26,6 +26,7 @@ struct DatesPicker: View {
             HStack(spacing: 8) { from; Spacer(minLength: 0); to }
             VStack(alignment: .leading, spacing: 8) { from; to }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .textStyle(.label)
         .foregroundStyle(Color.textSecondary)
     }

@@ -182,21 +182,32 @@ struct ChoiceChip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
-                Text(title).lineLimit(1)
-            }
-            .textStyle(.label)
-            .fontWeight(.medium)
-            .foregroundStyle(isSelected ? Color.onAccent : .textPrimary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(isSelected ? Color.accent : .card, in: Capsule())
-            .overlay { if !isSelected { Capsule().strokeBorder(Color.cardBorder) } }
-            .contentShape(Capsule())
+        Button(action: action) { ChoiceChipLabel(symbol: symbol, title: title, isSelected: isSelected) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// How such a capsule looks, also for one that opens a menu.
+struct ChoiceChipLabel: View {
+    var symbol: String?
+    let title: String
+    let isSelected: Bool
+    var trailing: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+            Text(title).lineLimit(1)
+            if let trailing { Image(systemName: trailing).imageScale(.small).accessibilityHidden(true) }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .textStyle(.label)
+        .fontWeight(.medium)
+        .foregroundStyle(isSelected ? Color.onAccent : .textPrimary)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background(isSelected ? Color.accent : .card, in: Capsule())
+        .overlay { if !isSelected { Capsule().strokeBorder(Color.cardBorder) } }
+        .contentShape(Capsule())
     }
 }

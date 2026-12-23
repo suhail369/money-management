@@ -41,6 +41,8 @@ struct EntryRow: View {
         case emoji(String)
     }
 
+    @Environment(\.typedSearch) private var typed
+    @Environment(\.dynamicTypeSize) private var typeSize
     let icon: Icon
     let title: String
     let subtitle: String
@@ -53,18 +55,26 @@ struct EntryRow: View {
             case .symbol(let symbol, let color): IconTile(symbol: symbol, color: color, shape: .round)
             case .emoji(let emoji): EmojiTile(text: emoji)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1)
-                Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)
+            // Very large text needs the whole width, so the amount goes below.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) { words.lineLimit(3); EntryAmount(amount: amount, kind: kind) }
+                Spacer(minLength: 0)
+            } else {
+                VStack(alignment: .leading, spacing: 2) { words.lineLimit(1) }
+                Spacer(minLength: 8)
+                EntryAmount(amount: amount, kind: kind).layoutPriority(1)
             }
-            Spacer(minLength: 8)
-            EntryAmount(amount: amount, kind: kind).layoutPriority(1)
         }
         // Keeps rows apart when large text makes them taller than the usual height.
         .padding(.vertical, 6)
         .frame(minHeight: Metrics.rowHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var words: some View {
+        Text(AttributedString(title, marking: typed.matches(in: title))).textStyle(.row).foregroundStyle(Color.textPrimary)
+        Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary)
     }
 }
 
@@ -102,8 +112,9 @@ struct NoteSuggestionList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(suggestions, id: \.text) { suggestion in
                 Button { onPick(suggestion.text) } label: {
-                    Text(highlighted(suggestion))
+                    Text(AttributedString(suggestion.text, marking: suggestion.matches))
                         .textStyle(.body)
+                        .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
@@ -115,16 +126,17 @@ struct NoteSuggestionList: View {
             }
         }
     }
+}
 
-    private func highlighted(_ suggestion: NoteSuggestion) -> AttributedString {
-        var text = AttributedString(suggestion.text)
-        text.foregroundColor = .textSecondary
-        for match in suggestion.matches {
-            guard let range = Range(match, in: text) else { continue }
-            text[range].foregroundColor = .accentText
-            text[range].inlinePresentationIntent = .stronglyEmphasized
+extension AttributedString {
+    /// With these parts in bold purple, because they match what was typed.
+    init(_ text: String, marking matches: [Range<String.Index>]) {
+        self.init(text)
+        for match in matches {
+            guard let range = Range(match, in: self) else { continue }
+            self[range].foregroundColor = .accentText
+            self[range].inlinePresentationIntent = .stronglyEmphasized
         }
-        return text
     }
 }
 

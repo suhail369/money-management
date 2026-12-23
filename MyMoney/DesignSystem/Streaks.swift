@@ -111,11 +111,11 @@ struct StreakCalendar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                ArrowButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > report.startDay.inMonth) { chosen = month.previous }
+                RoundButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > report.startDay.inMonth) { chosen = month.previous }
                 Spacer()
                 Text(month.title).textStyle(.row).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 Spacer()
-                ArrowButton(symbol: "chevron.right", label: "Next month", isEnabled: month < today.inMonth) { chosen = month.next }
+                RoundButton(symbol: "chevron.right", label: "Next month", isEnabled: month < today.inMonth) { chosen = month.next }
             }
             StreakMonth(month: month, report: report, today: today)
             ViewThatFits(in: .horizontal) {

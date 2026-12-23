@@ -17,6 +17,8 @@ enum Page: Hashable {
     case backup
     case importing
     case balances
+    /// Finds entries, with these accounts already chosen.
+    case search(accountIDs: Set<UUID> = [])
     /// Every card bill.
     case bills
     /// The bill of one card.

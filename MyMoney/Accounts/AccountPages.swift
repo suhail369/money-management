@@ -171,6 +171,7 @@ private struct DetailPage<Top: View>: View {
     }
 
     @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
     let title: String
     let target: Checkpoint.Target
     let accountIDs: Set<UUID>
@@ -190,7 +191,10 @@ private struct DetailPage<Top: View>: View {
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Edit", action: onEdit) }
+        .toolbar {
+            Button("Search", systemImage: "magnifyingglass") { router.path.append(.search(accountIDs: accountIDs)) }
+            Button("Edit", action: onEdit)
+        }
     }
 
     private var events: [Event] {

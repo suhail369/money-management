@@ -36,7 +36,7 @@ Years of entries came over from Money Manager, but MyMoney can only step through
 ```
 
 - **Opening it:** a round magnifier next to Days, Calendar and Months. An account's or card's page has one too, with that account already chosen.
-- **Before you type:** the keyboard is open, and one line says what can be searched. Nothing is listed until there is a word or a filter.
+- **Before you type:** the keyboard is open, and a short text says what can be searched. Nothing is listed until there is a word or a filter.
 - **While typing:** the results follow every letter. Matching letters in a note are purple, as in the note suggestions.
 - **Results** look like the daily list, under a heading for each month with its income and spending. Tapping an entry opens its details, or its EMI page. Coming back keeps the search, and a changed entry is updated in the list.
 - **Order:** newest first, or biggest first. Biggest first is one list without months, and each entry shows its day.
@@ -88,6 +88,8 @@ They follow the money rules, so they agree with Entries and Stats:
 2. **The page:** field, results, totals and order.
 3. **Filters:** dates, accounts, categories and type.
 4. **The magnifier** on Entries and on the account pages.
+
+All four steps were built on 23 Dec 2026.
 
 ## Checks
 

@@ -49,13 +49,14 @@ extension ButtonStyle where Self == PillButtonStyle {
 /// Chips that scroll sideways to the screen's edges, inside a page with the usual side margin.
 /// The row itself is that wide, so a chip half off the edge can still be tapped.
 struct ChipRow<Content: View>: View {
+    var margin = Metrics.margin
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView(.horizontal) { HStack(spacing: 8) { content } }
             .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, Metrics.margin, for: .scrollContent)
-            .padding(.horizontal, -Metrics.margin)
+            .contentMargins(.horizontal, margin, for: .scrollContent)
+            .padding(.horizontal, -margin)
     }
 }
 
@@ -106,22 +107,22 @@ struct StepBar: View {
 
     var body: some View {
         HStack {
-            ArrowButton(symbol: "chevron.left", label: "Previous \(unit)", isEnabled: hasEarlier) { onStep(-1) }
+            RoundButton(symbol: "chevron.left", label: "Previous \(unit)", isEnabled: hasEarlier) { onStep(-1) }
             Spacer()
             Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Spacer()
-            ArrowButton(symbol: "chevron.right", label: "Next \(unit)", isEnabled: hasLater) { onStep(1) }
+            RoundButton(symbol: "chevron.right", label: "Next \(unit)", isEnabled: hasLater) { onStep(1) }
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
     }
 }
 
-/// Round arrow that steps through months.
-struct ArrowButton: View {
+/// Quiet round button with a symbol, such as an arrow that steps through months.
+struct RoundButton: View {
     let symbol: String
     let label: String
-    let isEnabled: Bool
+    var isEnabled = true
     let action: () -> Void
 
     var body: some View {
@@ -169,6 +170,8 @@ struct SegmentedPill<Option: Hashable>: View {
         }
         .padding(3)
         .background(Color.track, in: Capsule())
+        // Beyond this the names no longer fit side by side, and each would shrink by a different amount.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 

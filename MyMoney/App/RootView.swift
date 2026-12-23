@@ -178,6 +178,7 @@ struct RootView: View {
         case .backup: BackupView()
         case .importing: ImportView()
         case .balances: BalancesView()
+        case .search(let accountIDs): SearchView(accountIDs: accountIDs)
         case .bills: BillsView()
         case .bill(let cardID): BillPage(cardID: cardID)
         case .billDays: BillDaysView()

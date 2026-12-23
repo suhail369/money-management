@@ -40,7 +40,12 @@ struct EntriesView: View {
         } else {
             VStack(spacing: 0) {
                 bar
-                SegmentedPill(options: Look.allCases, selection: $look) { $0.title }.padding(.horizontal, Self.margin).padding(.vertical, 8)
+                HStack(spacing: 8) {
+                    SegmentedPill(options: Look.allCases, selection: $look) { $0.title }
+                    RoundButton(symbol: "magnifyingglass", label: "Search") { router.path.append(.search()) }
+                }
+                .padding(.horizontal, Self.margin)
+                .padding(.vertical, 8)
                 ScrollViewReader { scroller in
                     ScrollView {
                         // Not lazy, because scrolling to a day needs the ones above it. A month is short enough.
@@ -145,6 +150,8 @@ struct EntryLine: View {
     var topic: Stats.Topic?
     /// On a card's bill: the day is shown, and the card itself isn't repeated.
     var isOnBill = false
+    /// In a list that isn't by day.
+    var showsDay = false
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
@@ -167,7 +174,7 @@ struct EntryLine: View {
         let refund = entry.kind == .refund ? "Refund" : nil, emi = store.emiText(of: entry)
         if effect != nil { return [entry.day.title(today: store.today), refund, emi, entry.isInstalment ? "interest" : category].compactMap(\.self).joined(separator: ", ") }
         let fee = entry.fee > .zero ? "Fee \(entry.fee.formatted())" : nil
-        let showsDay = topic != nil || isOnBill
+        let showsDay = showsDay || topic != nil || isOnBill
         let accounts = isOnBill ? entry.toAccountID.flatMap { store.ledger.account($0) }.map { "to \($0.name)" } : store.accountNames(of: entry)
         return [showsDay ? entry.day.title(today: store.today) : nil, refund, emi, category, fee, accounts].compactMap(\.self).joined(separator: ", ")
     }
