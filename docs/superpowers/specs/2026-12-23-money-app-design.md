@@ -238,6 +238,8 @@ Fuse's own grey text (`#B1B1B1`) is too faint to read easily, so labels are dark
 
 **Type:** Apple's system font, equal-width digits. Big number 46 bold, with paise in grey; screen title 17 semibold; row title 15 medium; label 13 regular. Text follows the iPhone's text-size setting.
 
+**App icon:** a ₹ inside a ring of ticks, partly filled like the budget bar, white on `#5227E7`. Chosen from four ideas on 23 Dec 2026. The ₹ is our own drawing, because Apple's font and symbols may not be used in an icon. There is a dark version, and a grey one that iOS tints. The drawings are in `docs/design/icon/`; the app uses 1024 pixel PNG copies of them.
+
 **Shape:** side margin 24, card radius 20, card gap 11, sheet radius 32, buttons 48 high and fully rounded, + button 52, icon tile 33 with radius 10, list row 68 with 43 round icon.
 
 **Fuse pattern → your app**
