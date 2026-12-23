@@ -243,9 +243,9 @@ import Testing
 
     /// Better to hear it now than when the backup is needed.
     @Test func aBackupThatCouldNotBeRestoredIsNotWritten() throws {
-        let store = try makeStore()
-        try store.save(LedgerEntry(kind: .expense, day: today, createdAt: clock.now, amount: Money(rupees: 1), accountID: UUID()))
-        #expect(throws: BackupError.damaged) { try store.backup().data() }
+        var backup = try makeStore().backup()
+        backup.entries = [LedgerEntry(kind: .expense, day: today, createdAt: clock.now, amount: Money(rupees: 1), accountID: UUID())]
+        #expect(throws: BackupError.damaged) { try backup.data() }
     }
 
     @Test func tenThousandEntriesAreQuick() throws {

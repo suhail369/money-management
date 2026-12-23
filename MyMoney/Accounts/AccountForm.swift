@@ -163,6 +163,8 @@ struct AccountForm: View {
             try store.delete(accountID: draft.id)
             router.path = router.path.filter { $0 != .account(draft.id) && $0 != .creditLine(.account(draft.id)) }
             dismiss()
+            // Also takes away an older Undo, which may need this account.
+            router.say("\(draft.name) deleted")
         } catch {
             problem = error.localizedDescription
         }

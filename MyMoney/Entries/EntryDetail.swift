@@ -97,7 +97,7 @@ struct EntryDetail: View {
             let undo = store.undo(of: entry.id)
             try store.delete(entryID: entry.id)
             let next = store.ledger.repeatRule(for: entry).flatMap { store.ledger.isPaused($0) ? nil : $0.next.title(today: store.today) }
-            router.say(next.map { "Deleted. Next one: \($0)" } ?? "Deleted") { try? undo() }
+            router.say(next.map { "Deleted. Next one: \($0)" } ?? "Deleted") { [router] in router.attempt(undo) }
         }
     }
 }

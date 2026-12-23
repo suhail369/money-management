@@ -110,8 +110,9 @@ private struct Messages: ViewModifier {
         content.overlay(alignment: .top) {
             if let message = router.message {
                 StatusPill(message: message.text, isProblem: message.isProblem, actionTitle: message.undo == nil ? nil : "Undo") {
-                    message.undo?()
+                    // Goes first, so that Undo can say what went wrong.
                     withAnimation(.snappy) { router.message = nil }
+                    message.undo?()
                 }
                 .padding(.top, 4)
                 .transition(.move(edge: .top).combined(with: .opacity))

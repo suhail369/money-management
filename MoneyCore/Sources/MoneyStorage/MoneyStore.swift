@@ -10,6 +10,7 @@ public enum StoreError: LocalizedError, Equatable {
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
     case hasRepeats, categoryRepeats, cannotRepeat
+    case accountGone
 
     public var errorDescription: String? {
         switch self {
@@ -34,6 +35,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .hasRepeats: "A repeating entry uses this account. Stop it first, or hide the account instead."
         case .categoryRepeats: "A repeating entry uses this category. Stop it or change it first."
         case .cannotRepeat: "A refund or an EMI can't repeat."
+        case .accountGone: "Its account was deleted, so it can't come back."
         }
     }
 }
@@ -230,6 +232,7 @@ public final class MoneyStore {
 
     /// Records a payment. With a bill it also counts as all of that bill, even when the app had worked out more.
     public func save(_ payment: LedgerEntry, closing bill: Bill?) throws {
+        let payment = try fitting(payment)
         try change(entries: .edited(put: [payment], removed: [])) {
             try put([payment])
             guard var answer = bill?.currentAnswer else { return }
@@ -247,6 +250,7 @@ public final class MoneyStore {
 
     private func put(_ answer: BillAnswer) throws {
         guard answer.amount.map({ $0 >= .zero }) ?? true else { throw StoreError.amountMissing }
+        try requireAccounts(answer.cardID)
         let id = answer.id
         if let record = try record(BillRecord.self, where: #Predicate { $0.id == id }) { record.update(answer) } else { context.insert(BillRecord(answer)) }
     }
@@ -526,6 +530,7 @@ public final class MoneyStore {
     public func save(_ entry: LedgerEntry) throws { try save([entry]) }
 
     func save(_ entries: [LedgerEntry]) throws {
+        let entries = try entries.map(fitting)
         // Saved as a normal purchase again, so its EMI goes.
         let plans = entries.map(\.id).filter { ledger.plan($0) != nil }, instalments = Set(plans.flatMap(instalmentIDs))
         try change(entries: .edited(put: entries, removed: instalments)) {
@@ -537,6 +542,9 @@ public final class MoneyStore {
 
     /// Adds something bought on EMI, or replaces the EMI or purchase it was made from. Its instalments up to today are entries.
     public func save(_ plan: EMIPlan) throws {
+        try requireAccounts(plan.cardID)
+        var plan = plan
+        plan.categoryID = existing(plan.categoryID)
         let id = plan.id
         let due = plan.missingEntries(posted: [], through: today)
         let gone = instalmentIDs(of: id).union([id]).subtracting(due.map(\.id))
@@ -546,6 +554,21 @@ public final class MoneyStore {
             for id in gone { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
         }
     }
+
+    /// What Undo brings back can be older than a deleted account or category. Without its account it can't come back,
+    /// because nothing could be backed up any more. Without its category it can.
+    private func fitting(_ entry: LedgerEntry) throws -> LedgerEntry {
+        try requireAccounts(entry.accountID, entry.toAccountID)
+        var entry = entry
+        entry.categoryID = existing(entry.categoryID)
+        return entry
+    }
+
+    private func requireAccounts(_ ids: UUID?...) throws {
+        guard ids.allSatisfy({ $0 == nil || ledger.account($0) != nil }) else { throw StoreError.accountGone }
+    }
+
+    private func existing(_ categoryID: UUID?) -> UUID? { categoryID.flatMap { categories[$0]?.id } }
 
     private func put(_ entries: [LedgerEntry]) throws {
         let known = Set(ledger.entries.map(\.id))
@@ -603,6 +626,7 @@ public final class MoneyStore {
     public func save(_ entry: LedgerEntry, repeating terms: RepeatTerms?) throws {
         guard let terms else { return try save(entry) }
         guard entry.kind != .refund, entry.emi == nil else { throw StoreError.cannotRepeat }
+        let entry = try fitting(entry)
         try change(entries: .edited(put: [entry], removed: [])) {
             try put([entry])
             try put(RepeatRule(repeating: entry, terms, today: today))
@@ -612,6 +636,9 @@ public final class MoneyStore {
     /// Adds a repeat to an entry that is there already, or changes one. What it added before stays as it is.
     public func save(_ rule: RepeatRule) throws {
         guard rule.entry.kind != .refund else { throw StoreError.cannotRepeat }
+        try requireAccounts(rule.entry.accountID, rule.entry.toAccountID)
+        var rule = rule
+        rule.entry.categoryID = existing(rule.entry.categoryID)
         try change { try put(rule) }
     }
 

@@ -122,6 +122,7 @@ struct CategoryForm: View {
             try store.delete(categoryID: draft.id)
             closePage()
             dismiss()
+            router.say("\(draft.name) deleted")
         } catch {
             problem = error.localizedDescription
         }
