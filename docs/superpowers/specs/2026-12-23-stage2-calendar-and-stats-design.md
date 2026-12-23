@@ -12,7 +12,7 @@ Money Manager shows a month as a calendar, a year as a list of months, and spend
 |---|---|
 | **1. Calendar, months, stats** | This document |
 | **2. Cards on time** | Statement and due day per card, amount due, reminders to pay and to confirm balances. [Its design](2026-12-23-stage2-cards-on-time-design.md) |
-| 3. Search and filters | Find by note or amount; filter by account, category and dates |
+| 3. Search and filters | Find by note or amount; filter by account, category and dates. [Its design](2026-12-23-stage2-search-design.md) |
 | 4. Less typing | Repeating entries such as salary, copy an entry, bookmarks |
 | 5. Extras | Tags, photos, other currencies, month start day, CSV import with column matching |
 
@@ -80,7 +80,7 @@ Colours go by size, as in the old app, so a category can have another colour nex
 
 - **A Summary page:** its budget is on Home, its bank and card split is in Stats, its export is in Settings, and its repeating entries come with part 4.
 - **A budget page inside Stats:** it stays one tap away on Home.
-- **Stats for family accounts:** their entries are on each account's page. Filters come with part 3.
+- **Stats for family accounts:** their entries are on each account's page. Search, in part 3, adds them up for any dates.
 
 ## Build order
 
