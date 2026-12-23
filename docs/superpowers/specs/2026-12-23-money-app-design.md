@@ -177,7 +177,7 @@ Built on 23 Dec 2026 against a real export.
 - **Importing again** adds only what is new. Each row has a fixed ID made from its content, so entries changed in this app stay changed. Imported entries that Money Manager no longer has are removed, but only within the period of the file, so a partial export can't delete the rest. A row edited in Money Manager counts as one gone and one new. An imported entry that was deleted only in this app comes back.
 - Accounts and categories renamed in this app are still found, by where their earlier entries went.
 - **Undo** right after an import puts everything back. "Remove imported entries" does it later: accounts, categories, confirmed balances and entries added here stay.
-- **Real balances** opens after an import and from the warning on Home. It lists every account and card that still needs its figure. One that is no longer used can be hidden with a swipe. It also leads to the switches for what ends a streak.
+- **Update balances** opens after an import, from the warning on Home, and any time from Settings. It lists every account and card that still needs its figure. One that is no longer used can be hidden with a swipe. It also leads to the switches for what ends a streak.
 
 ## Backup and export
 

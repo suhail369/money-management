@@ -70,6 +70,8 @@ struct AccountForm: View {
                 billDays
             } else if isNew {
                 balanceField
+            } else {
+                FigureField(target: .account(draft.id))
             }
             if !isNew { removal }
         }
@@ -91,7 +93,7 @@ struct AccountForm: View {
         SegmentedPill(options: [Sharing.own, .shared], selection: $sharing) { $0 == .own ? "Own limit" : "Shared limit" }
         switch sharing {
         case .own:
-            LimitFields(limit: $limit, available: $figure, asksAvailable: asksAvailable)
+            LimitFields(limit: $limit, available: $figure, asksAvailable: asksAvailable, target: draft.limitGroupID == nil ? .account(draft.id) : nil)
         case .shared:
             let groups = store.ledger.groups
             if !groups.isEmpty {
@@ -106,6 +108,7 @@ struct AccountForm: View {
                 let others = store.ledger.cards(in: .limitGroup(group.id)).filter { $0.id != draft.id }.map(\.name)
                 Text(others.isEmpty ? "No other card uses this limit yet." : "Shared with \(others.formatted(.list(type: .and))).")
                     .textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+                if group.id == draft.limitGroupID { FigureField(target: .limitGroup(group.id)) }
             } else {
                 FormField(label: "Name for the shared limit") {
                     TextField("", text: $newGroup.name, prompt: Text("Such as the bank's name").foregroundStyle(Color.textSecondary))

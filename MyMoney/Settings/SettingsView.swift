@@ -16,6 +16,11 @@ struct SettingsView: View {
                 ChoiceRow(title: "Accounts and cards", detail: "Edit, reorder, hide, share limits", symbol: "building.columns.fill", color: .iconBlue) {
                     router.path.append(.arrange)
                 }
+                if !store.figures.isEmpty {
+                    ChoiceRow(title: "Update balances", detail: balancesDetail, symbol: "arrow.triangle.2.circlepath", color: .iconViolet) {
+                        router.path.append(.balances)
+                    }
+                }
                 ChoiceRow(title: "Categories", detail: "Your own names, emoji and sub-categories", symbol: "square.grid.2x2.fill", color: .iconOrange) {
                     router.path.append(.categories)
                 }
@@ -50,6 +55,11 @@ struct SettingsView: View {
             .padding(.horizontal, Metrics.margin)
             .padding(.vertical, 14)
         }
+    }
+
+    private var balancesDetail: String {
+        let open = store.toSet.count
+        return open == 0 ? "Every account and card in one list" : "\(open) still to set"
     }
 
     private var repeatsDetail: String {

@@ -126,7 +126,7 @@ struct ConfirmView: View {
     private func save() throws {
         guard let amount else { return }
         try store.confirm(target, amount: amount, pending: unticked)
-        router.say("\(store.title(for: target)) confirmed")
+        router.say("\(store.title(for: target)) \(calculator.isEmpty ? "confirmed" : "updated")")
         dismiss()
     }
 }

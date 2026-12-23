@@ -12,7 +12,7 @@ struct BalancesView: View {
         // The one checked longest ago is the likeliest to be off.
         let done = all.filter(\.isSet).sorted { ($0.confirmed ?? store.today) < ($1.confirmed ?? store.today) }
         List {
-            ListIntro(text: open.isEmpty ? "Compare each figure with your bank app. Tap it to confirm it or put it right."
+            ListIntro(text: open.isEmpty ? "Compare each figure with your bank app. Tap one to update it."
                 : "Copy each figure from your bank apps. From then on, what you add keeps it right.")
             if !open.isEmpty {
                 Section {
@@ -34,7 +34,7 @@ struct BalancesView: View {
         .contentMargins(.top, 4, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground.ignoresSafeArea())
-        .navigationTitle("Real balances")
+        .navigationTitle("Update balances")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { router.path = [] } }
     }

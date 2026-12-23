@@ -25,7 +25,7 @@ struct LimitGroupForm: View {
         FormSheet(title: "Shared limit", buttonTitle: "Save", edited: [name, limit, available, cardIDs], save: save) {
             FormField(label: "Name") { TextField("", text: $name).autocorrectionDisabled().accessibilityLabel("Name") }
             LimitFields(limit: $limit, available: $available,
-                        asksAvailable: limit != group.limit || store.ledger.latestCheckpoint(for: .limitGroup(group.id)) == nil)
+                        asksAvailable: limit != group.limit || store.ledger.latestCheckpoint(for: .limitGroup(group.id)) == nil, target: .limitGroup(group.id))
             Text("Cards using this limit").textStyle(.row).foregroundStyle(Color.textPrimary).padding(.top, 8)
             VStack(spacing: 0) {
                 ForEach(store.ledger.accounts.filter { $0.group == .creditCard }) { card in
@@ -58,6 +58,8 @@ struct LimitFields: View {
     @Binding var limit: Money?
     @Binding var available: Money?
     let asksAvailable: Bool
+    /// What is left of the limit, shown when it isn't asked for. Nil for one that isn't saved yet.
+    var target: Checkpoint.Target?
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: Metrics.cardGap))
@@ -68,6 +70,8 @@ struct LimitFields: View {
             }
             if asksAvailable {
                 Text("Look for \u{201C}Available limit\u{201D} in your bank app.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+            } else if let target {
+                FigureField(target: target).padding(.top, 10)
             }
         }
     }

@@ -89,7 +89,7 @@ Opened from an account's or card's page, or from Settings > Import, where you ch
 4. **Not on the statement:** tapping an entry opens its card, to correct or delete it. It may be on the wrong account, or not processed yet. The app never removes one by itself. Only entries inside the period are listed.
 5. A row you don't add simply stays in the list. It shows again the next time you check the same days.
 6. A saved entry changes a balance by the usual rules: one from before the last confirmed balance changes nothing, and one from that same day asks "Already in that balance?".
-7. For a bank account, the page also shows the last balance on the statement. If that is from today or yesterday, **Confirm balance** opens with it filled in.
+7. For a bank account, the page also shows the last balance on the statement. If that is from today or yesterday, **Update balance** opens with it filled in.
 8. These entries count as added by you, not as imported. A later import from Money Manager therefore leaves them alone.
 
 ## Amounts in another currency
