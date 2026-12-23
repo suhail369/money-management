@@ -50,6 +50,8 @@ public final class MoneyStore {
     /// Days the user said nothing avoidable was spent on. An avoidable spend on the same day wins.
     public private(set) var noSpendDays: Set<Day> = []
     public private(set) var today: Day
+    /// How many changes were saved since the app opened.
+    public private(set) var changes = 0
 
     private var corrections: [UUID: Money] = [:]
     /// For each reward, the first day of the streak it was last celebrated in.
@@ -426,6 +428,55 @@ public final class MoneyStore {
         try change(entries: .removed(entryID)) { try remove(EntryRecord.self, where: #Predicate { $0.id == entryID }) }
     }
 
+    // MARK: Backup
+
+    /// Nothing worth a backup.
+    public var isEmpty: Bool {
+        ledger.accounts.isEmpty && ledger.entries.isEmpty && categories.all.isEmpty && budgets.all.isEmpty && noSpendDays.isEmpty
+    }
+
+    /// Everything stored now. The order is always the same, so two backups of the same data are equal.
+    public func backup() -> Backup {
+        Backup(madeAt: now(), accounts: ledger.accounts, groups: ledger.groups.sorted { ($0.name, $0.id) < ($1.name, $1.id) },
+               checkpoints: ledger.checkpoints.sorted { ($0.at, $0.id) < ($1.at, $1.id) }, corrections: corrections,
+               entries: ledger.entries.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, categories: categories.all,
+               budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
+               rewards: seenRewards.sorted { $0.key < $1.key }.map { Backup.Reward(days: $0.key, streakStart: $0.value) })
+    }
+
+    /// Replaces everything with what is in the backup.
+    public func restore(_ backup: Backup) throws {
+        try change(entries: .reread) {
+            try removeAll(AccountRecord.self)
+            try removeAll(LimitGroupRecord.self)
+            try removeAll(CheckpointRecord.self)
+            try removeAll(EntryRecord.self)
+            try removeAll(CategoryRecord.self)
+            try removeAll(BudgetRecord.self)
+            try removeAll(NoSpendRecord.self)
+            try removeAll(RewardRecord.self)
+
+            for (order, account) in backup.accounts.enumerated() {
+                let record = AccountRecord(account, order: order)
+                record.limitGroupID = account.limitGroupID
+                context.insert(record)
+            }
+            for group in backup.groups { context.insert(LimitGroupRecord(group)) }
+            for checkpoint in backup.checkpoints {
+                let record = CheckpointRecord(checkpoint)
+                record.correction = backup.corrections[checkpoint.id]?.paise
+                context.insert(record)
+            }
+            for entry in backup.entries { context.insert(EntryRecord(entry)) }
+            for (order, category) in backup.categories.enumerated() { context.insert(CategoryRecord(category, order: order)) }
+            for budget in backup.budgets { context.insert(BudgetRecord(budget)) }
+            for day in backup.noSpendDays { context.insert(NoSpendRecord(day)) }
+            for reward in backup.rewards { context.insert(RewardRecord(days: reward.days, streakStart: reward.streakStart)) }
+        }
+    }
+
+    private func removeAll<Record: PersistentModel>(_ type: Record.Type) throws { try remove(type, where: #Predicate { _ in true }) }
+
     // MARK: Saving
 
     /// What a change does to the entries, so thousands of them aren't read again after every save.
@@ -440,6 +491,7 @@ public final class MoneyStore {
             context.rollback()
             throw error
         }
+        changes += 1
         try reload(entries: entries)
     }
 

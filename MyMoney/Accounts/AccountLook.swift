@@ -3,22 +3,6 @@ import MoneyStorage
 import SwiftUI
 
 extension AccountGroup {
-    var title: String {
-        switch self {
-        case .cash: "Cash"
-        case .bank: "Bank"
-        case .creditCard: "Credit card"
-        case .debitCard: "Debit card"
-        case .savings: "Savings"
-        case .prepaid: "Wallet"
-        case .investment: "Investment"
-        case .overdraft: "Overdraft"
-        case .loan: "Loan"
-        case .insurance: "Insurance"
-        case .other: "Other"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .cash: "indianrupeesign"

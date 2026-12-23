@@ -137,6 +137,21 @@ Built on 23 Dec 2026:
 - The screen names the categories that end a streak and leads to them.
 - The import screen's check of these switches comes with the import.
 
+## Backup and export
+
+Built on 23 Dec 2026.
+
+- **Daily backup** goes to a folder the user picks, which can be in iCloud Drive. It is off until a folder is chosen. It runs when the app is opened or left, if today has no backup yet or something changed since the last one.
+- Each day has one file, such as `2026-12-23 MyMoney.mymoneybackup`. The date comes first because the Files app cuts long names in the middle. The newest 30 are kept, and nothing else in the folder is touched.
+- It only replaces the file it wrote itself that day. After a restore, or next to a file from another iPhone, it writes a second one ending in "(2)". An empty app is never backed up, so a new install can't replace a good backup.
+- A backup that fails is said once when the app opens, in Settings, and on the backup page with the reason. A deleted folder counts as gone, also while it is still in Recently Deleted.
+- **A backup file** holds everything in the app. It is compressed JSON with a version number. A file from a newer version of the app is refused with a request to update.
+- **Restoring** replaces everything. The file is checked in full first, then its date, accounts, entries and period are shown before anything changes. A damaged or foreign file changes nothing.
+- What a restore replaced is kept in the app, one copy only. It can be brought back with Undo, or later from the backup page.
+- **Excel** has a sheet with every entry and a sheet with each account's balance or limit today. Dates and amounts are real dates and numbers. **CSV** has the entries only.
+- Spreadsheets are for reading and can't be restored. Text that starts like a formula is kept as text.
+- The files are not locked with a password. The page says so.
+
 ## Note suggestions
 
 - Starts from the first letter, matches anywhere in the note, ignores capitals, highlights the matched letters.
@@ -210,7 +225,7 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 Money-manager/
   MyMoney.xcodeproj
   MyMoney/            app: DesignSystem/, Home/, Entry/, Entries/, Accounts/,
-                      Categories/, Budget/, Import/, Settings/
+                      Categories/, Budget/, Streak/, Backup/, Import/, Settings/
   MoneyCore/          Swift package: all money rules, notes, import, export, backup
     Sources/  Tests/
   docs/superpowers/specs/   this design
@@ -240,7 +255,7 @@ Money-manager/
 9. **Budget**: monthly total and per category, with status. Built on 23 Dec 2026; see "Budget".
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries. Built on 23 Dec 2026 except recent entries.
 11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration. Built on 23 Dec 2026; see "No-spend streaks".
-12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync.
+12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync. Built on 23 Dec 2026; see "Backup and export".
 13. **Face ID lock.**
 
 ### Stage 2: rest of the screenshots

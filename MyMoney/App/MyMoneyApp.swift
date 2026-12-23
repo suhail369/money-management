@@ -8,7 +8,7 @@ struct MyMoneyApp: App {
     var body: some Scene {
         WindowGroup {
             switch storage {
-            case .ready(let store): RootView().environment(store)
+            case .ready(let store, let backups): RootView().environment(store).environment(backups)
             case .failed(let reason): StorageProblem(reason: reason) { storage = .open() }
             }
         }
@@ -17,14 +17,16 @@ struct MyMoneyApp: App {
 
 @MainActor
 private enum Storage {
-    case ready(MoneyStore)
+    case ready(MoneyStore, Backups)
     case failed(String)
 
     static func open() -> Storage {
         do {
             let folder = URL.applicationSupportDirectory
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            return .ready(try MoneyStore(container: MoneyStore.container(at: folder.appending(path: "MyMoney.store"))))
+            SharedFiles.clear()
+            let store = try MoneyStore(container: MoneyStore.container(at: folder.appending(path: "MyMoney.store")))
+            return .ready(store, Backups(store: store, folder: folder))
         } catch {
             return .failed(error.localizedDescription)
         }

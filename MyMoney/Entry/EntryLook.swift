@@ -6,8 +6,6 @@ extension EntryKind {
     /// In the order they are offered.
     static let offered: [EntryKind] = [.expense, .income, .transfer, .refund]
 
-    var title: String { rawValue.capitalized }
-
     var detail: String {
         switch self {
         case .expense: "Money you spent"

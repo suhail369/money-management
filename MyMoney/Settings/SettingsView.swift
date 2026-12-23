@@ -1,7 +1,9 @@
+import MoneyStorage
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(Router.self) private var router
+    @Environment(Backups.self) private var backups
 
     var body: some View {
         ScrollView {
@@ -16,8 +18,11 @@ struct SettingsView: View {
                 ChoiceRow(title: "Budget", detail: "What you plan to spend each month", symbol: "chart.pie.fill", color: .iconGreen) {
                     router.path.append(.budget)
                 }
+                ChoiceRow(title: "Backup and export", detail: backupDetail, symbol: "externaldrive.fill", color: .iconViolet) {
+                    router.path.append(.backup)
+                }
                 #if DEBUG
-                ChoiceRow(title: "Design gallery", detail: "Sample screens with invented numbers", symbol: "paintpalette.fill", color: .iconViolet) {
+                ChoiceRow(title: "Design gallery", detail: "Sample screens with invented numbers", symbol: "paintpalette.fill", color: .iconBlack) {
                     router.path.append(.gallery)
                 }
                 #endif
@@ -26,5 +31,10 @@ struct SettingsView: View {
             .padding(.horizontal, Metrics.margin)
             .padding(.vertical, 14)
         }
+    }
+
+    private var backupDetail: String {
+        if backups.problem != nil { return "The last backup didn't work" }
+        return backups.folderName.map { "Every day to \($0)" } ?? "Keep a copy off this iPhone, Excel, CSV"
     }
 }

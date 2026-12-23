@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CategoryKind: String, CaseIterable, Sendable { case expense, income }
+public enum CategoryKind: String, Codable, CaseIterable, Sendable { case expense, income }
 
 /// Something the user files spending or income under. One with a parent is a sub-category. There are only these two levels.
 public struct MoneyCategory: Identifiable, Hashable, Sendable {

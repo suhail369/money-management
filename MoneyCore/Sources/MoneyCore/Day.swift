@@ -76,6 +76,12 @@ public struct Day: Hashable, Comparable, Codable, Sendable {
         return gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
     }
 
+    /// Such as `2026-12-23`, which every program reads as the same day.
+    public var isoText: String {
+        func padded(_ number: Int, _ length: Int) -> String { String(repeating: "0", count: max(0, length - "\(number)".count)) + "\(number)" }
+        return "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
+    }
+
     /// Days since 1 January 1970, counted on the Gregorian calendar.
     private var number: Int {
         let y = month <= 2 ? year - 1 : year

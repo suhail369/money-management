@@ -10,6 +10,7 @@ enum Page: Hashable {
     case category(UUID)
     case budget
     case streak
+    case backup
     case gallery
 }
 
@@ -32,6 +33,7 @@ final class Router {
     struct Message: Identifiable {
         let id = UUID()
         let text: String
+        var isProblem = false
         var undo: (() -> Void)?
     }
 
@@ -39,15 +41,17 @@ final class Router {
     var sheet: SheetPage?
     /// The entry whose details float over the screen.
     var opened: LedgerEntry?
+    /// The backup file that was picked, shown over the screen.
+    var found: FoundBackup?
     var message: Message?
 
-    func say(_ text: String, undo: (() -> Void)? = nil) {
-        withAnimation(.snappy) { message = Message(text: text, undo: undo) }
+    func say(_ text: String, isProblem: Bool = false, undo: (() -> Void)? = nil) {
+        withAnimation(.snappy) { message = Message(text: text, isProblem: isProblem, undo: undo) }
     }
 
     /// Runs a change that has no form to show a problem in, and says what went wrong.
     func attempt(_ work: () throws -> Void) {
-        do { try work() } catch { say(error.localizedDescription) }
+        do { try work() } catch { say(error.localizedDescription, isProblem: true) }
     }
 }
 
@@ -66,7 +70,7 @@ private struct Messages: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let message = router.message {
-                StatusPill(message: message.text, actionTitle: message.undo == nil ? nil : "Undo") {
+                StatusPill(message: message.text, isProblem: message.isProblem, actionTitle: message.undo == nil ? nil : "Undo") {
                     message.undo?()
                     withAnimation(.snappy) { router.message = nil }
                 }

@@ -6,6 +6,7 @@ struct RootView: View {
     private enum Tab { case home, entries, settings }
 
     @Environment(MoneyStore.self) private var store
+    @Environment(Backups.self) private var backups
     @Environment(\.scenePhase) private var scenePhase
     @State private var router = Router()
     @State private var tab = Tab.home
@@ -13,6 +14,8 @@ struct RootView: View {
     @State private var celebrates: Int?
     /// The message a celebration covered, shown again afterwards so its Undo isn't lost.
     @State private var covered: Router.Message?
+    /// Once each time the app is opened is enough.
+    @State private var hasWarnedAboutBackup = false
 
     var body: some View {
         @Bindable var router = router
@@ -43,6 +46,9 @@ struct RootView: View {
         .sensoryFeedback(.impact, trigger: choosesAdd) { _, isShown in isShown }
         .floatingSheet(isPresented: Binding { router.opened != nil } set: { if !$0 { router.opened = nil } }) {
             if let entry = router.opened { EntryDetail(entry: entry) }
+        }
+        .floatingSheet(isPresented: Binding { router.found != nil } set: { if !$0 { router.found = nil } }) {
+            if let found = router.found { RestoreSheet(found: found) }
         }
         .sheet(item: $router.sheet) { sheet in
             Group {
@@ -77,8 +83,34 @@ struct RootView: View {
             router.say(message.text, undo: message.undo)
         }
         .environment(router)
-        .onChange(of: scenePhase) { if scenePhase == .active { store.refreshToday() } }
+        .onChange(of: scenePhase, initial: true) {
+            switch scenePhase {
+            case .active: backUpOnOpening()
+            case .background: backUpBeforeLeaving()
+            default: break
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
+    }
+
+    private func backUpOnOpening() {
+        store.refreshToday()
+        Task {
+            await backups.run()
+            guard backups.problem != nil, !hasWarnedAboutBackup else { return }
+            hasWarnedAboutBackup = true
+            router.say("The daily backup didn't work. See Settings.", isProblem: true)
+        }
+    }
+
+    /// Asks iOS for the time to finish, because it stops the app soon after it is left.
+    private func backUpBeforeLeaving() {
+        let time = ExtraTime()
+        time.start()
+        Task {
+            await backups.run()
+            time.end()
+        }
     }
 
     /// Goes straight to an expense, the thing added most. Without an account there is nowhere to add it yet.
@@ -87,7 +119,7 @@ struct RootView: View {
     }
 
     /// A reward to celebrate, once nothing covers the screen.
-    private var dueReward: Int? { router.sheet == nil && router.opened == nil && !choosesAdd ? store.newReward : nil }
+    private var dueReward: Int? { router.sheet == nil && router.opened == nil && router.found == nil && !choosesAdd ? store.newReward : nil }
 
     /// A week, a month and a year fill the screen. The smaller rewards only get a message.
     private func celebrate(_ reward: Int) {
@@ -118,8 +150,20 @@ struct RootView: View {
         case .category(let id): CategoryPage(categoryID: id)
         case .budget: BudgetView()
         case .streak: StreakView()
+        case .backup: BackupView()
         case .gallery: GalleryView()
         }
+    }
+}
+
+@MainActor private final class ExtraTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    func start() { id = UIApplication.shared.beginBackgroundTask { self.end() } }
+
+    func end() {
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

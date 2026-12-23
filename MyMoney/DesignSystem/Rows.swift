@@ -130,6 +130,22 @@ struct DashedLine: View {
     }
 }
 
+/// A label and its value on one line, in a floating sheet.
+struct DetailLine: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).foregroundStyle(Color.textSecondary)
+            Spacer(minLength: 16)
+            Text(value).foregroundStyle(Color.textPrimary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+        }
+        .textStyle(.body)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct EmptyState: View {
     let symbol: String
     let title: String

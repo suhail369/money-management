@@ -65,12 +65,14 @@ struct AddButton: View {
 /// Short message at the top of the screen, such as "Saved" with Undo.
 struct StatusPill: View {
     let message: String
+    var isProblem = false
     var actionTitle: String?
     var action: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.income).accessibilityHidden(true)
+            Image(systemName: isProblem ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(isProblem ? Color.danger : .income).accessibilityHidden(true)
             Text(message).foregroundStyle(Color.textPrimary)
             if let actionTitle {
                 Button(action: action) {

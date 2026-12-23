@@ -1,0 +1,238 @@
+import Foundation
+import MoneyCore
+
+public enum BackupError: LocalizedError, Equatable {
+    case notABackup, tooNew, damaged
+
+    public var errorDescription: String? {
+        switch self {
+        case .notABackup: "This isn't a MyMoney backup. Nothing was changed."
+        case .tooNew: "This backup was made by a newer version of the app. Update the app, then try again. Nothing was changed."
+        case .damaged: "This backup is damaged. Nothing was changed. Try an older one."
+        }
+    }
+}
+
+/// Everything the app stores, at one moment.
+public struct Backup: Equatable, Sendable {
+    public struct Summary: Equatable, Sendable {
+        public let accounts, entries, categories: Int
+        /// Days of the first and last entry.
+        public let firstDay, lastDay: Day?
+    }
+
+    struct Reward: Hashable, Sendable {
+        let days: Int
+        let streakStart: Day
+    }
+
+    public internal(set) var madeAt: Date
+    /// In the user's order, like the categories.
+    var accounts: [Account] = []
+    var groups: [LimitGroup] = []
+    var checkpoints: [Checkpoint] = []
+    var corrections: [UUID: Money] = [:]
+    var entries: [LedgerEntry] = []
+    var categories: [MoneyCategory] = []
+    var budgets: [Budget] = []
+    var noSpendDays: [Day] = []
+    var rewards: [Reward] = []
+
+    public var summary: Summary {
+        let days = entries.map(\.day)
+        return Summary(accounts: accounts.count, entries: entries.count, categories: categories.count, firstDay: days.min(), lastDay: days.max())
+    }
+
+}
+
+// MARK: - File
+
+extension Backup {
+    public static let fileExtension = "mymoneybackup"
+
+    /// Reads and checks a whole file. Anything wrong with it is found here, before a restore changes anything.
+    public init(data file: Data) throws {
+        var data = file
+        if Packing.isGzip(file) {
+            do { data = try Packing.gunzip(file) } catch { throw BackupError.damaged }
+        }
+        guard let header = try? JSONDecoder().decode(BackupFile.Header.self, from: data), header.format == BackupFile.format else { throw BackupError.notABackup }
+        guard header.version <= BackupFile.version else { throw BackupError.tooNew }
+        guard let content = try? JSONDecoder().decode(BackupFile.self, from: data) else { throw BackupError.damaged }
+        try self.init(content)
+    }
+
+    /// The file, already read back once. A backup that can't be restored must not look like one.
+    public func data() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try Packing.gzip(encoder.encode(BackupFile(self)))
+        guard try Backup(data: data) == self else { throw BackupError.damaged }
+        return data
+    }
+}
+
+// MARK: - Layout of the file
+
+/// Written with its own names, so renaming something in the app never makes old backups unreadable.
+/// A new field must be optional here. Raise `version` only when an older app would misread the file.
+private struct BackupFile: Codable {
+    static let format = "MyMoney backup"
+    static let version = 1
+
+    struct Header: Codable { let format: String, version: Int }
+
+    struct AccountRow: Codable {
+        let id: UUID, name: String, group: AccountGroup, owner: Owner, isHidden: Bool, creditLimit: Int64, limitGroupID: UUID?
+    }
+    struct LimitGroupRow: Codable { let id: UUID, name: String, limit: Int64 }
+    struct CheckpointRow: Codable {
+        let id: UUID, kind: String, targetID: UUID, day: Int, at: Date, amount: Int64, correction: Int64?
+    }
+    struct EntryRow: Codable {
+        let id: UUID, kind: EntryKind, day: Int, createdAt: Date, amount: Int64, fee: Int64
+        let accountID: UUID, toAccountID: UUID?, categoryID: UUID?, note: String, details: String
+        let fromCheckpointID: UUID?, isInFromFigure: Bool, toCheckpointID: UUID?, isInToFigure: Bool
+        let emiPlanID: UUID?, emiNumber: Int, isImported: Bool
+    }
+    struct CategoryRow: Codable {
+        let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
+    }
+    struct BudgetRow: Codable { let categoryID: UUID?, month: Int, amount: Int64 }
+    struct RewardRow: Codable { let days: Int, streakStart: Int }
+
+    let format: String, version: Int, madeAt: Date
+    let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
+    let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow]
+
+    init(_ backup: Backup) {
+        (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
+        accounts = backup.accounts.map {
+            AccountRow(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: $0.creditLimit.paise, limitGroupID: $0.limitGroupID)
+        }
+        limitGroups = backup.groups.map { LimitGroupRow(id: $0.id, name: $0.name, limit: $0.limit.paise) }
+        checkpoints = backup.checkpoints.map {
+            let target = $0.target.stored
+            return CheckpointRow(id: $0.id, kind: target.kind, targetID: target.id, day: $0.day.stored, at: $0.at, amount: $0.amount.paise,
+                                 correction: backup.corrections[$0.id]?.paise)
+        }
+        entries = backup.entries.map {
+            EntryRow(id: $0.id, kind: $0.kind, day: $0.day.stored, createdAt: $0.createdAt, amount: $0.amount.paise, fee: $0.fee.paise,
+                     accountID: $0.accountID, toAccountID: $0.toAccountID, categoryID: $0.categoryID, note: $0.note, details: $0.details,
+                     fromCheckpointID: $0.fromChoice?.checkpointID, isInFromFigure: $0.fromChoice?.isIncluded ?? false,
+                     toCheckpointID: $0.toChoice?.checkpointID, isInToFigure: $0.toChoice?.isIncluded ?? false,
+                     emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, isImported: $0.isImported)
+        }
+        categories = backup.categories.map {
+            CategoryRow(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
+        }
+        budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
+        noSpendDays = backup.noSpendDays.map(\.stored)
+        rewards = backup.rewards.map { RewardRow(days: $0.days, streakStart: $0.streakStart.stored) }
+    }
+}
+
+private extension Backup {
+    init(_ file: BackupFile) throws {
+        madeAt = file.madeAt
+        accounts = try file.accounts.map {
+            Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID)
+        }
+        groups = try file.limitGroups.map { LimitGroup(id: $0.id, name: $0.name, limit: try money($0.limit)) }
+        for row in file.checkpoints {
+            guard let target = Checkpoint.Target(kind: row.kind, id: row.targetID) else { throw BackupError.damaged }
+            checkpoints.append(Checkpoint(id: row.id, target: target, day: try day(row.day), at: row.at, amount: try money(row.amount)))
+            corrections[row.id] = try row.correction.map(money)
+        }
+        entries = try file.entries.map { row in
+            LedgerEntry(id: row.id, kind: row.kind, day: try day(row.day), createdAt: row.createdAt, amount: try money(row.amount), fee: try money(row.fee),
+                        accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID, note: row.note, details: row.details,
+                        fromChoice: row.fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFromFigure) },
+                        toChoice: row.toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInToFigure) },
+                        emi: row.emiPlanID.map { EMILink(planID: $0, number: row.emiNumber) }, isImported: row.isImported)
+        }
+        categories = file.categories.map {
+            MoneyCategory(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
+        }
+        budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
+        noSpendDays = try file.noSpendDays.map(day)
+        rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
+
+        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id), categories.map(\.id)] {
+            guard Set(ids).count == ids.count else { throw BackupError.damaged }
+        }
+        let known = Set(accounts.map(\.id))
+        guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }) else { throw BackupError.damaged }
+    }
+}
+
+/// Ten times more than the app lets anyone type. Larger ones could make adding up crash each time the app opens.
+private func money(_ paise: Int64) throws -> Money {
+    guard paise.magnitude <= 10_000_000_000_000_000 else { throw BackupError.damaged }
+    return Money(paise: paise)
+}
+
+private func month(_ stored: Int) throws -> Month {
+    let month = Month(stored: stored)
+    guard (1...9999).contains(month.year), (1...12).contains(month.month) else { throw BackupError.damaged }
+    return month
+}
+
+private func day(_ stored: Int) throws -> Day {
+    let day = Day(stored: stored)
+    guard (1...(try month(stored / 100)).dayCount).contains(day.day) else { throw BackupError.damaged }
+    return day
+}
+
+// MARK: - Folder
+
+/// A folder that gets one backup file a day. The oldest ones make room.
+public struct BackupFolder: Sendable {
+    static let kept = 30
+    let url: URL
+
+    public init(url: URL) { self.url = url }
+
+    /// The date comes first, because the Files app cuts long names in the middle.
+    public static func fileName(_ day: Day, copy: Int = 1) -> String {
+        "\(day.isoText) MyMoney\(copy == 1 ? "" : " (\(copy))").\(Backup.fileExtension)"
+    }
+
+    /// Writes the file of `day` and returns its name. Only takes the place of `last`, the one written before by this app.
+    /// Any other file of that day may hold more than this one, so it stays.
+    public func save(_ data: Data, on day: Day, replacing last: String?) throws -> String {
+        let taken = Set(try FileManager.default.contentsOfDirectory(atPath: url.path))
+        let names = (1...).lazy.map { Self.fileName(day, copy: $0) }
+        let name = names.prefix(taken.count + 1).first { $0 == last } ?? names.first { !taken.contains($0) }!
+        try write(data, to: url.appending(path: name))
+        // The backup is safe by now, so failing to clean up isn't worth a warning.
+        for old in taken.union([name]).compactMap(Self.age).sorted(by: >).dropFirst(Self.kept) {
+            try? FileManager.default.removeItem(at: url.appending(path: Self.fileName(old.day, copy: old.copy)))
+        }
+        return name
+    }
+
+    /// Waits for iCloud Drive or another app that is using the file.
+    private func write(_ data: Data, to file: URL) throws {
+        var coordination: NSError?
+        var result = Result<Void, any Error>.success(())
+        NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &coordination) { file in
+            result = Result { try data.write(to: file, options: .atomic) }
+        }
+        if let coordination { throw coordination }
+        try result.get()
+    }
+
+    private struct Age: Comparable {
+        let day: Day, copy: Int
+        static func < (a: Age, b: Age) -> Bool { (a.day, a.copy) < (b.day, b.copy) }
+    }
+
+    /// Nil for a file this app didn't name.
+    private static func age(_ name: String) -> Age? {
+        guard let match = name.wholeMatch(of: /(\d{4})-(\d\d)-(\d\d) MyMoney(?: \((\d+)\))?\.mymoneybackup/),
+              let year = Int(match.1), let month = Int(match.2), let day = Int(match.3) else { return nil }
+        let age = Age(day: Day(year, month, day), copy: match.4.flatMap { Int($0) } ?? 1)
+        return fileName(age.day, copy: age.copy) == name ? age : nil
+    }
+}

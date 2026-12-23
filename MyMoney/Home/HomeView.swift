@@ -9,11 +9,17 @@ struct HomeView: View {
     var body: some View {
         let shown = store.ledger.accounts.filter { !$0.isHidden }
         if shown.isEmpty {
-            EmptyState(symbol: "building.columns", title: "Add your first account",
-                       message: "Start with the bank account you use most, then add your cards.",
-                       buttonTitle: "Add an account") { router.sheet = .account(nil) }
-                .padding(Metrics.margin)
-                .frame(maxHeight: .infinity)
+            VStack(spacing: 4) {
+                EmptyState(symbol: "building.columns", title: "Add your first account",
+                           message: "Start with the bank account you use most, then add your cards.",
+                           buttonTitle: "Add an account") { router.sheet = .account(nil) }
+                if store.isEmpty {
+                    Button("Restore a backup") { router.path.append(.backup) }
+                        .textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44)
+                }
+            }
+            .padding(Metrics.margin)
+            .frame(maxHeight: .infinity)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {

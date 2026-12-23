@@ -60,10 +60,12 @@ public struct Budget: Hashable, Sendable {
 
 /// Every budget the user has set, for all months.
 public struct BudgetPlan: Equatable, Sendable {
-    /// Oldest first.
+    /// The total first, then by category. Oldest first in each.
+    public let all: [Budget]
     private let steps: [UUID?: [Budget]]
 
     public init(_ budgets: [Budget] = []) {
+        all = budgets.sorted { ($0.categoryID?.uuidString ?? "", $0.from) < ($1.categoryID?.uuidString ?? "", $1.from) }
         steps = Dictionary(grouping: budgets, by: \.categoryID).mapValues { $0.sorted { $0.from < $1.from } }
     }
 

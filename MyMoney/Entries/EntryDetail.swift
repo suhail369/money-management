@@ -15,11 +15,11 @@ struct EntryDetail: View {
                 .textStyle(.title).foregroundStyle(Color.textPrimary).padding(.trailing, 40).accessibilityAddTraits(.isHeader)
             AmountText(amount: entry.amount)
             VStack(spacing: 8) {
-                line("Kind", entry.kind.title)
-                if entry.kind != .transfer { line("Category", category.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None") }
-                line(entry.kind == .transfer ? "Accounts" : "Account", store.accountNames(of: entry))
-                line("Date", entry.day.title(today: store.today))
-                if entry.fee > .zero { line("Fee", entry.fee.formatted()) }
+                DetailLine(title: "Kind", value: entry.kind.title)
+                if entry.kind != .transfer { DetailLine(title: "Category", value: category.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None") }
+                DetailLine(title: entry.kind == .transfer ? "Accounts" : "Account", value: store.accountNames(of: entry))
+                DetailLine(title: "Date", value: entry.day.title(today: store.today))
+                if entry.fee > .zero { DetailLine(title: "Fee", value: entry.fee.formatted()) }
             }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
             HStack(spacing: 10) {
@@ -33,16 +33,6 @@ struct EntryDetail: View {
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(Color.textSecondary)
-            Spacer(minLength: 16)
-            Text(value).foregroundStyle(Color.textPrimary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-        }
-        .textStyle(.body)
-        .accessibilityElement(children: .combine)
     }
 
     private func delete() {

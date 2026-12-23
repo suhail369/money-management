@@ -11,6 +11,22 @@ public enum AccountGroup: String, Codable, CaseIterable, Sendable {
         case .creditCard, .investment, .overdraft, .loan, .insurance, .other: false
         }
     }
+
+    public var title: String {
+        switch self {
+        case .cash: "Cash"
+        case .bank: "Bank"
+        case .creditCard: "Credit card"
+        case .debitCard: "Debit card"
+        case .savings: "Savings"
+        case .prepaid: "Wallet"
+        case .investment: "Investment"
+        case .overdraft: "Overdraft"
+        case .loan: "Loan"
+        case .insurance: "Insurance"
+        case .other: "Other"
+        }
+    }
 }
 
 public enum Owner: String, Codable, Sendable { case mine, family }
@@ -87,7 +103,11 @@ public struct InclusionChoice: Hashable, Codable, Sendable {
     }
 }
 
-public enum EntryKind: String, Codable, CaseIterable, Sendable { case expense, income, transfer, refund }
+public enum EntryKind: String, Codable, CaseIterable, Sendable {
+    case expense, income, transfer, refund
+
+    public var title: String { rawValue.capitalized }
+}
 
 public struct EMILink: Hashable, Codable, Sendable {
     public var planID: UUID
