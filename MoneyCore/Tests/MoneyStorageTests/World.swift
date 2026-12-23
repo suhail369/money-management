@@ -214,7 +214,12 @@ extension Backup {
             guard var account = pick(store.ledger.accounts) else { return nil }
             if coin() { account.name = "Account \(chance(1...40))" }
             if account.group == .creditCard, coin() { account.creditLimit = money(10_000...100_000) }
-            try store.save(account, figure: coin() ? money(0...90_000) : nil, limit: chance(1...4) == 1 ? .own : .unchanged)
+            var limit = chance(1...4) == 1 ? LimitChoice.own : .unchanged
+            if account.group == .creditCard, chance(1...4) == 1 {
+                let group = (coin() ? pick(store.ledger.groups) : nil) ?? LimitGroup(id: random.id(), name: "Shared", limit: money(50_000...200_000))
+                limit = .shared(group, with: coin() ? Set(some(cards.map(\.id))) : nil)
+            }
+            try store.save(account, figure: coin() ? money(0...90_000) : nil, limit: limit)
         case .hideAccount: if let account = pick(store.ledger.accounts) { try store.setHidden(!account.isHidden, accountID: account.id) }
         case .takeOffHome: try store.setOffHome(coin(), accountIDs: some(store.ledger.accounts.map(\.id)))
         case .orderAccounts: try store.reorder(some(store.ledger.accounts.map(\.id).shuffled(using: &random)))

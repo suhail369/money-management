@@ -19,6 +19,8 @@ struct AccountForm: View {
     @State private var groupID: UUID?
     @State private var newGroup = LimitGroup(name: "", limit: .zero)
     @State private var newGroupLimit: Money?
+    /// The other cards ticked for the shared limit. Nil until one is tapped.
+    @State private var sharedWith: Set<UUID>?
     /// Zero until chosen.
     @State private var statementDay: Int
     @State private var dueDay: Int
@@ -47,7 +49,7 @@ struct AccountForm: View {
 
     var body: some View {
         FormSheet(title: "\(isNew ? "Add" : "Edit") \(isCard ? "card" : "account")", buttonTitle: "Save",
-                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit, statementDay, dueDay], save: save) {
+                  edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit, sharedWith, statementDay, dueDay], save: save) {
             FormField(label: "Name") {
                 TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
                     .textInputAutocapitalization(.words)
@@ -100,15 +102,12 @@ struct AccountForm: View {
             if !groups.isEmpty {
                 ChipRow {
                     ForEach(groups) { group in
-                        ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { groupID = group.id }
+                        ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { choose(group.id) }
                     }
-                    ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { groupID = nil }
+                    ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { choose(nil) }
                 }
             }
             if let group = chosenGroup {
-                let others = store.ledger.cards(in: .limitGroup(group.id)).filter { $0.id != draft.id }.map(\.name)
-                Text(others.isEmpty ? "No other card uses this limit yet." : "Shared with \(others.formatted(.list(type: .and))).")
-                    .textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
                 if group.id == draft.limitGroupID { FigureField(target: .limitGroup(group.id)) }
             } else {
                 FormField(label: "Name for the shared limit") {
@@ -117,10 +116,19 @@ struct AccountForm: View {
                 }
                 LimitFields(limit: $newGroupLimit, available: $figure, asksAvailable: true)
             }
+            let others = store.ledger.accounts.filter { $0.group == .creditCard && $0.id != draft.id }
+            if others.isEmpty {
+                Text("You have no other card yet. When you add one, you can tick it here.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+            } else {
+                let members = Set(others.filter { $0.limitGroupID != nil && $0.limitGroupID == chosenGroup?.id }.map(\.id))
+                CardTicks(title: "Which other cards share it?", cards: others, groupID: chosenGroup?.id, chosen: sharedWith ?? members) { sharedWith = $0 }
+            }
         }
     }
 
     private var chosenGroup: LimitGroup? { store.ledger.groups.first { $0.id == groupID } }
+    /// Each limit starts with the cards already on it.
+    private func choose(_ id: UUID?) { (groupID, sharedWith) = (id, nil) }
 
     /// Asked the first time, and again whenever the card's own limit changes.
     private var asksAvailable: Bool {
@@ -169,12 +177,12 @@ struct AccountForm: View {
                 choice = .own
             case .shared:
                 if let chosenGroup {
-                    choice = .shared(chosenGroup)
+                    choice = .shared(chosenGroup, with: sharedWith)
                     typed = nil
                 } else {
                     var group = newGroup
                     group.limit = newGroupLimit ?? .zero
-                    choice = .shared(group)
+                    choice = .shared(group, with: sharedWith)
                 }
             }
         } else if draft.group.isDebt {

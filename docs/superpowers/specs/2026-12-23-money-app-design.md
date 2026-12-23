@@ -72,6 +72,7 @@ This was my recommendation. Approving this plan approves it.
 Asked for on 23 Dec 2026: add a bank or card under any name, and delete one even after it was used. No bank names are built in; the first ones come from the Money Manager file.
 
 - **Add** sits beside "Accounts" and "Cards" on Home, and in Settings. Only a name is needed. The balance or limit can wait.
+- **Share a limit** with "Shared limit" on any card: name it, enter the limit once, and tick the other cards that use it. They all change with one Save. A card that shared another limit leaves that one, and a limit without cards disappears. Later changes are made on any of these cards, or under "Shared limits" in the list in Settings.
 - **Rename** with Edit on the account's page, or the pencil on the balance pad. Entries keep pointing at the same account, and a later Money Manager import still finds it.
 - **Delete** is in the same place, and by swiping in Settings. An account with no entries just goes. One with entries, EMIs or repeating entries asks what happens to them:
   - *Keep them under this name*: hides the account instead.

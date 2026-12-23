@@ -2,7 +2,7 @@ import Foundation
 import MoneyCore
 
 public enum StoreError: LocalizedError, Equatable {
-    case nameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
+    case nameMissing, limitNameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
     case accountMissing, categoryNotAllowed
     case categoryNameTaken, parentNotAllowed, categoryInUse
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
@@ -13,6 +13,7 @@ public enum StoreError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .nameMissing: "Enter a name."
+        case .limitNameMissing: "Give the shared limit a name."
         case .nameTaken: "You already have an account with this name."
         case .typeFixed: "A card can't become a bank account, or the other way round. Add a new account instead."
         case .availableLimitNeeded: "The limit changed. Enter the available limit your bank app shows now."
@@ -43,7 +44,8 @@ public enum StoreError: LocalizedError, Equatable {
 /// Where a card's limit comes from.
 public enum LimitChoice: Hashable, Sendable {
     case unchanged, own
-    case shared(LimitGroup)
+    /// `with` are the other cards on it. Nil leaves those as they are.
+    case shared(LimitGroup, with: Set<UUID>? = nil)
 }
 
 // MARK: - What each event does
@@ -168,11 +170,11 @@ extension MoneyState {
         // Sharing a limit is changed only through `limit`.
         account.limitGroupID = limit == .own ? nil : old?.limitGroupID
 
-        if case .shared(let group) = limit {
+        if case .shared(let group, let others) = limit {
             let group = try checked(group, available: figure)
             accounts.put([account])
-            let members = Set(accounts.filter { $0.group == .creditCard && $0.limitGroupID == group.id }.map(\.id)).union([account.id])
-            return share(group, cardIDs: members, available: figure, moment)
+            let members = accounts.filter { $0.group == .creditCard && (others?.contains($0.id) ?? ($0.limitGroupID == group.id)) }
+            return share(group, cardIDs: Set(members.map(\.id)).union([account.id]), available: figure, moment)
         }
         if account.group == .creditCard, limit == .own || old?.limitGroupID == nil {
             if figure != nil, account.creditLimit <= .zero { throw StoreError.limitMissing }
@@ -205,7 +207,7 @@ extension MoneyState {
     private func checked(_ group: LimitGroup, available: Money?) throws -> LimitGroup {
         var group = group
         group.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !group.name.isEmpty else { throw StoreError.nameMissing }
+        guard !group.name.isEmpty else { throw StoreError.limitNameMissing }
         guard group.limit > .zero else { throw StoreError.limitMissing }
         if let old = groups.first(where: { $0.id == group.id }), old.limit != group.limit, available == nil, isConfirmed(.limitGroup(group.id)) {
             throw StoreError.availableLimitNeeded

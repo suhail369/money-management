@@ -119,6 +119,49 @@ final class Clock: @unchecked Sendable {
         #expect(throws: StoreError.limitMissing) { try store.save(other, figure: Money(rupees: 5), limit: .own) }
     }
 
+    @Test func tickedCardsShareTheLimitOfTheCardBeingSaved() throws {
+        let store = try makeStore()
+        let second = Account(name: "Card B", group: .creditCard), third = Account(name: "Card C", group: .creditCard, creditLimit: Money(rupees: 40_000))
+        for account in [bank, second] { try store.save(account, figure: nil) }
+        try store.save(third, figure: Money(rupees: 40_000))
+        let shared = LimitGroup(name: "Shared", limit: Money(rupees: 150_000))
+        func names() -> [String] { store.ledger.cards(in: .limitGroup(shared.id)).map(\.name).sorted() }
+
+        // Nothing is saved while the limit is missing, for the ticked card neither.
+        #expect(throws: StoreError.limitMissing) {
+            try store.save(card, figure: nil, limit: .shared(LimitGroup(name: "Shared", limit: .zero), with: [second.id]))
+        }
+        #expect(store.ledger.groups.isEmpty && store.ledger.account(second.id)?.limitGroupID == nil)
+        // The card has a name, so the message must say which one is missing.
+        #expect(throws: StoreError.limitNameMissing) { try store.save(card, figure: nil, limit: .shared(LimitGroup(name: " ", limit: shared.limit))) }
+
+        // A bank account can't use a card's limit.
+        try store.save(card, figure: Money(rupees: 100_000), limit: .shared(shared, with: [second.id, bank.id]))
+        #expect(names() == ["Card B", "Solo Card"])
+        #expect(store.ledger.account(bank.id)?.limitGroupID == nil)
+        #expect(store.ledger.creditLine(.limitGroup(shared.id), on: today)?.used == Money(rupees: 50_000))
+
+        // Other ticks: one card leaves, another joins, and what is left of the limit stays as confirmed.
+        try store.save(card, figure: nil, limit: .shared(shared, with: [third.id]))
+        #expect(names() == ["Card C", "Solo Card"])
+        #expect(store.ledger.creditLine(.limitGroup(shared.id), on: today)?.used == Money(rupees: 50_000))
+
+        // Unticked, it has its own limit again.
+        try store.save(card, figure: nil, limit: .shared(shared, with: []))
+        #expect(names() == ["Solo Card"])
+        #expect(store.ledger.creditLine(.account(third.id), on: today)?.limit == Money(rupees: 40_000))
+    }
+
+    @Test func aTickedCardLeavesTheLimitItSharedBefore() throws {
+        let store = try makeStore()
+        let second = Account(name: "Card B", group: .creditCard)
+        let first = LimitGroup(name: "First", limit: Money(rupees: 50_000)), new = LimitGroup(name: "New", limit: Money(rupees: 150_000))
+        try store.save(second, figure: Money(rupees: 50_000), limit: .shared(first))
+        try store.save(card, figure: Money(rupees: 150_000), limit: .shared(new, with: [second.id]))
+        #expect(store.ledger.groups.map(\.name) == ["New"])
+        #expect(store.ledger.cards(in: .limitGroup(new.id)).count == 2)
+    }
+
     @Test func changedLimitNeedsANewAvailableLimit() throws {
         let store = try makeStore()
         try store.save(card, figure: Money(rupees: 70_000))

@@ -107,7 +107,7 @@ With a free Apple ID the app stops opening after 7 days. Run it from Xcode again
 
 ## Tests
 
-All money rules live in a package without screens, so its 637 tests run on the Mac without a simulator:
+All money rules live in a package without screens, so its more than 600 tests run on the Mac without a simulator:
 
 ```bash
 swift test --package-path MoneyCore
