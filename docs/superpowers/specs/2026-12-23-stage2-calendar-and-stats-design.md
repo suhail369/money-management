@@ -14,7 +14,7 @@ Money Manager shows a month as a calendar, a year as a list of months, and spend
 | **2. Cards on time** | Statement and due day per card, amount due, reminders to pay and to confirm balances. [Its design](2026-12-23-stage2-cards-on-time-design.md) |
 | 3. Search and filters | Find by note or amount; filter by account, category and dates. [Its design](2026-12-23-stage2-search-design.md) |
 | 4. Less typing | Repeating entries such as salary, copy an entry, bookmarks. [Its design](2026-12-23-stage2-less-typing-design.md) |
-| 5. Extras | Tags, photos, other currencies, month start day, CSV import with column matching |
+| 5. Extras | Check a bank statement, amounts in other currencies, photos. Tags and a month start day are left out for now. [Its design](2026-12-23-stage2-extras-design.md) |
 
 Each part gets its own short design. The order of 3 to 5 can still change.
 

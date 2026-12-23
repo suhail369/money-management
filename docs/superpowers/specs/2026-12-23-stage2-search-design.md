@@ -74,7 +74,7 @@ They follow the money rules, so they agree with Entries and Stats:
 - **Amount ranges,** such as "above ₹5,000". Biggest first answers most of these.
 - **Saved and recent searches.**
 - **Filters on Calendar, Months or Stats.**
-- **Tags.** They come with part 5 and then get their own filter.
+- **Tags.** They were left out of [part 5](2026-12-23-stage2-extras-design.md). If they are added later, they get their own filter.
 
 ## How it is built
 
