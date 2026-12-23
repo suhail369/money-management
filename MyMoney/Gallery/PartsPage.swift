@@ -30,10 +30,10 @@ struct PartsPage: View {
                 }
                 part("Entries") {
                     VStack(spacing: 0) {
-                        EntryRow(symbol: "fork.knife", color: .iconOrange, title: "Butter Chicken", subtitle: "Food, Main Bank", amount: Money(rupees: 640), kind: .expense)
-                        EntryRow(symbol: "banknote.fill", color: .iconGreen, title: "Salary", subtitle: "Income, Main Bank", amount: Money(rupees: 110_000), kind: .income)
-                        EntryRow(symbol: "arrow.uturn.backward", color: .iconViolet, title: "Returned shoes", subtitle: "Shopping, Travel Card", amount: Money(rupees: 2_499, paise: 50), kind: .refund)
-                        EntryRow(symbol: "arrow.left.arrow.right", color: .iconBlack, title: "Card bill paid", subtitle: "Main Bank to Travel Card", amount: Money(rupees: 12_000), kind: .transfer)
+                        EntryRow(icon: .emoji("🍽️"), title: "Butter Chicken", subtitle: "Food, Main Bank", amount: Money(rupees: 640), kind: .expense)
+                        EntryRow(icon: .emoji("💰"), title: "Salary", subtitle: "Income, Main Bank", amount: Money(rupees: 110_000), kind: .income)
+                        EntryRow(icon: .symbol("arrow.uturn.backward", .iconViolet), title: "Returned shoes", subtitle: "Shopping, Travel Card", amount: Money(rupees: 2_499, paise: 50), kind: .refund)
+                        EntryRow(icon: .symbol("arrow.left.arrow.right", .iconBlack), title: "Card bill paid", subtitle: "Main Bank to Travel Card", amount: Money(rupees: 12_000), kind: .transfer)
                     }
                 }
                 part("Message") { StatusPill(message: "Saved", actionTitle: "Undo") }

@@ -83,7 +83,7 @@ struct SampleEntryRow: View {
 
     var body: some View {
         let category = store.category(entry.categoryID)
-        EntryRow(symbol: category?.symbol ?? "arrow.left.arrow.right", color: category?.color ?? .iconBlack,
+        EntryRow(icon: category.map { .emoji($0.emoji) } ?? .symbol("arrow.left.arrow.right", .iconBlack),
                  title: entry.note.isEmpty ? category?.name ?? "Transfer" : entry.note, subtitle: subtitle(category?.name),
                  amount: entry.amount, kind: entry.kind)
     }

@@ -5,6 +5,7 @@ import SwiftData
 
 public enum StoreError: LocalizedError, Equatable {
     case nameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
+    case categoryNameTaken, parentNotAllowed, categoryInUse
 
     public var errorDescription: String? {
         switch self {
@@ -16,6 +17,9 @@ public enum StoreError: LocalizedError, Equatable {
         case .hasEntries: "This account has entries. Hide it instead, so your history stays right."
         case .amountMissing: "Enter an amount."
         case .sameAccount: "Choose two different accounts."
+        case .categoryNameTaken: "You already have a category with this name here."
+        case .parentNotAllowed: "A sub-category can only go inside a main category."
+        case .categoryInUse: "This category has entries, so it can't be deleted."
         }
     }
 }
@@ -38,6 +42,7 @@ public struct Confirmation: Identifiable, Hashable, Sendable {
 @MainActor @Observable
 public final class MoneyStore {
     public private(set) var ledger = Ledger(accounts: [])
+    public private(set) var categories = CategoryTree()
     public private(set) var today: Day
 
     private var corrections: [UUID: Money] = [:]
@@ -54,7 +59,7 @@ public final class MoneyStore {
 
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
-        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self])
+        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -195,6 +200,65 @@ public final class MoneyStore {
         }
     }
 
+    // MARK: Categories
+
+    /// Adds the category or updates it. A new or moved one goes last. Its kind is fixed once saved, and a sub-category has its parent's.
+    public func save(_ category: MoneyCategory) throws {
+        var category = category
+        let typed = Emoji.split(category.name)
+        if category.emoji.isEmpty { category.emoji = typed.emoji }
+        category.name = category.emoji == typed.emoji ? typed.name : category.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !category.name.isEmpty else { throw StoreError.nameMissing }
+
+        let old = categories[category.id]
+        if let old { category.kind = old.kind }
+        if let parentID = category.parentID {
+            guard let parent = categories[parentID], parent.parentID == nil, parentID != category.id,
+                  categories.subcategories(of: category.id).isEmpty, old == nil || parent.kind == category.kind else { throw StoreError.parentNotAllowed }
+            category.kind = parent.kind
+        }
+        guard !categories.all.contains(where: {
+            $0.id != category.id && $0.kind == category.kind && $0.parentID == category.parentID && $0.name.caseInsensitiveCompare(category.name) == .orderedSame
+        }) else { throw StoreError.categoryNameTaken }
+
+        try change {
+            let id = category.id
+            let last = (try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.order).max() ?? -1) + 1
+            if let record = try record(CategoryRecord.self, where: #Predicate { $0.id == id }) {
+                if record.parentID != category.parentID { record.order = last }
+                record.update(category)
+            } else {
+                context.insert(CategoryRecord(category, order: last))
+            }
+        }
+    }
+
+    /// Puts these categories in this order. They must all have the same parent, and the others keep their place.
+    public func reorder(categoryIDs: [UUID]) throws {
+        try change {
+            let position = Dictionary(categoryIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            for record in try context.fetch(FetchDescriptor<CategoryRecord>()) {
+                if let place = position[record.id] { record.order = place }
+            }
+        }
+    }
+
+    public func canDelete(categoryID: UUID) -> Bool {
+        let ids = Set(categories.subcategories(of: categoryID).map(\.id)).union([categoryID])
+        return !ledger.entries.contains { $0.categoryID.map(ids.contains) ?? false }
+    }
+
+    /// Deletes a category and everything inside it. One with entries stays, so past spending keeps its name.
+    public func delete(categoryID: UUID) throws {
+        guard canDelete(categoryID: categoryID) else { throw StoreError.categoryInUse }
+        try change { try remove(CategoryRecord.self, where: #Predicate { $0.id == categoryID || $0.parentID == categoryID }) }
+    }
+
+    public func addStarterCategories() throws {
+        guard categories.all.isEmpty else { return }
+        try change { for (order, category) in MoneyCategory.starters.enumerated() { context.insert(CategoryRecord(category, order: order)) } }
+    }
+
     // MARK: Confirming
 
     /// Saves the bank's figure. Entries in `pending` aren't in it yet, so they still count.
@@ -276,6 +340,7 @@ public final class MoneyStore {
         let checkpoints = try context.fetch(FetchDescriptor<CheckpointRecord>())
         corrections = Dictionary(checkpoints.compactMap { record in record.correction.map { (record.id, Money(paise: $0)) } }, uniquingKeysWith: { a, _ in a })
         ledger = try readLedger(entries: entries)
+        categories = CategoryTree(try context.fetch(FetchDescriptor<CategoryRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value))
     }
 
     private func readLedger(entries change: EntryChange) throws -> Ledger {

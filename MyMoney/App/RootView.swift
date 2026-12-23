@@ -42,6 +42,7 @@ struct RootView: View {
                 case .limitGroup(let group): LimitGroupForm(group: group)
                 case .confirm(let target): ConfirmView(target: target)
                 case .payBill(let cardID): PayBillView(cardID: cardID)
+                case .category(let category, let isNew): CategoryForm(category, isNew: isNew)
                 }
             }
             .presentationCornerRadius(Metrics.sheetRadius)
@@ -83,6 +84,8 @@ struct RootView: View {
         case .account(let id): AccountPage(accountID: id)
         case .creditLine(let id): CreditLinePage(lineID: id)
         case .arrange: ArrangeAccountsView()
+        case .categories: CategoriesView()
+        case .category(let id): CategoryPage(categoryID: id)
         case .gallery: GalleryView()
         }
     }

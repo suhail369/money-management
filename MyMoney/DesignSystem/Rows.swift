@@ -20,9 +20,28 @@ struct IconTile: View {
     }
 }
 
+/// An emoji, or a letter when there is none, on a quiet circle.
+struct EmojiTile: View {
+    let text: String
+    var side = Metrics.rowIcon
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: side * 0.48, weight: .semibold))
+            .foregroundStyle(Color.textPrimary)
+            .frame(width: side, height: side)
+            .background(Color.track, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
 struct EntryRow: View {
-    let symbol: String
-    let color: Color
+    enum Icon {
+        case symbol(String, Color)
+        case emoji(String)
+    }
+
+    let icon: Icon
     let title: String
     let subtitle: String
     let amount: Money
@@ -30,7 +49,10 @@ struct EntryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconTile(symbol: symbol, color: color, shape: .round)
+            switch icon {
+            case .symbol(let symbol, let color): IconTile(symbol: symbol, color: color, shape: .round)
+            case .emoji(let emoji): EmojiTile(text: emoji)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1)
                 Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)

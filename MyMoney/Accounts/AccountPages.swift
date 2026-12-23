@@ -171,7 +171,7 @@ private struct DetailPage<Top: View>: View {
                         switch event {
                         case .entry(let entry, let effect):
                             Button { opened = entry } label: {
-                                EntryRow(symbol: "arrow.left.arrow.right", color: .iconBlack, title: entry.note.isEmpty ? "Entry" : entry.note,
+                                EntryRow(icon: .symbol("arrow.left.arrow.right", .iconBlack), title: entry.note.isEmpty ? "Entry" : entry.note,
                                          subtitle: entry.day.title(today: store.today), amount: effect.isNegative ? -effect : effect,
                                          kind: effect.isNegative ? .expense : .income)
                             }

@@ -6,23 +6,15 @@ import SwiftUI
 /// Invented data for the gallery. Every total on screen is worked out by MoneyCore.
 @MainActor @Observable
 final class SampleStore {
-    struct Category: Identifiable, Hashable {
-        let id = UUID()
-        let name: String
-        let symbol: String
-        let color: Color
-        var breaksStreak: Bool { StreakDefault.breaksStreak(category: name) }
-    }
-
     let today = Day(2026, 12, 23)
     let budget = Money(rupees: 80_000)
 
-    let food = Category(name: "Eating out", symbol: "fork.knife", color: .iconOrange)
-    let transport = Category(name: "Transport", symbol: "car.fill", color: .iconBlue)
-    let home = Category(name: "Home", symbol: "house.fill", color: .iconGreen)
-    let shopping = Category(name: "Shopping", symbol: "bag.fill", color: .iconViolet)
-    let salary = Category(name: "Salary", symbol: "banknote.fill", color: .iconGreen)
-    var categories: [Category] { [food, transport, shopping, home, salary] }
+    let food = MoneyCategory(name: "Eating out", emoji: "🍽️")
+    let transport = MoneyCategory(name: "Transport", emoji: "🚕", breaksStreak: false)
+    let home = MoneyCategory(name: "Home", emoji: "🏠", breaksStreak: false)
+    let shopping = MoneyCategory(name: "Shopping", emoji: "🛍️")
+    let salary = MoneyCategory(name: "Salary", emoji: "💰", kind: .income)
+    var categories: [MoneyCategory] { [food, transport, shopping, home, salary] }
 
     let mainBank = Account(name: "Main Bank", group: .bank)
     let savings = Account(name: "Savings", group: .savings)
@@ -43,7 +35,7 @@ final class SampleStore {
         plan = EMIPlan(cardID: travelCard.id, purchasePrice: Money(rupees: 25_002), instalmentAmount: Money(rupees: 4_167), count: 6,
                        firstDay: Day(2026, 8, 20), purchaseDay: Day(2026, 8, 1), createdAt: morning, categoryID: home.id, note: "Refrigerator")
 
-        func add(_ kind: EntryKind, _ rupees: Int64, _ day: Int, _ account: Account, to: Account? = nil, _ category: Category? = nil, _ note: String) {
+        func add(_ kind: EntryKind, _ rupees: Int64, _ day: Int, _ account: Account, to: Account? = nil, _ category: MoneyCategory? = nil, _ note: String) {
             entries.append(LedgerEntry(kind: kind, day: Day(2026, 12, day), createdAt: morning, amount: Money(rupees: rupees),
                                        accountID: account.id, toAccountID: to?.id, categoryID: category?.id, note: note))
         }
@@ -88,9 +80,9 @@ final class SampleStore {
     }
 
     func account(_ id: UUID?) -> Account? { accounts.first { $0.id == id } }
-    func category(_ id: UUID?) -> Category? { categories.first { $0.id == id } }
+    func category(_ id: UUID?) -> MoneyCategory? { categories.first { $0.id == id } }
 
-    func addExpense(_ amount: Money, category: Category, note: String) {
+    func addExpense(_ amount: Money, category: MoneyCategory, note: String) {
         // One minute after the balance was confirmed, and marked as not in it yet.
         let checkpoint = ledger.latestCheckpoint(for: .account(mainBank.id))
         let entry = LedgerEntry(kind: .expense, day: today, createdAt: today.date().addingTimeInterval(60), amount: amount, accountID: mainBank.id,

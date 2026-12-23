@@ -10,6 +10,9 @@ struct SettingsView: View {
                 ChoiceRow(title: "Accounts and cards", detail: "Edit, reorder, hide, share limits", symbol: "building.columns.fill", color: .iconBlue) {
                     router.path.append(.arrange)
                 }
+                ChoiceRow(title: "Categories", detail: "Your own names, emoji and sub-categories", symbol: "square.grid.2x2.fill", color: .iconOrange) {
+                    router.path.append(.categories)
+                }
                 #if DEBUG
                 ChoiceRow(title: "Design gallery", detail: "Sample screens with invented numbers", symbol: "paintpalette.fill", color: .iconViolet) {
                     router.path.append(.gallery)

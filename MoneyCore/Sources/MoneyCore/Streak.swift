@@ -95,9 +95,9 @@ public enum StreakDefault {
         "school", "college", "tuition", "work", "office", "investment", "sip", "savings", "grooming", "haircut", "family",
     ]
 
-    /// The category's own name decides, then its parent's. An unknown name breaks the streak.
-    public static func breaksStreak(category: String, parent: String? = nil) -> Bool {
-        verdict(category) ?? parent.flatMap(verdict) ?? true
+    /// The category's own name decides, then the switch on its parent. An unknown name breaks the streak.
+    public static func breaksStreak(_ name: String, inside parent: MoneyCategory? = nil) -> Bool {
+        verdict(name) ?? parent?.breaksStreak ?? true
     }
 
     private static func verdict(_ name: String) -> Bool? {

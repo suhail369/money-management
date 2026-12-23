@@ -60,7 +60,7 @@ struct ArrangeAccountsView: View {
         }
         .listRowBackground(Color.card)
         .swipeActions {
-            Button(account.isHidden ? "Show" : "Hide") { attempt { try store.setHidden(!account.isHidden, accountID: account.id) } }
+            Button(account.isHidden ? "Show" : "Hide") { router.attempt { try store.setHidden(!account.isHidden, accountID: account.id) } }
                 .tint(account.isHidden ? .accent : .gray)
         }
     }
@@ -68,10 +68,6 @@ struct ArrangeAccountsView: View {
     private func move(from source: IndexSet, to destination: Int) {
         var order = shown.map(\.id)
         order.move(fromOffsets: source, toOffset: destination)
-        attempt { try store.reorder(order + hidden.map(\.id)) }
-    }
-
-    private func attempt(_ work: () throws -> Void) {
-        do { try work() } catch { router.say(error.localizedDescription) }
+        router.attempt { try store.reorder(order + hidden.map(\.id)) }
     }
 }

@@ -120,6 +120,13 @@ import Testing
         ("Apparent", nil, true), ("Premium apps", nil, true),
     ] as [(String, String?, Bool)])
     func startsWith(name: String, parent: String?, breaks: Bool) {
-        #expect(StreakDefault.breaksStreak(category: name, parent: parent) == breaks)
+        let parent = parent.map { MoneyCategory(name: $0, breaksStreak: StreakDefault.breaksStreak($0)) }
+        #expect(StreakDefault.breaksStreak(name, inside: parent) == breaks)
+    }
+
+    @Test func subcategoryFollowsTheSwitchTheUserSetOnItsParent() {
+        let home = MoneyCategory(name: "Home", breaksStreak: true)
+        #expect(StreakDefault.breaksStreak("Curtains", inside: home))
+        #expect(!StreakDefault.breaksStreak("Rent", inside: home))
     }
 }

@@ -7,7 +7,7 @@ struct SampleEntry: View {
 
     @State private var kind = EntryKind.expense
     @State private var calculator = Calculator()
-    @State private var category: SampleStore.Category?
+    @State private var category: MoneyCategory?
     @State private var note = ""
     @State private var picksCategory = false
     @FocusState private var editsNote: Bool
@@ -78,7 +78,7 @@ struct SampleEntry: View {
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ChipButton(icon: category?.symbol ?? "square.grid.2x2", title: category?.name ?? "Category", isChosen: category != nil) {
+                ChipButton(icon: category == nil ? "square.grid.2x2" : nil, title: category?.emojiAndName ?? "Category", isChosen: category != nil) {
                     editsNote = false
                     picksCategory = true
                 }
@@ -114,12 +114,15 @@ struct SampleEntry: View {
 
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Category").textStyle(.title).foregroundStyle(Color.textPrimary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Category").textStyle(.title).foregroundStyle(Color.textPrimary)
+                Text("Samples only. Make your own in Settings, Categories.").textStyle(.label).foregroundStyle(Color.textSecondary)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 16) {
                 ForEach(store.categories) { item in
                     Button { category = item; picksCategory = false } label: {
                         VStack(spacing: 6) {
-                            IconTile(symbol: item.symbol, color: item.color, shape: .round)
+                            EmojiTile(text: item.emoji)
                             Text(item.name).textStyle(.label).foregroundStyle(Color.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)

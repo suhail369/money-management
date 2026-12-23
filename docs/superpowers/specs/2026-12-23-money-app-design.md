@@ -66,6 +66,18 @@ This was my recommendation. Approving this plan approves it.
 
 **Keeping balances right in daily life:** you don't record card bill payments today, and the app can't see your bank. So a balance stays correct only if salary and bill payments are logged, or the balance is confirmed now and then. The app helps with a "Pay card bill" button, a "confirmed 12 days ago" label on every account, and a monthly confirm reminder that takes one screen.
 
+## Categories
+
+Asked for on 23 Dec 2026: the user makes their own categories and sub-categories, each with an emoji.
+
+- Two levels only, a category and its sub-categories. Expense and income categories are separate, and a sub-category has its parent's kind.
+- Nothing is forced. The list starts empty, with an optional starter set that can be changed or deleted.
+- An emoji is optional. A sub-category without one shows its parent's, and a main category without one shows its first letter. One typed in front of the name is used as the emoji.
+- Emoji come from the app's own picker with search by everyday words. Any other emoji can be typed into the search. The iPhone's emoji keyboard isn't used, because it stays open when moving on to the name.
+- Names are unique among siblings, ignoring capitals. The same name is allowed inside different categories.
+- A sub-category can move to another category or become a main one. A category that has sub-categories can't go inside another.
+- Deleting a category deletes its sub-categories, after a warning that names them. One used by any entry can't be deleted, so past spending keeps its name.
+
 ## No-spend streaks
 
 Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the way Duolingo rewards daily practice, with a streak view that is easy to see.
@@ -144,7 +156,7 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 - **Checkpoint**: account or limit group, date and time, confirmed amount (balance, or available limit)
 - **Entry**: kind (expense, income, transfer, refund), date, created time, amount, fee, original currency and rate, from account, to account, "already included" choice per side, category, note, description, tags, photo, EMI link and number, import batch
 - **EMIPlan**: purchase price, instalment amount, count, start, card, category, note, converted-from entry
-- **Category**: name, icon, kind, parent, order, breaks streak
+- **Category**: name, emoji, kind, parent, order, breaks streak
 - **StreakAnswer**: day marked "no spend"
 - **Badge**: days reached, day earned
 - **Budget**: category or total, amount, starting month
@@ -182,7 +194,7 @@ Money-manager/
 5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
 6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another.
 7. **Entries**: daily list by month, open, edit, delete, undo.
-8. **Categories** with subcategories, icons, reorder.
+8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
 9. **Budget**: monthly total and per category, with status.
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries.
 11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration.

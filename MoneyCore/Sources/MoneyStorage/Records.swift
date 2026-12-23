@@ -128,6 +128,34 @@ import SwiftData
     }
 }
 
+@Model final class CategoryRecord {
+    var id = UUID()
+    var name = ""
+    var emoji = ""
+    var kind = CategoryKind.expense.rawValue
+    var parentID: UUID?
+    var order = 0
+    var breaksStreak = true
+
+    init(_ category: MoneyCategory, order: Int) {
+        id = category.id
+        self.order = order
+        update(category)
+    }
+
+    func update(_ category: MoneyCategory) {
+        name = category.name
+        emoji = category.emoji
+        kind = category.kind.rawValue
+        parentID = category.parentID
+        breaksStreak = category.breaksStreak
+    }
+
+    var value: MoneyCategory {
+        MoneyCategory(id: id, name: name, emoji: emoji, kind: CategoryKind(rawValue: kind) ?? .expense, parentID: parentID, breaksStreak: breaksStreak)
+    }
+}
+
 extension Day {
     var stored: Int { year * 10_000 + month * 100 + day }
     init(stored: Int) { self.init(stored / 10_000, stored / 100 % 100, stored % 100) }

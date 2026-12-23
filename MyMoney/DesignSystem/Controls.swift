@@ -48,7 +48,7 @@ extension ButtonStyle where Self == PillButtonStyle {
 
 /// Small outlined capsule used to pick a category, account or date.
 struct ChipButton: View {
-    let icon: String
+    let icon: String?
     let title: String
     var isChosen = true
     let action: () -> Void
@@ -56,7 +56,7 @@ struct ChipButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon).foregroundStyle(isChosen ? Color.accentText : .textSecondary)
+                if let icon { Image(systemName: icon).foregroundStyle(isChosen ? Color.accentText : .textSecondary) }
                 Text(title).foregroundStyle(isChosen ? Color.textPrimary : .textSecondary).lineLimit(1)
             }
             .textStyle(.label)
