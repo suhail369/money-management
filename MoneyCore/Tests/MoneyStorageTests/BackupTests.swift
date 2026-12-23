@@ -32,6 +32,7 @@ import Testing
         try store.save(shared, cardIDs: [member.id], available: Money(rupees: 150_000))
         try store.save(Account(name: "Parent Bank", group: .bank, owner: .family, isHidden: true), figure: Money(rupees: 900))
         try store.reorder([card.id, bank.id])
+        try store.setOffHome(true, accountIDs: [card.id])
         try store.save(food)
         try store.save(shopping)
         try store.save(MoneyCategory(name: "Groceries", parentID: food.id, breaksStreak: false))

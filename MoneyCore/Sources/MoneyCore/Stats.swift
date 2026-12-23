@@ -20,13 +20,8 @@ public struct Stats: Sendable {
         public let share: Double?
         public var id: Topic { topic }
 
-        /// The share as a whole percentage. A small one never reads as nothing, and a big one never as everything.
-        public var percent: String? {
-            share.map { share in
-                let percent = Int((share * 100).rounded())
-                return share < 0.01 ? "<1%" : share < 1 && percent == 100 ? ">99%" : "\(percent)%"
-            }
-        }
+        /// The share as a whole percentage.
+        public var percent: String? { share.map(\.asPercent) }
     }
 
     public struct NoteLine: Identifiable, Hashable, Sendable {

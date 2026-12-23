@@ -49,8 +49,10 @@ struct CreditCardCard: View {
             }
             if let line {
                 TickBar(fraction: line.usedFraction, color: .accentText)
-                Text("\(line.used.formatted()) used of \(line.limit.formatted())")
-                    .textStyle(.caption).foregroundStyle(Color.textSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let percent = line.percentUsed { Text("\(percent) used").textStyle(.label).fontWeight(.medium).foregroundStyle(Color.textPrimary) }
+                    Text("\(line.used.formatted()) of \(line.limit.formatted())").textStyle(.caption).foregroundStyle(Color.textSecondary)
+                }
             }
             if let footnote { Text(footnote).textStyle(.caption).foregroundStyle(Color.textSecondary) }
         }
@@ -121,8 +123,36 @@ struct CardGrid<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Metrics.cardGap), count: typeSize.isAccessibilitySize ? 1 : 2),
-                  spacing: Metrics.cardGap) { content }
+        CardColumns(count: typeSize.isAccessibilitySize ? 1 : 2, gap: Metrics.cardGap) { content }
+    }
+}
+
+/// Equal columns, with each row as tall as its tallest card. Unlike a lazy grid it always knows where every card is, so they can be dragged.
+private struct CardColumns: Layout {
+    let count: Int
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 320, height: 0)).width, rows = rowHeights(subviews, in: width)
+        return CGSize(width: width, height: rows.reduce(0, +) + gap * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = columnWidth(in: bounds.width), rows = rowHeights(subviews, in: bounds.width)
+        var y = bounds.minY
+        for (row, height) in rows.enumerated() {
+            for index in (row * count)..<min((row + 1) * count, subviews.count) {
+                subviews[index].place(at: CGPoint(x: bounds.minX + CGFloat(index % count) * (column + gap), y: y), proposal: ProposedViewSize(width: column, height: height))
+            }
+            y += height + gap
+        }
+    }
+
+    private func columnWidth(in width: CGFloat) -> CGFloat { max(0, (width - gap * CGFloat(count - 1)) / CGFloat(count)) }
+
+    private func rowHeights(_ subviews: Subviews, in width: CGFloat) -> [CGFloat] {
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: columnWidth(in: width), height: nil)).height }
+        return stride(from: 0, to: heights.count, by: count).map { heights[$0..<min($0 + count, heights.count)].max() ?? 0 }
     }
 }
 

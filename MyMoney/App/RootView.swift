@@ -31,12 +31,20 @@ struct RootView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                BottomBar(items: [
-                    .init(page: .home, symbol: "house.fill", title: "Home"),
-                    .init(page: .entries, symbol: "list.bullet", title: "Entries"),
-                    .init(page: .stats, symbol: "chart.pie.fill", title: "Stats"),
-                    .init(page: .settings, symbol: "gearshape.fill", title: "Settings"),
-                ], selection: $tab, onAdd: add, onHoldAdd: { choosesAdd = true })
+                Group {
+                    if router.editsHome {
+                        Button("Done") { withAnimation(.snappy) { router.editsHome = false } }.buttonStyle(.pill())
+                            .shadow(color: Color.accent.opacity(0.3), radius: 12, y: 5)
+                            .padding(.horizontal, Metrics.margin)
+                    } else {
+                        BottomBar(items: [
+                            .init(page: .home, symbol: "house.fill", title: "Home"),
+                            .init(page: .entries, symbol: "list.bullet", title: "Entries"),
+                            .init(page: .stats, symbol: "chart.pie.fill", title: "Stats"),
+                            .init(page: .settings, symbol: "gearshape.fill", title: "Settings"),
+                        ], selection: $tab, onAdd: add, onHoldAdd: { choosesAdd = true })
+                    }
+                }
                 .padding(.bottom, 4)
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
@@ -120,6 +128,7 @@ struct RootView: View {
         guard let page = reminders.tapped else { return }
         reminders.tapped = nil
         (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
+        router.editsHome = false
         router.path = [page]
     }
 

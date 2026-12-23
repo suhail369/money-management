@@ -79,6 +79,8 @@ final class Router {
         didSet { if found !== oldValue { oldValue?.restoring?.cancel() } }
     }
     var message: Message?
+    /// Home's cards are being moved and hidden.
+    var editsHome = false
     /// The day chosen on the calendar, where + then adds. Nil for today.
     var dayToAddOn: Day?
 

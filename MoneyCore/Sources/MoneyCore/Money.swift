@@ -64,3 +64,13 @@ extension Money {
 extension Sequence where Element == Money {
     public func sum() -> Money { reduce(.zero, +) }
 }
+
+extension Double {
+    /// A part of 1 as a whole percentage. A little never reads as nothing, and nearly all or a bit more never as exactly all.
+    var asPercent: String {
+        let percent = Int((self * 100).rounded())
+        if self > 0, self < 0.01 { return "<1%" }
+        if percent == 100, self != 1 { return self < 1 ? ">99%" : ">100%" }
+        return "\(percent)%"
+    }
+}
