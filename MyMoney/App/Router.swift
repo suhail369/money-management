@@ -5,6 +5,7 @@ import SwiftUI
 enum Page: Hashable {
     case account(UUID)
     case creditLine(CreditLine.ID)
+    case emi(UUID)
     case arrange
     case categories
     case category(UUID)

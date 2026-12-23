@@ -12,6 +12,8 @@ public struct EntryDraft: Hashable, Sendable {
     public var categoryID: UUID?
     public var note = ""
     public var details = ""
+    /// Set when it is bought on EMI.
+    public var emi: EMITerms?
     /// The user's answer for an entry dated the day a figure was confirmed: was it already in that figure?
     public var isInFromFigure = false
     public var isInToFigure = false
@@ -51,17 +53,33 @@ extension Ledger {
 
     /// Nil when that side has no account, or the account was never confirmed.
     public func outcome(of entry: LedgerEntry, _ side: LedgerEntry.Side, on day: Day) -> EntryOutcome? {
+        outcome(of: entry, side, in: adding(entry), on: day)
+    }
+
+    /// The same for something bought on EMI, which blocks its full price.
+    public func outcome(of plan: EMIPlan, on day: Day) -> EntryOutcome? { outcome(of: plan.purchase, .from, in: adding(plan, on: day), on: day) }
+
+    private func outcome(of entry: LedgerEntry, _ side: LedgerEntry.Side, in result: Ledger, on day: Day) -> EntryOutcome? {
         guard let accountID = side == .from ? entry.accountID : entry.toAccountID,
-              let figure = adding(entry).figure(for: target(for: accountID), on: day) else { return nil }
+              let figure = result.figure(for: target(for: accountID), on: day) else { return nil }
         if entry.day > day { return .later(figure) }
         return isIncluded(entry, side) ? .alreadyIn(figure) : .becomes(figure)
+    }
+
+    /// Something bought on EMI, on the card used last for that, or else on the first one.
+    public func emiDraft(on day: Day) -> EntryDraft {
+        let cards = accounts.filter { $0.group == .creditCard && !$0.isHidden }
+        let last = plans.filter { plan in cards.contains { $0.id == plan.cardID } }.max { $0.createdAt < $1.createdAt }
+        var draft = EntryDraft(kind: .expense, day: day)
+        (draft.accountID, draft.emi) = (last?.cardID ?? (cards.first { $0.owner == .mine } ?? cards.first)?.id, EMITerms())
+        return draft
     }
 
     /// A new entry on the account used last for this kind, or else on the first one with money to spend.
     public func draft(_ kind: EntryKind, on day: Day) -> EntryDraft {
         let shown = accounts.filter { !$0.isHidden }
         let ids = Set(shown.map(\.id))
-        let last = entries.filter { $0.kind == kind && !$0.isImported && ids.contains($0.accountID) }.max { $0.createdAt < $1.createdAt }
+        let last = entries.filter { $0.kind == kind && !$0.isImported && !$0.isInstalment && ids.contains($0.accountID) }.max { $0.createdAt < $1.createdAt }
         var draft = EntryDraft(kind: kind, day: day)
         draft.accountID = last?.accountID
             ?? (shown.first { $0.owner == .mine && $0.group.isSpendable } ?? shown.first { $0.owner == .mine } ?? shown.first)?.id
@@ -74,6 +92,7 @@ extension Ledger {
         (draft.accountID, draft.toAccountID, draft.categoryID) = (entry.accountID, entry.toAccountID, entry.categoryID)
         (draft.note, draft.details) = (entry.note, entry.details)
         (draft.isInFromFigure, draft.isInToFigure) = (isIncluded(entry, .from), isIncluded(entry, .to))
+        if entry.isEMIPurchase { draft.emi = plan(entry.id)?.terms }
         return draft
     }
 }
@@ -90,9 +109,9 @@ public struct DayEntries: Identifiable, Hashable, Sendable {
 }
 
 extension Ledger {
-    /// Newest day first.
+    /// Newest day first. Something bought on EMI is listed too, but adds nothing to what was spent.
     public func days(in month: Month) -> [DayEntries] {
-        Dictionary(grouping: entries.filter { $0.day.inMonth == month }, by: \.day).sorted { $0.key > $1.key }.map { day, entries in
+        Dictionary(grouping: activity.filter { $0.day.inMonth == month }, by: \.day).sorted { $0.key > $1.key }.map { day, entries in
             let mine = entries.filter { owner(of: $0) == .mine }
             return DayEntries(day: day, entries: entries.sorted { $0.createdAt > $1.createdAt }, spent: mine.map(\.spent).sum(),
                               received: mine.filter { $0.kind == .income }.map(\.amount).sum())

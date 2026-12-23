@@ -2,10 +2,10 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// Adds or changes an expense, income, transfer or refund.
+/// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
     private enum Picker { case category, from, to, day }
-    private enum Extra: String, Identifiable { case details, fee; var id: Self { self } }
+    private enum Extra: String, Identifiable { case details, fee, emi; var id: Self { self } }
 
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -42,11 +42,13 @@ struct EntryForm: View {
         return current
     }
     private var entry: LedgerEntry? { try? store.entry(from: current) }
+    private var isOnEMI: Bool { draft.emi != nil }
+    private var isOnCard: Bool { store.ledger.account(draft.accountID)?.group == .creditCard }
     private var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: isNew ? "New entry" : "Edit entry")
+            SheetHeader(title: "\(isNew ? "New" : "Edit") \(isOnEMI ? "EMI purchase" : "entry")")
             ScrollView {
                 VStack(spacing: 14) {
                     // Hidden while typing a note, to leave room for suggestions.
@@ -87,16 +89,17 @@ struct EntryForm: View {
                 switch extra {
                 case .details: DetailsForm(text: $draft.details)
                 case .fee: FeeForm(fee: $draft.fee)
+                case .emi: EMITermsForm(draft: current) { draft.emi = $0 }
                 }
             }
             .appSheet()
-            .presentationDetents([.medium, .large])
+            .presentationDetents(extra == .emi ? [.large] : [.medium, .large])
         }
         .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
         .showsMessages()
         .interactiveDismissDisabled(current != original)
-        .task(id: store.ledger.entries.count) {
-            let entries = store.ledger.entries
+        .task(id: store.ledger.activity.count) {
+            let entries = store.ledger.activity
             notes = await Task.detached { NoteIndex(entries: entries) }.value
         }
         .onChange(of: draft) { problem = nil }
@@ -109,6 +112,9 @@ struct EntryForm: View {
     // MARK: Amount
 
     private var outcome: String {
+        if let terms = draft.emi, terms.count > 0, current.amount > .zero, draft.accountID != nil {
+            do { return store.outcomeText(of: try store.plan(from: current)) } catch { return error.localizedDescription }
+        }
         if let entry {
             let sides: [LedgerEntry.Side] = entry.kind == .transfer ? [.from, .to] : [.from]
             return sides.compactMap { store.outcomeText(of: entry, $0) }.joined(separator: "\n")
@@ -121,6 +127,7 @@ struct EntryForm: View {
         draft.kind = kind
         if category?.kind != kind.categoryKind { draft.categoryID = nil }
         skipsCategory = false
+        if kind != .expense { draft.emi = nil }
         if !choseAccount { draft.accountID = store.ledger.draft(kind, on: draft.day).accountID }
         if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
     }
@@ -145,6 +152,7 @@ struct EntryForm: View {
             }
             accountChip(draft.accountID, side: .from)
             if draft.kind == .transfer { accountChip(draft.toAccountID, side: .to) }
+            if draft.kind == .expense, isOnCard || isOnEMI { emiChip }
             ChipButton(icon: "calendar", title: draft.day.title(today: store.today)) { pick(.day) }
                 .accessibilityLabel("Date, \(draft.day.title(today: store.today))")
             if draft.kind == .transfer {
@@ -160,6 +168,12 @@ struct EntryForm: View {
         return ChipButton(icon: account?.group.symbol ?? "building.columns", title: account.map { prefix + $0.name } ?? (side == .from ? "Account" : "To"),
                           isChosen: account != nil) { pick(side == .from ? .from : .to) }
             .accessibilityLabel("\(prefix.isEmpty ? "Account" : prefix.trimmingCharacters(in: .whitespaces)), \(account?.name ?? "not chosen")")
+    }
+
+    private var emiChip: some View {
+        let count = draft.emi?.count ?? 0
+        return ChipButton(icon: "calendar.badge.clock", title: count > 0 ? "\(count) months" : isOnEMI ? "Months" : "EMI", isChosen: count > 0) { extra = .emi }
+            .accessibilityLabel(count > 0 ? "EMI, \(count) months" : "EMI")
     }
 
     private func pick(_ next: Picker) {
@@ -178,7 +192,7 @@ struct EntryForm: View {
                 (newCategoryID, newCategory) = (category.id, category)
             }
         case .from:
-            AccountPicker(title: draft.kind == .transfer ? "From" : "Account", selected: draft.accountID, excluded: nil) { id in
+            AccountPicker(title: draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", selected: draft.accountID, excluded: nil, onlyCards: isOnEMI) { id in
                 (draft.accountID, choseAccount) = (id, true)
                 if draft.toAccountID == id { draft.toAccountID = nil }
                 picker = nil
@@ -235,16 +249,17 @@ struct EntryForm: View {
     // MARK: Saving
 
     /// The next thing to fill in, or nil when the entry can be saved.
-    private var missing: (title: String, picker: Picker?)? {
-        if current.amount <= .zero { return ("Enter an amount", nil) }
-        if draft.accountID == nil { return ("Choose an account", .from) }
-        if draft.kind == .transfer { return draft.toAccountID == nil ? ("Choose where it goes", .to) : nil }
-        return draft.categoryID == nil && !skipsCategory ? ("Choose a category", .category) : nil
+    private var missing: (title: String, fix: (() -> Void)?)? {
+        if current.amount <= .zero { return (isOnEMI ? "Enter the full price" : "Enter an amount", nil) }
+        if draft.accountID == nil { return (isOnEMI ? "Choose a card" : "Choose an account", { picker = .from }) }
+        if draft.kind == .transfer { return draft.toAccountID == nil ? ("Choose where it goes", { picker = .to }) : nil }
+        if draft.emi?.count == 0 { return ("Choose the months", { extra = .emi }) }
+        return draft.categoryID == nil && !skipsCategory ? ("Choose a category", { picker = .category }) : nil
     }
 
     @ViewBuilder private var saveButtons: some View {
         if let missing {
-            SaveButton(title: missing.title, isEnabled: missing.picker != nil, problem: $problem) { picker = missing.picker }
+            SaveButton(title: missing.title, isEnabled: missing.fix != nil, problem: $problem) { missing.fix?() }
         } else {
             SaveButton(title: "Save", problem: $problem, other: isNew ? ("Save, add more", { try save(); startAgain() }) : nil) {
                 try save()
@@ -254,18 +269,15 @@ struct EntryForm: View {
     }
 
     private func save() throws {
-        let entry = try store.entry(from: current)
-        let old = store.ledger.entries.first { $0.id == entry.id }
-        try store.save(entry)
-        router.say(isNew ? "\(entry.amount.formatted()) saved" : "Changed") { [store] in
-            if let old { try? store.save(old) } else { try? store.delete(entryID: entry.id) }
-        }
+        let undo = store.undo(of: draft.id)
+        if isOnEMI { try store.save(store.plan(from: current)) } else { try store.save(store.entry(from: current)) }
+        router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { try? undo() }
     }
 
     /// The same kind, account and day, because several spends are often added in one go.
     private func startAgain() {
         var next = EntryDraft(kind: draft.kind, day: draft.day)
-        (next.accountID, next.toAccountID) = (draft.accountID, draft.toAccountID)
+        (next.accountID, next.toAccountID, next.emi) = (draft.accountID, draft.toAccountID, isOnEMI ? EMITerms() : nil)
         (draft, calculator, skipsCategory) = (next, Calculator(), false)
     }
 }

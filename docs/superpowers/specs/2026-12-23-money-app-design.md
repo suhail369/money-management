@@ -37,7 +37,7 @@ This was my recommendation. Approving this plan approves it.
 
 1. **Money is stored as whole paise**, never as decimals that can drift.
 2. **Balance = last confirmed balance + entries not already in it.** You type the real figure from your bank app; the app saves it as a checkpoint with date and time.
-   - Entries from earlier days, and same-day entries created before the checkpoint, are treated as already included. Same-day entries created afterwards count, and so does anything dated after the checkpoint day, even if it was created earlier (a scheduled EMI, for example).
+   - Entries from earlier days, and same-day entries created before the checkpoint, are treated as already included. Same-day entries created afterwards count, and so does anything dated after the checkpoint day, even if it was created earlier (a scheduled EMI, for example). An EMI instalment due on the checkpoint day counts as already included, because it posts by itself.
    - A choice made by hand applies to the checkpoint it was made for. Confirming again starts fresh.
    - An entry added after confirming but dated the same day is unclear, so the app asks once: "Already in that balance?" The choice can be changed on any entry.
    - The correction screen lists the last few days' entries, so you can untick any the bank hasn't processed yet. Transfers have this choice for each side.
@@ -93,7 +93,23 @@ Built on 23 Dec 2026.
 - Editing keeps when the entry was added and the earlier "already in" answers, so fixing a note never moves a balance. Changing the account or day asks again.
 - Saving, editing and deleting can each be undone from the message at the top.
 - Family entries are listed but stay out of the month's totals.
-- Buying on EMI is not built yet. It needs plans that post each month's instalment.
+- Something bought on EMI is added here too; see "Buying on EMI".
+
+## Buying on EMI
+
+Built on 23 Dec 2026. How it counts is in the money rules above.
+
+- It starts from "EMI purchase" when + is held, from the EMI button on an expense that is paid by card, or from "Turn into EMI" on a card expense that was already added. It works for credit cards only.
+- It asks for the full price and the number of months (2 to 120). The monthly amount can stay empty, which splits the price evenly without interest. The first instalment is a month after buying unless another day is picked.
+- When the bank charges interest, its monthly amount is entered, and the form says how much of the total is interest. The last instalment takes what rounding left over. Amounts that add up to clearly less than the price are refused.
+- Instalments are added by themselves on their day, or the next time the app opens after it. An older purchase gets all its past instalments at once.
+- The purchase is listed on the day it was bought, in grey, with its full price. It adds nothing to what was spent. Only its instalments do, each in its own month.
+- Buying something avoidable breaks a no-spend streak on the day it was bought, like any other purchase. Its instalments never do.
+- The card's page lists what is on EMI, with the next instalment. An EMI has its own page with every instalment, and is changed or deleted there. A single instalment can't be changed on its own.
+- Changing an EMI changes all its instalments, also past ones. Deleting it takes them along. "Not on EMI" makes it a normal purchase again. Each of these can be undone.
+- The budget says how much it keeps for instalments still due this month.
+- Confirming a card's limit lists the purchase, so it can be left out when the bank hasn't processed it yet. Instalments aren't listed.
+- Closing an EMI early isn't built yet.
 
 ## Budget
 
@@ -115,7 +131,7 @@ Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the
 
 **Rule (confirmed on 23 Dec 2026: only avoidable spends break a streak):**
 
-- A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak.
+- A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak. Buying something on EMI counts on the day it was bought.
 - Each category and subcategory has a "breaks my streak" switch. Home, bills, EMI, loan, insurance, health, food, transport, pets, education, work, grooming and investment start switched off, because otherwise a month or a year could never be reached.
 - Avoidable names start switched on even inside those, such as Junk Food inside Food. A category the app doesn't recognise also starts on, so a reward is never given too easily.
 - The import screen shows these switches once, so they can be checked before the first streak starts.
@@ -145,10 +161,10 @@ Built on 23 Dec 2026.
 - Each day has one file, such as `2026-12-23 MyMoney.mymoneybackup`. The date comes first because the Files app cuts long names in the middle. The newest 30 are kept, and nothing else in the folder is touched.
 - It only replaces the file it wrote itself that day. After a restore, or next to a file from another iPhone, it writes a second one ending in "(2)". An empty app is never backed up, so a new install can't replace a good backup.
 - A backup that fails is said once when the app opens, in Settings, and on the backup page with the reason. A deleted folder counts as gone, also while it is still in Recently Deleted.
-- **A backup file** holds everything in the app. It is compressed JSON with a version number. A file from a newer version of the app is refused with a request to update.
+- **A backup file** holds everything in the app. It is compressed JSON with a version number. A file from a newer version of the app is refused with a request to update. Version 2 added EMI, and files from version 1 still open.
 - **Restoring** replaces everything. The file is checked in full first, then its date, accounts, entries and period are shown before anything changes. A damaged or foreign file changes nothing.
 - What a restore replaced is kept in the app, one copy only. It can be brought back with Undo, or later from the backup page.
-- **Excel** has a sheet with every entry and a sheet with each account's balance or limit today. Dates and amounts are real dates and numbers. **CSV** has the entries only.
+- **Excel** has a sheet with every entry, a sheet with each account's balance or limit today, and a sheet with what was bought on EMI, if there is any. Dates and amounts are real dates and numbers. **CSV** has the entries only.
 - Spreadsheets are for reading and can't be restored. Text that starts like a formula is kept as text.
 - The files are not locked with a password. The page says so.
 
@@ -211,7 +227,7 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 - **LimitGroup**: name, shared limit
 - **Checkpoint**: account or limit group, date and time, confirmed amount (balance, or available limit)
 - **Entry**: kind (expense, income, transfer, refund), date, created time, amount, fee, original currency and rate, from account, to account, "already included" choice per side, category, note, description, tags, photo, EMI link and number, import batch
-- **EMIPlan**: purchase price, instalment amount, count, start, card, category, note, converted-from entry
+- **EMIPlan**: purchase price, instalment amount, count, first day, purchase day, created time, card, category, note, description, "already included" choice. It has the ID of the purchase it replaces
 - **Category**: name, emoji, kind, parent, order, breaks streak
 - **NoSpend**: day marked "no spend"
 - **Reward**: length in days, first day of the streak it was last celebrated in
@@ -224,7 +240,7 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 ```
 Money-manager/
   MyMoney.xcodeproj
-  MyMoney/            app: DesignSystem/, Home/, Entry/, Entries/, Accounts/,
+  MyMoney/            app: DesignSystem/, Home/, Entry/, Entries/, EMI/, Accounts/,
                       Categories/, Budget/, Streak/, Backup/, Import/, Settings/
   MoneyCore/          Swift package: all money rules, notes, import, export, backup
     Sources/  Tests/
@@ -249,7 +265,7 @@ Money-manager/
    - undo removes imported entries only; accounts, categories and confirmed balances stay
    - then one screen to enter each account's real balance, each card's limit and available limit, group shared limits, and mark family accounts
 5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
-6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026 except EMI; see "Adding entries".
+6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026; see "Adding entries" and "Buying on EMI".
 7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026.
 8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
 9. **Budget**: monthly total and per category, with status. Built on 23 Dec 2026; see "Budget".

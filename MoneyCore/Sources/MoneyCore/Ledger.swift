@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 public enum AccountGroup: String, Codable, CaseIterable, Sendable {
@@ -109,17 +108,6 @@ public enum EntryKind: String, Codable, CaseIterable, Sendable {
     public var title: String { rawValue.capitalized }
 }
 
-public struct EMILink: Hashable, Codable, Sendable {
-    public var planID: UUID
-    /// 1 for the first instalment.
-    public var number: Int
-
-    public init(planID: UUID, number: Int) {
-        self.planID = planID
-        self.number = number
-    }
-}
-
 public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public enum Side: Hashable, Sendable { case from, to }
 
@@ -163,85 +151,6 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct Instalment: Hashable, Sendable {
-    public let number: Int
-    public let day: Day
-    public let amount: Money
-    public let interest: Money
-    public var principal: Money { amount - interest }
-}
-
-/// A purchase paid in monthly instalments. The full price blocks the card's limit at purchase.
-public struct EMIPlan: Identifiable, Hashable, Sendable {
-    public var id: UUID
-    public var cardID: UUID
-    public var purchasePrice: Money
-    public var instalmentAmount: Money
-    public var count: Int
-    public var firstDay: Day
-    public var purchaseDay: Day
-    public var createdAt: Date
-    public var categoryID: UUID?
-    public var note: String
-    public var choice: InclusionChoice?
-    public var isImported: Bool
-
-    public init(id: UUID = UUID(), cardID: UUID, purchasePrice: Money, instalmentAmount: Money, count: Int, firstDay: Day,
-                purchaseDay: Day, createdAt: Date, categoryID: UUID? = nil, note: String = "",
-                choice: InclusionChoice? = nil, isImported: Bool = false) {
-        self.id = id
-        self.cardID = cardID
-        self.purchasePrice = purchasePrice
-        self.instalmentAmount = instalmentAmount
-        self.count = max(1, count)
-        self.firstDay = firstDay
-        self.purchaseDay = purchaseDay
-        self.createdAt = createdAt
-        self.categoryID = categoryID
-        self.note = note
-        self.choice = choice
-        self.isImported = isImported
-    }
-
-    /// Takes the place of `purchase`. Its date and inclusion carry over, so the limit used does not move.
-    public init(converting purchase: LedgerEntry, instalmentAmount: Money, count: Int, firstDay: Day) {
-        self.init(cardID: purchase.accountID, purchasePrice: purchase.amount, instalmentAmount: instalmentAmount,
-                  count: count, firstDay: firstDay, purchaseDay: purchase.day, createdAt: purchase.createdAt,
-                  categoryID: purchase.categoryID, note: purchase.note, choice: purchase.fromChoice,
-                  isImported: purchase.isImported)
-    }
-
-    /// Interest is spread evenly. The last instalment takes any rounding left over.
-    public var instalments: [Instalment] {
-        let total = instalmentAmount * count
-        let interest = max(.zero, total - purchasePrice)
-        let shortfall = max(.zero, purchasePrice - total)
-        let share = Money(paise: interest.paise / Int64(count))
-        return (1...count).map { number in
-            let isLast = number == count
-            return Instalment(number: number, day: firstDay.adding(months: number - 1),
-                              amount: isLast ? instalmentAmount + shortfall : instalmentAmount,
-                              interest: isLast ? interest - share * (count - 1) : share)
-        }
-    }
-
-    /// Instalments due by `day` that have no entry yet. IDs are fixed per instalment, so posting twice can't duplicate.
-    public func missingEntries(posted: [LedgerEntry], through day: Day) -> [LedgerEntry] {
-        let done = Set(posted.compactMap { $0.emi?.planID == id ? $0.emi?.number : nil })
-        return instalments.filter { $0.day <= day && !done.contains($0.number) }.map { instalment in
-            LedgerEntry(id: entryID(instalment.number), kind: .expense, day: instalment.day, createdAt: createdAt,
-                        amount: instalment.amount, accountID: cardID, categoryID: categoryID, note: note,
-                        emi: EMILink(planID: id, number: instalment.number))
-        }
-    }
-
-    private func entryID(_ number: Int) -> UUID {
-        let hash = Array(SHA256.hash(data: Data("\(id.uuidString)#\(number)".utf8)))
-        return UUID(uuid: (hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], hash[6] & 0x0F | 0x80, hash[7],
-                           hash[8] & 0x3F | 0x80, hash[9], hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]))
-    }
-}
-
 /// Everything the money rules need, read at one moment.
 public struct Ledger: Sendable {
     public let accounts: [Account]
@@ -249,9 +158,12 @@ public struct Ledger: Sendable {
     public let entries: [LedgerEntry]
     public let plans: [EMIPlan]
     public let checkpoints: [Checkpoint]
+    /// The entries, and the day each thing was bought on EMI.
+    public let activity: [LedgerEntry]
     let accountsByID: [UUID: Account]
     let plansByID: [UUID: EMIPlan]
     let latest: [Checkpoint.Target: Checkpoint]
+    let posted: Set<EMILink>
 
     public init(accounts: [Account], groups: [LimitGroup] = [], entries: [LedgerEntry] = [],
                 checkpoints: [Checkpoint] = [], plans: [EMIPlan] = []) {
@@ -260,15 +172,26 @@ public struct Ledger: Sendable {
         self.entries = entries
         self.plans = plans
         self.checkpoints = checkpoints
+        activity = entries + plans.map(\.purchase)
         accountsByID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         plansByID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        posted = Set(entries.compactMap(\.emi))
         latest = Dictionary(checkpoints.map { ($0.target, $0) }, uniquingKeysWith: { $0.at >= $1.at ? $0 : $1 })
     }
 
     public func account(_ id: UUID?) -> Account? { id.flatMap { accountsByID[$0] } }
 
+    public func plan(_ id: UUID?) -> EMIPlan? { id.flatMap { plansByID[$0] } }
+
     /// The same ledger with this entry added or changed, to show its effect before saving.
-    public func adding(_ entry: LedgerEntry) -> Ledger {
-        Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != entry.id } + [entry], checkpoints: checkpoints, plans: plans)
+    public func adding(_ entry: LedgerEntry) -> Ledger { replacing(entry.id, entries: [entry]) }
+
+    /// The same with something bought on EMI, and its instalments up to `day`.
+    public func adding(_ plan: EMIPlan, on day: Day) -> Ledger { replacing(plan.id, entries: plan.missingEntries(posted: [], through: day), plans: [plan]) }
+
+    /// A purchase and its EMI plan have the same ID, so one takes the place of the other.
+    private func replacing(_ id: UUID, entries new: [LedgerEntry], plans newPlans: [EMIPlan] = []) -> Ledger {
+        Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != id && $0.emi?.planID != id } + new, checkpoints: checkpoints,
+               plans: plans.filter { $0.id != id } + newPlans)
     }
 }

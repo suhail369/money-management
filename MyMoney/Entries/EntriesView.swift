@@ -11,7 +11,7 @@ struct EntriesView: View {
     private var month: Month { chosen ?? store.today.inMonth }
 
     var body: some View {
-        if store.ledger.entries.isEmpty {
+        if store.ledger.activity.isEmpty {
             let hasAccounts = store.ledger.accounts.contains { !$0.isHidden }
             EmptyState(symbol: "list.bullet", title: hasAccounts ? "Nothing here yet" : "Add an account first",
                        message: "What you spend and receive shows up here, day by day.",
@@ -57,7 +57,7 @@ struct EntriesView: View {
 
     /// From the first entry to the last, and always this month.
     private var range: ClosedRange<Month> {
-        let months = store.ledger.entries.map(\.day.inMonth) + [store.today.inMonth]
+        let months = store.ledger.activity.map(\.day.inMonth) + [store.today.inMonth]
         return months.min()!...months.max()!
     }
 
@@ -106,7 +106,7 @@ extension Month {
     var title: String { firstDay.date().formatted(.dateTime.month(.wide).year()) }
 }
 
-/// One entry in a list. Tapping it opens the details.
+/// One entry in a list. Tapping it opens the details, or the whole EMI it belongs to.
 struct EntryLine: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -116,7 +116,7 @@ struct EntryLine: View {
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
-        Button { router.opened = entry } label: {
+        Button(action: open) {
             EntryRow(icon: category.map { .emoji(store.categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color),
                      title: entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note,
                      subtitle: subtitle(entry.note.isEmpty ? nil : category?.name), amount: shown.amount, kind: shown.kind)
@@ -125,16 +125,21 @@ struct EntryLine: View {
         .accessibilityHint("Shows the details")
     }
 
+    private func open() {
+        if let plan = store.ledger.plan(entry.emi?.planID) { router.path.append(.emi(plan.id)) } else { router.opened = entry }
+    }
+
     private var shown: (amount: Money, kind: EntryKind) {
-        guard let effect else { return (entry.amount, entry.kind) }
+        // The price of something on EMI is grey like a transfer, because only its instalments are spending.
+        guard let effect else { return (entry.amount, entry.isEMIPurchase ? .transfer : entry.kind) }
         return effect.isNegative ? (-effect, .expense) : (effect, .income)
     }
 
     private func subtitle(_ category: String?) -> String {
-        let refund = entry.kind == .refund ? "Refund" : nil
-        if effect != nil { return [entry.day.title(today: store.today), refund, category].compactMap(\.self).joined(separator: ", ") }
+        let refund = entry.kind == .refund ? "Refund" : nil, emi = store.emiText(of: entry)
+        if effect != nil { return [entry.day.title(today: store.today), refund, emi, entry.isInstalment ? "interest" : category].compactMap(\.self).joined(separator: ", ") }
         let fee = entry.fee > .zero ? "Fee \(entry.fee.formatted())" : nil
-        return [refund, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
+        return [refund, emi, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
     }
 }
 

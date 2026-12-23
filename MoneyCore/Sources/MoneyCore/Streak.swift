@@ -116,11 +116,11 @@ extension Ledger {
     }
 
     fileprivate var streakEntries: [LedgerEntry] {
-        entries.filter { $0.emi == nil && (accountsByID[$0.accountID]?.owner ?? .mine) == .mine }
+        activity.filter { !$0.isInstalment && (accountsByID[$0.accountID]?.owner ?? .mine) == .mine }
     }
 
     /// Days with streak-breaking spending, and days answered by logging anything.
-    /// EMI instalments post by themselves, so they do neither. Family accounts don't count.
+    /// Buying on EMI counts on the day it was bought. The instalments post by themselves, so they do neither. Family accounts don't count.
     public func streakDays(ignoring categories: Set<UUID>) -> (breaking: Set<Day>, answered: Set<Day>) {
         var breaking = Set<Day>(), answered = Set<Day>()
         for entry in streakEntries {

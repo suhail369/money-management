@@ -37,11 +37,6 @@ extension EntryKind {
 extension CategoryTree {
     /// Its emoji, its parent's, or the first letter of its name.
     func icon(for category: MoneyCategory) -> String { emoji(for: category) ?? category.name.prefix(1).uppercased() }
-
-    /// Such as `Food, Groceries`.
-    func fullName(of category: MoneyCategory) -> String {
-        [category.parentID.flatMap { self[$0]?.name }, category.name].compactMap(\.self).joined(separator: ", ")
-    }
 }
 
 extension MoneyStore {
@@ -54,15 +49,25 @@ extension MoneyStore {
 
     /// What one side of an entry does to its account, in words.
     func outcomeText(of entry: LedgerEntry, _ side: LedgerEntry.Side) -> String? {
-        guard let account = ledger.account(side == .from ? entry.accountID : entry.toAccountID) else { return nil }
+        ledger.account(side == .from ? entry.accountID : entry.toAccountID).map { text(ledger.outcome(of: entry, side, on: today), for: $0, day: entry.day) }
+    }
+
+    /// What buying on EMI does to the card, and what follows each month.
+    func outcomeText(of plan: EMIPlan) -> String {
+        let card = ledger.account(plan.cardID).map { text(ledger.outcome(of: plan, on: today), for: $0, day: plan.purchaseDay) }
+        let monthly = "\(plan.instalmentAmount.formatted()) a month for \(plan.count) months. First: \(plan.firstDay.title(today: today))"
+        return [card, monthly].compactMap(\.self).joined(separator: "\n")
+    }
+
+    private func text(_ outcome: EntryOutcome?, for account: Account, day: Day) -> String {
         let name = title(for: ledger.target(for: account.id))
-        switch ledger.outcome(of: entry, side, on: today) {
+        switch outcome {
         case nil: return "\(name) isn't set yet, so its balance won't show"
         case .becomes(let figure):
             if account.group.isDebt { return "You'll owe \((-figure).formatted()) on \(name)" }
             return "\(name) will have \(figure.formatted())\(account.group == .creditCard ? " left" : "")"
         case .alreadyIn(let figure): return "Already counted in \(name)'s \((account.group.isDebt ? -figure : figure).formatted())"
-        case .later: return "\(name) changes on \(entry.day.title(today: today))"
+        case .later: return "\(name) changes on \(day.title(today: today))"
         }
     }
 }

@@ -107,11 +107,12 @@ struct AccountPicker: View {
     let title: String
     let selected: UUID?
     let excluded: UUID?
+    var onlyCards = false
     let onPick: (UUID) -> Void
 
     var body: some View {
         // A hidden account stays choosable on an old entry that uses it.
-        let accounts = store.ledger.accounts.filter { (!$0.isHidden || $0.id == selected) && $0.id != excluded }
+        let accounts = store.ledger.accounts.filter { (!$0.isHidden || $0.id == selected) && $0.id != excluded && (!onlyCards || $0.group == .creditCard) }
         VStack(alignment: .leading, spacing: 8) {
             Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).frame(minHeight: 24).accessibilityAddTraits(.isHeader)
             if accounts.isEmpty {

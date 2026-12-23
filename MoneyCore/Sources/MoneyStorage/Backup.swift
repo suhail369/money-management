@@ -34,6 +34,7 @@ public struct Backup: Equatable, Sendable {
     var corrections: [UUID: Money] = [:]
     var entries: [LedgerEntry] = []
     var categories: [MoneyCategory] = []
+    var plans: [EMIPlan] = []
     var budgets: [Budget] = []
     var noSpendDays: [Day] = []
     var rewards: [Reward] = []
@@ -78,7 +79,8 @@ extension Backup {
 /// A new field must be optional here. Raise `version` only when an older app would misread the file.
 private struct BackupFile: Codable {
     static let format = "MyMoney backup"
-    static let version = 1
+    /// 2 added what was bought on EMI.
+    static let version = 2
 
     struct Header: Codable { let format: String, version: Int }
 
@@ -95,6 +97,10 @@ private struct BackupFile: Codable {
         let fromCheckpointID: UUID?, isInFromFigure: Bool, toCheckpointID: UUID?, isInToFigure: Bool
         let emiPlanID: UUID?, emiNumber: Int, isImported: Bool
     }
+    struct EMIPlanRow: Codable {
+        let id: UUID, cardID: UUID, price: Int64, instalment: Int64, count: Int, firstDay: Int, purchaseDay: Int, createdAt: Date
+        let categoryID: UUID?, note: String, details: String, checkpointID: UUID?, isInFigure: Bool, isImported: Bool
+    }
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
     }
@@ -103,7 +109,7 @@ private struct BackupFile: Codable {
 
     let format: String, version: Int, madeAt: Date
     let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
-    let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow]
+    let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?
 
     init(_ backup: Backup) {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
@@ -125,6 +131,11 @@ private struct BackupFile: Codable {
         }
         categories = backup.categories.map {
             CategoryRow(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
+        }
+        emiPlans = backup.plans.map {
+            EMIPlanRow(id: $0.id, cardID: $0.cardID, price: $0.purchasePrice.paise, instalment: $0.instalmentAmount.paise, count: $0.count,
+                       firstDay: $0.firstDay.stored, purchaseDay: $0.purchaseDay.stored, createdAt: $0.createdAt, categoryID: $0.categoryID, note: $0.note,
+                       details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported)
         }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
@@ -154,15 +165,23 @@ private extension Backup {
         categories = file.categories.map {
             MoneyCategory(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
         }
+        plans = try (file.emiPlans ?? []).map { row in
+            guard (1...EMIPlan.maxCount).contains(row.count) else { throw BackupError.damaged }
+            return EMIPlan(id: row.id, cardID: row.cardID, purchasePrice: try money(row.price), instalmentAmount: try money(row.instalment), count: row.count,
+                           firstDay: try day(row.firstDay), purchaseDay: try day(row.purchaseDay), createdAt: row.createdAt, categoryID: row.categoryID,
+                           note: row.note, details: row.details, choice: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFigure) },
+                           isImported: row.isImported)
+        }
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
         noSpendDays = try file.noSpendDays.map(day)
         rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
 
-        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id), categories.map(\.id)] {
+        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id)] {
             guard Set(ids).count == ids.count else { throw BackupError.damaged }
         }
         let known = Set(accounts.map(\.id))
-        guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }) else { throw BackupError.damaged }
+        guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }),
+              plans.allSatisfy({ known.contains($0.cardID) }) else { throw BackupError.damaged }
     }
 }
 

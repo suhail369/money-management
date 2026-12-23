@@ -14,9 +14,10 @@ public struct HomeTotals: Hashable, Sendable {
 }
 
 extension LedgerEntry {
-    /// What it adds to spending. A refund takes some away, and a transfer only costs its fee.
+    /// What it adds to spending. A refund takes some away, a transfer only costs its fee, and what is bought on EMI costs one instalment at a time.
     var spent: Money {
-        switch kind {
+        if isEMIPurchase { return .zero }
+        return switch kind {
         case .expense: amount
         case .refund: -amount
         case .transfer: fee
@@ -47,8 +48,10 @@ extension Ledger {
     public func emiStillDue(after day: Day, in categoryIDs: Set<UUID>? = nil) -> Money {
         plans.filter { (accountsByID[$0.cardID]?.owner ?? .mine) == .mine }
             .filter { plan in categoryIDs.map { ids in plan.categoryID.map(ids.contains) ?? false } ?? true }
-            .flatMap(\.instalments)
-            .filter { $0.day > day && $0.day.inMonth == day.inMonth }
+            .flatMap { plan in
+                // After flying west, the instalment of tomorrow is already counted as spending.
+                plan.instalments(after: day).filter { $0.day.inMonth == day.inMonth && !posted.contains(EMILink(planID: plan.id, number: $0.number)) }
+            }
             .map(\.amount).sum()
     }
 

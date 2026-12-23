@@ -47,6 +47,17 @@ struct CreditLinePage: View {
                 Button("Confirm limit") { router.sheet = .confirm(lineID.target) }.buttonStyle(.pill(.secondary))
             }
             if case .limitGroup = lineID { members(cards) }
+            emis(Set(cards.map(\.id)))
+        }
+    }
+
+    /// Those with instalments still to come.
+    @ViewBuilder private func emis(_ cardIDs: Set<UUID>) -> some View {
+        let running = store.ledger.plans.filter { cardIDs.contains($0.cardID) && !$0.instalments(after: store.today).isEmpty }
+        if !running.isEmpty {
+            TitledSection(title: "On EMI") {
+                VStack(spacing: 0) { ForEach(running.sorted { $0.purchaseDay > $1.purchaseDay }) { EMILine(plan: $0) } }
+            }
         }
     }
 
@@ -149,10 +160,13 @@ private struct DetailPage<Top: View>: View {
     }
 
     private var events: [Event] {
-        let entries = store.ledger.entries.filter { entry in
+        let entries = store.ledger.activity.filter { entry in
             accountIDs.contains(entry.accountID) || entry.toAccountID.map(accountIDs.contains) ?? false
         }
-        return (entries.map { .entry($0, effect: store.ledger.effect(of: $0, on: accountIDs)) }
+        .map { (entry: $0, effect: store.ledger.effect(of: $0, on: accountIDs)) }
+        // The whole price is on the limit already, so an instalment without interest changes nothing here.
+        .filter { !($0.entry.isInstalment && $0.effect == .zero) }
+        return (entries.map { .entry($0.entry, effect: $0.effect) }
             + store.confirmations(for: target).map { .confirmation($0) })
             .sorted { $0.moment > $1.moment }
     }

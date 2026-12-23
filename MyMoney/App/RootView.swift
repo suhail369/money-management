@@ -41,7 +41,7 @@ struct RootView: View {
         }
         .tint(.accentText)
         .floatingSheet(isPresented: $choosesAdd) {
-            AddChoices(canPayBill: canPayBill, canAddEntry: hasAccounts) { choosesAdd = false; router.sheet = $0 }
+            AddChoices(canPayBill: canPayBill, canBuyOnEMI: hasCards, canAddEntry: hasAccounts) { choosesAdd = false; router.sheet = $0 }
         }
         .sensoryFeedback(.impact, trigger: choosesAdd) { _, isShown in isShown }
         .floatingSheet(isPresented: Binding { router.opened != nil } set: { if !$0 { router.opened = nil } }) {
@@ -136,15 +136,15 @@ struct RootView: View {
 
     private var hasAccounts: Bool { store.ledger.accounts.contains { !$0.isHidden } }
 
-    private var canPayBill: Bool {
-        let accounts = store.ledger.accounts.filter { !$0.isHidden }
-        return accounts.contains { $0.group == .creditCard } && accounts.contains { $0.group.isSpendable }
-    }
+    private var hasCards: Bool { store.ledger.accounts.contains { $0.group == .creditCard && !$0.isHidden } }
+
+    private var canPayBill: Bool { hasCards && store.ledger.accounts.contains { $0.group.isSpendable && !$0.isHidden } }
 
     @ViewBuilder private func page(_ page: Page) -> some View {
         switch page {
         case .account(let id): AccountPage(accountID: id)
         case .creditLine(let id): CreditLinePage(lineID: id)
+        case .emi(let id): EMIPage(planID: id)
         case .arrange: ArrangeAccountsView()
         case .categories: CategoriesView()
         case .category(let id): CategoryPage(categoryID: id)
@@ -170,6 +170,7 @@ struct RootView: View {
 private struct AddChoices: View {
     @Environment(MoneyStore.self) private var store
     let canPayBill: Bool
+    let canBuyOnEMI: Bool
     let canAddEntry: Bool
     let onPick: (SheetPage) -> Void
 
@@ -183,6 +184,11 @@ private struct AddChoices: View {
                             ChoiceRow(title: kind.title, detail: kind.detail, symbol: kind.symbol, color: kind.color) {
                                 onPick(.entry(store.ledger.draft(kind, on: store.today), isNew: true))
                             }
+                        }
+                    }
+                    if canBuyOnEMI {
+                        ChoiceRow(title: "EMI purchase", detail: "Bought on a card, paid monthly", symbol: "calendar.badge.clock", color: .iconOrange) {
+                            onPick(.entry(store.ledger.emiDraft(on: store.today), isNew: true))
                         }
                     }
                     if canPayBill {

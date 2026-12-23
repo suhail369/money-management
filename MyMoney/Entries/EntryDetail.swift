@@ -22,24 +22,33 @@ struct EntryDetail: View {
                 if entry.fee > .zero { DetailLine(title: "Fee", value: entry.fee.formatted()) }
             }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
-            HStack(spacing: 10) {
-                Button("Delete", action: delete).buttonStyle(.pill(.blocked))
-                Button("Edit") {
-                    router.opened = nil
-                    router.sheet = .entry(store.ledger.draft(editing: entry), isNew: false)
+            VStack(spacing: 10) {
+                if entry.kind == .expense, store.ledger.account(entry.accountID)?.group == .creditCard {
+                    Button("Turn into EMI") { edit(onEMI: true) }.buttonStyle(.pill(.secondary))
                 }
-                .buttonStyle(.pill())
+                HStack(spacing: 10) {
+                    Button("Delete", action: delete).buttonStyle(.pill(.blocked))
+                    Button("Edit") { edit() }.buttonStyle(.pill())
+                }
             }
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func edit(onEMI: Bool = false) {
+        var draft = store.ledger.draft(editing: entry)
+        if onEMI { draft.emi = EMITerms() }
+        router.opened = nil
+        router.sheet = .entry(draft, isNew: false)
+    }
+
     private func delete() {
         router.opened = nil
         router.attempt {
+            let undo = store.undo(of: entry.id)
             try store.delete(entryID: entry.id)
-            router.say("Deleted") { [store] in try? store.save(entry) }
+            router.say("Deleted") { try? undo() }
         }
     }
 }

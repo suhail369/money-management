@@ -42,6 +42,11 @@ public struct CategoryTree: Equatable, Sendable {
     public func emoji(for category: MoneyCategory) -> String? {
         [category.emoji, category.parentID.flatMap { byID[$0]?.emoji } ?? ""].first { !$0.isEmpty }
     }
+
+    /// Such as `Food, Groceries`.
+    public func fullName(of category: MoneyCategory) -> String {
+        [category.parentID.flatMap { byID[$0]?.name }, category.name].compactMap(\.self).joined(separator: ", ")
+    }
 }
 
 extension MoneyCategory {

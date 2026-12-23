@@ -90,7 +90,7 @@ import Testing
         let purchase = Sample.spend(25_000, from: Sample.soloCard, day: Day(2026, 12, day), created: Sample.at(9, day: day))
         let later = Day(2026, 12, 26)
         let before = try #require(Sample.ledger([purchase], [confirmed]).creditLine(solo, on: later)).used
-        let emi = EMIPlan(converting: purchase, instalmentAmount: Money(rupees: 4_166, paise: 66), count: 6, firstDay: Day(2027, 1, 5))
+        let emi = EMIPlan(buying: purchase, terms: EMITerms(count: 6, firstDay: Day(2027, 1, 5)))
         let after = try #require(Sample.ledger([], [confirmed], plans: [emi]).creditLine(solo, on: later)).used
         #expect(before == Money(rupees: expected))
         #expect(after == before)

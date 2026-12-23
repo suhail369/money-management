@@ -7,8 +7,8 @@ import Testing
     static let groceries = MoneyCategory(name: "Groceries", parentID: food.id)
     let today = Sample.today
 
-    func export(_ entries: [LedgerEntry], checkpoints: [Checkpoint] = []) -> LedgerExport {
-        LedgerExport(ledger: Sample.ledger(entries, checkpoints), categories: CategoryTree([Self.food, Self.groceries]), today: today)
+    func export(_ entries: [LedgerEntry], checkpoints: [Checkpoint] = [], plans: [EMIPlan] = []) -> LedgerExport {
+        LedgerExport(ledger: Sample.ledger(entries, checkpoints, plans: plans), categories: CategoryTree([Self.food, Self.groceries]), today: today)
     }
 
     func entry(_ note: String = "", details: String = "", category: UUID? = nil, paise: Int64 = 25_050, day: Day = Sample.today) -> LedgerEntry {
@@ -29,11 +29,11 @@ import Testing
             Sample.spend(70, from: Sample.family, day: Day(2025, 1, 2)),
         ]
         #expect(try lines(export(entries)) == [
-            "Date,Type,Amount,Fee,Account,To account,Belongs to,Category,Sub-category,Note,Description",
-            "2026-12-23,Expense,0.05,,Main Bank,,Me,Food,Groceries,Rice,",
-            "2026-12-20,Transfer,2000.00,10.00,Main Bank,Solo Card,Me,,,,",
-            "2026-12-01,Expense,250.50,,Main Bank,,Me,Food,,Lunch,",
-            "2025-01-02,Expense,70.00,,Parent Bank,,Family,,,,",
+            "Date,Type,Amount,Fee,Account,To account,Belongs to,Category,Sub-category,Note,Description,EMI",
+            "2026-12-23,Expense,0.05,,Main Bank,,Me,Food,Groceries,Rice,,",
+            "2026-12-20,Transfer,2000.00,10.00,Main Bank,Solo Card,Me,,,,,",
+            "2026-12-01,Expense,250.50,,Main Bank,,Me,Food,,Lunch,,",
+            "2025-01-02,Expense,70.00,,Parent Bank,,Family,,,,,",
             "",
         ])
     }
@@ -46,7 +46,7 @@ import Testing
     ])
     func csvKeepsTextInOneCell(note: String, cell: String) throws {
         let text = try lines(export([entry(note)])).dropFirst().joined(separator: "\r\n")
-        #expect(text == "2026-12-23,Expense,250.50,,Main Bank,,Me,,,\(cell),\r\n")
+        #expect(text == "2026-12-23,Expense,250.50,,Main Bank,,Me,,,\(cell),,\r\n")
     }
 
     #if os(macOS)
@@ -96,6 +96,21 @@ import Testing
         #expect(try cells(sheet, row: 4) == ["A4": "Parent Bank", "B4": "Bank", "C4": "Family"])
         #expect(try cells(sheet, row: 6) == ["A6": "Solo Card", "B6": "Credit card", "C6": "Me", "F6": "100000.00", "G6": "70000.00", "H6": "46379"])
         #expect(try cells(sheet, row: 7) == ["A7": "Card A", "B7": "Credit card", "C7": "Me", "E7": "Shared", "F7": "200000.00", "G7": "150000.00", "H7": "46376"])
+    }
+
+    /// The entries hold the instalments, so what was bought gets a sheet of its own.
+    @Test func excelListsWhatWasBoughtOnEMI() throws {
+        let plan = EMIPlan(cardID: Sample.soloCard, purchasePrice: Money(rupees: 60_000), instalmentAmount: Money(rupees: 5_415), count: 12, firstDay: Day(2026, 11, 23),
+                           purchaseDay: Day(2026, 10, 30), createdAt: Sample.at(9), categoryID: Self.groceries.id, note: "Phone")
+        let entries = plan.missingEntries(posted: [], through: today)
+        #expect(try lines(export(entries, plans: [plan])).dropFirst().first == "2026-12-23,Expense,5415.00,,Solo Card,,Me,Food,Groceries,Phone,,2 of 12")
+        let (names, open) = try parts(export(entries, plans: [plan]))
+        #expect(names.contains("xl/worksheets/sheet3.xml"))
+        let sheet = try open("xl/worksheets/sheet3.xml")
+        #expect(try cells(sheet, row: 1) == ["A1": "Bought", "B1": "Note", "C1": "Card", "D1": "Belongs to", "E1": "Category", "F1": "Price", "G1": "Each month", "H1": "Months",
+                                             "I1": "First instalment", "J1": "Interest", "K1": "Instalments so far", "L1": "Still to come"])
+        #expect(try cells(sheet, row: 2) == ["A2": "46325", "B2": "Phone", "C2": "Solo Card", "D2": "Me", "E2": "Food, Groceries", "F2": "60000.00", "G2": "5415.00", "H2": "12",
+                                             "I2": "46349", "J2": "4980.00", "K2": "2", "L2": "54150.00"])
     }
 
     /// Excel refuses the whole file when one cell is longer than this.

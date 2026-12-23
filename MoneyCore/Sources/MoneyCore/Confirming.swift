@@ -45,7 +45,7 @@ extension Ledger {
         let firstDay = day.adding(days: -days)
 
         var items: [ReviewItem] = []
-        for entry in entries where entry.day <= day {
+        for entry in activity where entry.day <= day && !entry.isInstalment {
             for side in [LedgerEntry.Side.from, .to] {
                 guard let accountID = side == .from ? entry.accountID : entry.toAccountID, accountIDs.contains(accountID) else { continue }
                 let choice = side == .from ? entry.fromChoice : entry.toChoice

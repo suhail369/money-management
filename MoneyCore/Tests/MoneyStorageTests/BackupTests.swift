@@ -44,8 +44,13 @@ import Testing
         try store.save(LedgerEntry(kind: .expense, day: today, createdAt: clock.now, amount: Money(rupees: 250, paise: 50), accountID: bank.id,
                                    categoryID: food.id, note: "Lunch, \"special\" 🍛", details: "Line one\nLine two",
                                    emi: EMILink(planID: UUID(), number: 3), isImported: true))
+        var phone = EntryDraft(kind: .expense, day: Day(2026, 11, 30))
+        (phone.amount, phone.accountID, phone.categoryID, phone.note, phone.details) = (Money(rupees: 60_000), card.id, shopping.id, "Phone", "Blue one")
+        phone.emi = EMITerms(count: 12, instalment: Money(rupees: 5_415), firstDay: Day(2026, 12, 5))
+        try store.save(store.plan(from: phone))
         clock.now += 60
         try store.confirm(.account(bank.id), amount: Money(rupees: 7_000), pending: [])
+        try store.confirm(.account(card.id), amount: Money(rupees: 69_000), pending: [ReviewItem.ID(entryID: phone.id, side: .from)])
     }
 
     /// Everything but the time it was made.
@@ -69,7 +74,10 @@ import Testing
             #expect(copy.ledger.accounts == store.ledger.accounts)
             #expect(copy.ledger.groups == store.ledger.groups)
             #expect(Set(copy.ledger.entries) == Set(store.ledger.entries))
-            #expect(copy.ledger.entries.count == 2)
+            #expect(copy.ledger.entries.count == 3)
+            #expect(copy.ledger.plans == store.ledger.plans)
+            #expect(copy.ledger.plans.first?.choice?.isIncluded == false && copy.ledger.plans.first?.details == "Blue one")
+            #expect(copy.ledger.creditLine(.account(card.id), on: today) == store.ledger.creditLine(.account(card.id), on: today))
             #expect(Set(copy.ledger.checkpoints) == Set(store.ledger.checkpoints))
             #expect(copy.categories == store.categories)
             #expect(copy.categories.all.map(\.name) == ["Shopping", "Food", "Groceries"])
@@ -135,7 +143,7 @@ import Testing
         #expect(store.backup().summary == Backup.Summary(accounts: 0, entries: 0, categories: 0, firstDay: nil, lastDay: nil))
         try fill(store)
         try store.save(LedgerEntry(kind: .income, day: Day(2025, 4, 1), createdAt: clock.now, amount: Money(rupees: 1), accountID: bank.id))
-        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 3, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
+        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 4, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
         #expect(store.backup().madeAt == clock.now)
     }
 
@@ -157,6 +165,24 @@ import Testing
         "rewards":[{"days":3,"streakStart":20261201}]}
         """
 
+    /// The second version added what was bought on EMI.
+    nonisolated static let withPlan = firstVersion.replacingOccurrences(of: #""version":1"#, with: #""version":2"#).replacingOccurrences(of: #""rewards":"#, with: """
+        "emiPlans":[{"id":"77777777-7777-7777-7777-777777777777","cardID":"22222222-2222-2222-2222-222222222222","price":6000000,"instalment":541500,"count":12,
+        "firstDay":20261205,"purchaseDay":20261130,"createdAt":819630000,"categoryID":"66666666-6666-6666-6666-666666666666","note":"Phone","details":"","isInFigure":false,"isImported":false}],
+        "rewards":
+        """)
+
+    /// Instalments that came due after the backup was made are added while restoring.
+    @Test func aFileWithEMICatchesUp() throws {
+        let store = try makeStore()
+        clock.now = Day(2027, 1, 10).date()
+        store.refreshToday()
+        try store.restore(Backup(data: Data(Self.withPlan.utf8)))
+        #expect(store.ledger.plans.first?.purchasePrice == Money(rupees: 60_000))
+        #expect(store.ledger.entries.compactMap(\.emi?.number).sorted() == [1, 2])
+        #expect(store.ledger.spending(in: Month(2027, 1)).total == Money(rupees: 5_415))
+    }
+
     @Test func aFileFromTheFirstVersionStillOpens() throws {
         let store = try makeStore()
         try store.restore(Backup(data: Data(Self.firstVersion.utf8)))
@@ -173,7 +199,10 @@ import Testing
     @Test(arguments: [
         ("", BackupError.notABackup), ("hello", .notABackup), ("{}", .notABackup), ("[1,2]", .notABackup),
         (#"{"format":"Something else","version":1}"#, .notABackup),
-        (#"{"format":"MyMoney backup","version":2,"new":true}"#, .tooNew),
+        (#"{"format":"MyMoney backup","version":3,"new":true}"#, .tooNew),
+        // An EMI on a card that is missing, and one with more months than the app allows.
+        (withPlan.replacingOccurrences(of: #""cardID":"2222"#, with: #""cardID":"9222"#), .damaged),
+        (withPlan.replacingOccurrences(of: #""count":12"#, with: #""count":1000000000"#), .damaged),
         (#"{"format":"MyMoney backup","version":1}"#, .damaged),
         (String(firstVersion.dropLast(40)), .notABackup),
         // An entry whose account is missing.

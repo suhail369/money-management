@@ -134,6 +134,52 @@ import SwiftData
     }
 }
 
+/// Something bought on EMI. Its instalments are entries, added when they are due.
+@Model final class EMIPlanRecord {
+    var id = UUID()
+    var cardID = UUID()
+    var price: Int64 = 0
+    var instalment: Int64 = 0
+    var count = 1
+    var firstDay = 0
+    var purchaseDay = 0
+    var createdAt = Date(timeIntervalSince1970: 0)
+    var categoryID: UUID?
+    var note = ""
+    var details = ""
+    var checkpointID: UUID?
+    var isInFigure = false
+    var isImported = false
+
+    init(_ plan: EMIPlan) {
+        id = plan.id
+        update(plan)
+    }
+
+    func update(_ plan: EMIPlan) {
+        cardID = plan.cardID
+        price = plan.purchasePrice.paise
+        instalment = plan.instalmentAmount.paise
+        count = plan.count
+        firstDay = plan.firstDay.stored
+        purchaseDay = plan.purchaseDay.stored
+        createdAt = plan.createdAt
+        categoryID = plan.categoryID
+        note = plan.note
+        details = plan.details
+        isImported = plan.isImported
+        set(plan.choice)
+    }
+
+    func set(_ choice: InclusionChoice?) { (checkpointID, isInFigure) = (choice?.checkpointID, choice?.isIncluded ?? false) }
+
+    var value: EMIPlan {
+        EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
+                firstDay: Day(stored: firstDay), purchaseDay: Day(stored: purchaseDay), createdAt: createdAt, categoryID: categoryID, note: note,
+                details: details, choice: checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFigure) }, isImported: isImported)
+    }
+}
+
 @Model final class CategoryRecord {
     var id = UUID()
     var name = ""

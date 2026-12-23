@@ -29,43 +29,40 @@ extension Ledger {
         guard let accountID = side == .from ? entry.accountID : entry.toAccountID,
               let checkpoint = decidingCheckpoint(for: accountID) else { return false }
         let choice = side == .from ? entry.fromChoice : entry.toChoice
-        return choice?.checkpointID != checkpoint.id && !entry.isImported
+        return choice?.checkpointID != checkpoint.id && !entry.isImported && !entry.isInstalment
             && entry.day == checkpoint.day && entry.createdAt > checkpoint.at
     }
 
     /// True when the figure confirmed last already has this side of the entry in it.
     public func isIncluded(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Bool {
         guard let accountID = side == .from ? entry.accountID : entry.toAccountID, let checkpoint = decidingCheckpoint(for: accountID) else { return false }
-        return isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported,
-                          choice: side == .from ? entry.fromChoice : entry.toChoice, in: checkpoint)
+        return isIncluded(entry, side == .from ? entry.fromChoice : entry.toChoice, in: checkpoint)
     }
 
-    private func isIncluded(day: Day, createdAt: Date, isImported: Bool, choice: InclusionChoice?, in checkpoint: Checkpoint) -> Bool {
+    private func isIncluded(_ entry: LedgerEntry, _ choice: InclusionChoice?, in checkpoint: Checkpoint) -> Bool {
         if let choice, choice.checkpointID == checkpoint.id { return choice.isIncluded }
-        if day != checkpoint.day { return day < checkpoint.day }
-        return isImported || createdAt <= checkpoint.at
+        if entry.day != checkpoint.day { return entry.day < checkpoint.day }
+        // An instalment posts by itself, so when it was added says nothing.
+        return entry.isImported || entry.isInstalment || entry.createdAt <= checkpoint.at
     }
 
     /// Adds up `effect` for every side of an entry that touches `accountIDs` after the checkpoint.
     private func change(since checkpoint: Checkpoint, on day: Day, touching accountIDs: Set<UUID>,
                         effect: (LedgerEntry, LedgerEntry.Side) -> Money) -> Money {
         var total = Money.zero
-        for entry in entries where entry.day <= day {
-            if accountIDs.contains(entry.accountID),
-               !isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported, choice: entry.fromChoice, in: checkpoint) {
-                total += effect(entry, .from)
-            }
-            if entry.kind == .transfer, let to = entry.toAccountID, accountIDs.contains(to),
-               !isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported, choice: entry.toChoice, in: checkpoint) {
+        for entry in activity where entry.day <= day {
+            if accountIDs.contains(entry.accountID), !isIncluded(entry, entry.fromChoice, in: checkpoint) { total += effect(entry, .from) }
+            if entry.kind == .transfer, let to = entry.toAccountID, accountIDs.contains(to), !isIncluded(entry, entry.toChoice, in: checkpoint) {
                 total += effect(entry, .to)
             }
         }
         return total
     }
 
-    /// How much one side of an entry adds to the account's money.
+    /// How much one side of an entry adds to the account's money. What was bought on EMI is owed one instalment at a time.
     private static func moneyIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
-        switch (entry.kind, side) {
+        if entry.isEMIPurchase { return .zero }
+        return switch (entry.kind, side) {
         case (.expense, _): -entry.amount
         case (.income, _), (.refund, _), (.transfer, .to): entry.amount
         case (.transfer, .from): -(entry.amount + entry.fee)
@@ -74,7 +71,8 @@ extension Ledger {
 
     /// How much one side of an entry adds to a card's available limit.
     private func availableIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
-        // The price was blocked at purchase, so an instalment only takes its interest.
+        // The whole price is blocked at once, so an instalment only takes its interest.
+        if entry.isEMIPurchase { return -entry.amount }
         if let link = entry.emi, let plan = plansByID[link.planID] {
             return -(plan.instalments.first { $0.number == link.number }?.interest ?? .zero)
         }
@@ -132,15 +130,9 @@ extension Ledger {
         }
         guard let limit, limit > .zero, !cardIDs.isEmpty, let checkpoint = latest[target] else { return nil }
 
-        var used = limit - checkpoint.amount
-        used -= change(since: checkpoint, on: day, touching: cardIDs, effect: availableIn)
-        var emiToCome = Money.zero
-        for plan in plans where cardIDs.contains(plan.cardID) && plan.purchaseDay <= day {
-            if !isIncluded(day: plan.purchaseDay, createdAt: plan.createdAt, isImported: plan.isImported, choice: plan.choice, in: checkpoint) {
-                used += plan.purchasePrice
-            }
-            emiToCome += plan.instalments.filter { $0.day > day }.map(\.principal).sum()
-        }
+        let used = limit - checkpoint.amount - change(since: checkpoint, on: day, touching: cardIDs, effect: availableIn)
+        let emiToCome = plans.filter { cardIDs.contains($0.cardID) && $0.purchaseDay <= day }
+            .flatMap { $0.instalments(after: day) }.map(\.principal).sum()
         return CreditLine(id: id, limit: limit, used: used, emiToCome: emiToCome)
     }
 

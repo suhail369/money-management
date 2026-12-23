@@ -7,6 +7,7 @@ public enum StoreError: LocalizedError, Equatable {
     case nameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
     case accountMissing, categoryNotAllowed
     case categoryNameTaken, parentNotAllowed, categoryInUse
+    case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +24,10 @@ public enum StoreError: LocalizedError, Equatable {
         case .categoryNameTaken: "You already have a category with this name here."
         case .parentNotAllowed: "A sub-category can only go inside a main category."
         case .categoryInUse: "This category has entries, so it can't be deleted."
+        case .cardNeeded: "Buying on EMI needs a credit card. Choose a card."
+        case .monthsMissing: "Choose from 2 to \(EMIPlan.maxCount) months."
+        case .instalmentsTooLow: "These instalments add up to less than the price."
+        case .firstInstalmentTooEarly: "The first instalment can't be before the purchase."
         }
     }
 }
@@ -65,12 +70,13 @@ public final class MoneyStore {
         self.now = now
         today = Day(now())
         try reload(entries: .reread)
+        postInstalments()
     }
 
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -80,6 +86,13 @@ public final class MoneyStore {
     public func refreshToday() {
         let day = Day(now())
         if day != today { today = day }
+        postInstalments()
+    }
+
+    /// Adds the EMI instalments that came due. When that fails, the next time the app opens tries again.
+    private func postInstalments() {
+        let due = ledger.plans.flatMap { $0.missingEntries(posted: ledger.entries, through: today) }
+        if !due.isEmpty { try? save(due) }
     }
 
     // MARK: Reading
@@ -96,7 +109,7 @@ public final class MoneyStore {
     }
 
     public func canDelete(_ accountID: UUID) -> Bool {
-        !ledger.entries.contains { $0.accountID == accountID || $0.toAccountID == accountID }
+        !ledger.activity.contains { $0.accountID == accountID || $0.toAccountID == accountID }
     }
 
     // MARK: Accounts
@@ -256,7 +269,7 @@ public final class MoneyStore {
 
     public func canDelete(categoryID: UUID) -> Bool {
         let ids = Set(categories.subcategories(of: categoryID).map(\.id)).union([categoryID])
-        return !ledger.entries.contains { $0.categoryID.map(ids.contains) ?? false }
+        return !ledger.activity.contains { $0.categoryID.map(ids.contains) ?? false }
     }
 
     /// Deletes a category and everything inside it. One with entries stays, so past spending keeps its name.
@@ -345,6 +358,9 @@ public final class MoneyStore {
                         entry.set(InclusionChoice(checkpointID: checkpoint.id, isIncluded: false), side: side)
                     }
                 }
+                for plan in try context.fetch(FetchDescriptor<EMIPlanRecord>()) where entryIDs.contains(plan.id) {
+                    plan.set(InclusionChoice(checkpointID: checkpoint.id, isIncluded: false))
+                }
             }
             guard let expected else { return }
             let result = try readLedger(entries: pending.isEmpty ? .same : .reread).figure(for: target, on: today) ?? amount
@@ -389,7 +405,7 @@ public final class MoneyStore {
         let categoryID = isTransfer ? nil : draft.categoryID
         if let categoryID, categories[categoryID]?.kind != draft.kind.categoryKind { throw StoreError.categoryNotAllowed }
 
-        let old = ledger.entries.first { $0.id == draft.id }
+        let old = ledger.activity.first { $0.id == draft.id }
         func choice(_ id: UUID?, isIncluded: Bool, old oldChoice: InclusionChoice?, oldID: UUID?) -> InclusionChoice? {
             guard let id else { return nil }
             if asksIfIncluded(accountID: id, day: draft.day) {
@@ -404,28 +420,74 @@ public final class MoneyStore {
                            details: draft.details.trimmingCharacters(in: .whitespacesAndNewlines),
                            fromChoice: choice(accountID, isIncluded: draft.isInFromFigure, old: old?.fromChoice, oldID: old?.accountID),
                            toChoice: choice(toID, isIncluded: draft.isInToFigure, old: old?.toChoice, oldID: old?.toAccountID),
-                           emi: old?.emi, isImported: old?.isImported ?? false)
+                           emi: old?.isInstalment == true ? old?.emi : nil, isImported: old?.isImported ?? false)
+    }
+
+    /// The EMI this draft would save, also used to preview it. It keeps the ID of the purchase, so one takes the place of the other.
+    public func plan(from draft: EntryDraft) throws -> EMIPlan {
+        let purchase = try entry(from: draft)
+        guard purchase.kind == .expense, ledger.account(purchase.accountID)?.group == .creditCard else { throw StoreError.cardNeeded }
+        guard let terms = draft.emi, (2...EMIPlan.maxCount).contains(terms.count) else { throw StoreError.monthsMissing }
+        let plan = EMIPlan(buying: purchase, terms: terms)
+        guard plan.firstDay >= plan.purchaseDay else { throw StoreError.firstInstalmentTooEarly }
+        // Banks round to whole rupees, so it may fall short by less than that each month.
+        guard plan.purchasePrice - plan.instalmentAmount * plan.count < Money(rupees: Int64(plan.count)) else { throw StoreError.instalmentsTooLow }
+        return plan
     }
 
     /// Adds the entry, or replaces the one it was made from. Also puts back one that was deleted or changed.
     public func save(_ entry: LedgerEntry) throws { try save([entry]) }
 
     func save(_ entries: [LedgerEntry]) throws {
+        // Saved as a normal purchase again, so its EMI goes.
+        let plans = entries.map(\.id).filter { ledger.plan($0) != nil }, instalments = Set(plans.flatMap(instalmentIDs))
+        try change(entries: .edited(put: entries, removed: instalments)) {
+            try put(entries)
+            for id in plans { try remove(EMIPlanRecord.self, where: #Predicate { $0.id == id }) }
+            for id in instalments { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
+        }
+    }
+
+    /// Adds something bought on EMI, or replaces the EMI or purchase it was made from. Its instalments up to today are entries.
+    public func save(_ plan: EMIPlan) throws {
+        let id = plan.id
+        let due = plan.missingEntries(posted: [], through: today)
+        let gone = instalmentIDs(of: id).union([id]).subtracting(due.map(\.id))
+        try change(entries: .edited(put: due, removed: gone)) {
+            if let record = try record(EMIPlanRecord.self, where: #Predicate { $0.id == id }) { record.update(plan) } else { context.insert(EMIPlanRecord(plan)) }
+            try put(due)
+            for id in gone { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
+        }
+    }
+
+    private func put(_ entries: [LedgerEntry]) throws {
         let known = Set(ledger.entries.map(\.id))
-        try change(entries: .put(entries)) {
-            for entry in entries {
-                let id = entry.id
-                if known.contains(id), let record = try record(EntryRecord.self, where: #Predicate { $0.id == id }) {
-                    record.update(entry)
-                } else {
-                    context.insert(EntryRecord(entry))
-                }
+        for entry in entries {
+            let id = entry.id
+            if known.contains(id), let record = try record(EntryRecord.self, where: #Predicate { $0.id == id }) {
+                record.update(entry)
+            } else {
+                context.insert(EntryRecord(entry))
             }
         }
     }
 
+    private func instalmentIDs(of planID: UUID) -> Set<UUID> { Set(ledger.entries.filter { $0.emi?.planID == planID }.map(\.id)) }
+
+    /// Deletes an entry, or something bought on EMI with all its instalments.
     public func delete(entryID: UUID) throws {
-        try change(entries: .removed(entryID)) { try remove(EntryRecord.self, where: #Predicate { $0.id == entryID }) }
+        let gone = instalmentIDs(of: entryID).union([entryID])
+        try change(entries: .edited(put: [], removed: gone)) {
+            try remove(EMIPlanRecord.self, where: #Predicate { $0.id == entryID })
+            for id in gone { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
+        }
+    }
+
+    /// Ask before a change. It brings back what was saved under this ID, an entry or an EMI, or removes it if there was nothing.
+    public func undo(of id: UUID) -> @MainActor () throws -> Void {
+        if let plan = ledger.plan(id) { return { try self.save(plan) } }
+        if let entry = ledger.entries.first(where: { $0.id == id }) { return { try self.save(entry) } }
+        return { try self.delete(entryID: id) }
     }
 
     // MARK: Backup
@@ -440,7 +502,7 @@ public final class MoneyStore {
         Backup(madeAt: now(), accounts: ledger.accounts, groups: ledger.groups.sorted { ($0.name, $0.id) < ($1.name, $1.id) },
                checkpoints: ledger.checkpoints.sorted { ($0.at, $0.id) < ($1.at, $1.id) }, corrections: corrections,
                entries: ledger.entries.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, categories: categories.all,
-               budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
+               plans: ledger.plans.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
                rewards: seenRewards.sorted { $0.key < $1.key }.map { Backup.Reward(days: $0.key, streakStart: $0.value) })
     }
 
@@ -451,6 +513,7 @@ public final class MoneyStore {
             try removeAll(LimitGroupRecord.self)
             try removeAll(CheckpointRecord.self)
             try removeAll(EntryRecord.self)
+            try removeAll(EMIPlanRecord.self)
             try removeAll(CategoryRecord.self)
             try removeAll(BudgetRecord.self)
             try removeAll(NoSpendRecord.self)
@@ -468,11 +531,13 @@ public final class MoneyStore {
                 context.insert(record)
             }
             for entry in backup.entries { context.insert(EntryRecord(entry)) }
+            for plan in backup.plans { context.insert(EMIPlanRecord(plan)) }
             for (order, category) in backup.categories.enumerated() { context.insert(CategoryRecord(category, order: order)) }
             for budget in backup.budgets { context.insert(BudgetRecord(budget)) }
             for day in backup.noSpendDays { context.insert(NoSpendRecord(day)) }
             for reward in backup.rewards { context.insert(RewardRecord(days: reward.days, streakStart: reward.streakStart)) }
         }
+        postInstalments()
     }
 
     private func removeAll<Record: PersistentModel>(_ type: Record.Type) throws { try remove(type, where: #Predicate { _ in true }) }
@@ -480,7 +545,7 @@ public final class MoneyStore {
     // MARK: Saving
 
     /// What a change does to the entries, so thousands of them aren't read again after every save.
-    private enum EntryChange { case same, reread, put([LedgerEntry]), removed(UUID) }
+    private enum EntryChange { case same, reread, edited(put: [LedgerEntry], removed: Set<UUID>) }
 
     /// All of `work` is saved, or none of it.
     private func change(entries: EntryChange = .same, _ work: () throws -> Void) throws {
@@ -509,13 +574,13 @@ public final class MoneyStore {
         let entries = switch change {
         case .same: ledger.entries
         case .reread: try context.fetch(FetchDescriptor<EntryRecord>()).map(\.value)
-        case .put(let new): ledger.entries.filter { [ids = Set(new.map(\.id))] in !ids.contains($0.id) } + new
-        case .removed(let id): ledger.entries.filter { $0.id != id }
+        case .edited(let new, let removed): ledger.entries.filter { [gone = removed.union(new.map(\.id))] in !gone.contains($0.id) } + new
         }
         return Ledger(accounts: try context.fetch(FetchDescriptor<AccountRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value),
                groups: try context.fetch(FetchDescriptor<LimitGroupRecord>(sortBy: [SortDescriptor(\.name)])).map(\.value),
                entries: entries,
-               checkpoints: try context.fetch(FetchDescriptor<CheckpointRecord>()).compactMap(\.value))
+               checkpoints: try context.fetch(FetchDescriptor<CheckpointRecord>()).compactMap(\.value),
+               plans: try context.fetch(FetchDescriptor<EMIPlanRecord>(sortBy: [SortDescriptor(\.createdAt)])).map(\.value))
     }
 
     private func nextOrder() throws -> Int {
