@@ -5,7 +5,7 @@ import SwiftUI
 /// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
     private enum Picker { case category, from, to, day }
-    private enum Extra: String, Identifiable { case details, fee, emi, repeats; var id: Self { self } }
+    private enum Extra: String, Identifiable { case details, fee, emi, repeats, currency; var id: Self { self } }
 
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -72,6 +72,10 @@ struct EntryForm: View {
     }
     private var entry: LedgerEntry? { try? store.entry(from: current) }
     private var isOnEMI: Bool { draft.emi != nil }
+    /// Something on EMI, transfers and what repeats are always in rupees.
+    private var takesCurrency: Bool {
+        rule == nil && draft.kind != .transfer && !isOnEMI && (isNew || store.ledger.entries.first { $0.id == draft.id }?.isInstalment != true)
+    }
     private var isOnCard: Bool { store.ledger.account(draft.accountID)?.group == .creditCard }
     private var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
 
@@ -124,6 +128,11 @@ struct EntryForm: View {
                 switch extra {
                 case .details: DetailsForm(text: $draft.details)
                 case .fee: FeeForm(fee: $draft.fee)
+                case .currency:
+                    CurrencyForm(current, in: store.ledger) { original, rupees in
+                        draft.original = original
+                        if let rupees { calculator = Calculator(rupees) }
+                    }
                 case .emi: EMITermsForm(draft: current) { draft.emi = $0 }
                 case .repeats:
                     RepeatForm(buttonTitle: "Done", after: rule == nil ? max(draft.day, store.today) : store.today, next: next,
@@ -131,7 +140,7 @@ struct EntryForm: View {
                 }
             }
             .appSheet()
-            .presentationDetents(extra == .emi || extra == .repeats ? [.large] : [.medium, .large])
+            .presentationDetents([.emi, .repeats, .currency].contains(extra) ? [.large] : [.medium, .large])
         }
         .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
         .sheet(isPresented: $picksFromBefore) { QuickAddView(onPick: fill).appSheet() }
@@ -154,6 +163,12 @@ struct EntryForm: View {
     // MARK: Amount
 
     private var outcome: String {
+        guard takesCurrency, let original = draft.original, current.amount > .zero else { return outcomeInRupees }
+        let paid = original.text(for: current.amount)
+        return outcomeInRupees == " " ? paid : "\(paid)\n\(outcomeInRupees)"
+    }
+
+    private var outcomeInRupees: String {
         guard let terms = draft.repeats else { return outcomeNow }
         let next = "Next one: \(next(terms).title(today: store.today))"
         if rule != nil { return "\(next)\nEarlier ones stay as they are" }
@@ -198,6 +213,7 @@ struct EntryForm: View {
         let hasTyped = !calculator.isEmpty && calculator != filledIn
         var next = store.ledger.draft(entry, on: draft.day, categories: store.categories)
         next.repeats = next.kind == .refund ? nil : draft.repeats
+        if hasTyped { next.original = draft.original }
         (draft, choseAccount, skipsCategory) = (next, true, entry.categoryID == nil)
         guard !hasTyped else { return }
         calculator = Calculator(entry.amount, isReplacedByTyping: true)
@@ -237,6 +253,10 @@ struct EntryForm: View {
                 ChipButton(icon: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
             }
             ChipButton(icon: "text.alignleft", title: draft.details.isEmpty ? "Description" : "Description added", isChosen: !draft.details.isEmpty) { extra = .details }
+            if takesCurrency {
+                ChipButton(icon: "dollarsign.circle", title: draft.original?.formatted() ?? "Currency", isChosen: draft.original != nil) { extra = .currency }
+                    .accessibilityLabel(draft.original.map { "Paid in another currency, \($0.formatted())" } ?? "Another currency")
+            }
         }
     }
 

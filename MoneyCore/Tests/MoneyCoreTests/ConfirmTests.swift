@@ -86,6 +86,14 @@ import Testing
         #expect(result.cursor == cursor)
     }
 
+    @Test func ratesKeepMoreDecimals() {
+        #expect(AmountInput("0.0033219", decimals: 6).value == Decimal(string: "0.003321"))
+        #expect(AmountInput(Decimal(string: "0.0033")!, decimals: 6).text == "0.0033")
+        #expect(AmountInput(Decimal(string: "1234.5")!).text == "1,234.50")
+        #expect(AmountInput.edit("88.43", replacing: 5..<5, with: "7", decimals: 6).input.value == Decimal(string: "88.437"))
+        #expect(AmountInput("12.345").money == Money(paise: 1_234))
+    }
+
     @Test func typingAnyNumberOneKeyAtATimeLosesNothing() {
         for number in [80_000, 120_000, 1_234_567, 999_999_999] as [Int64] {
             var text = ""

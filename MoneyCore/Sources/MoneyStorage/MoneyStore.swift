@@ -489,7 +489,7 @@ public final class MoneyStore {
             return old?.day == draft.day && oldID == id ? oldChoice : nil
         }
         return LedgerEntry(id: draft.id, kind: draft.kind, day: draft.day, createdAt: old?.createdAt ?? now(), amount: draft.amount,
-                           fee: isTransfer ? draft.fee : .zero, accountID: accountID, toAccountID: toID, categoryID: categoryID,
+                           fee: isTransfer ? draft.fee : .zero, original: isTransfer || old?.isInstalment == true ? nil : draft.original, accountID: accountID, toAccountID: toID, categoryID: categoryID,
                            note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines),
                            details: draft.details.trimmingCharacters(in: .whitespacesAndNewlines),
                            fromChoice: choice(accountID, isIncluded: draft.isInFromFigure, old: old?.fromChoice, oldID: old?.accountID),

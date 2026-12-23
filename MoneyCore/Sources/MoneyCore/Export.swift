@@ -12,6 +12,7 @@ public struct LedgerExport: Sendable {
         entries = Sheet(name: "Entries", columns: [
             ("Date", 12), ("Type", 10), ("Amount", 14), ("Fee", 10), ("Account", 20), ("To account", 20), ("Belongs to", 11),
             ("Category", 18), ("Sub-category", 18), ("Note", 32), ("Description", 40), ("EMI", 10),
+            ("Original amount", 16), ("Original currency", 16),
         ], rows: ledger.entries.sorted { ($0.day, $0.createdAt) > ($1.day, $1.createdAt) }.map { entry in
             let account = ledger.account(entry.accountID), category = entry.categoryID.flatMap { categories[$0] }
             let parent = category?.parentID.flatMap { categories[$0] }
@@ -20,6 +21,7 @@ public struct LedgerExport: Sendable {
                 .text(account?.name ?? ""), .text(ledger.account(entry.toAccountID)?.name ?? ""), owner(account),
                 .text((parent ?? category)?.name ?? ""), .text(parent == nil ? "" : category?.name ?? ""), .text(entry.note), .text(entry.details),
                 entry.emi.flatMap { link in ledger.plan(link.planID).map { .text("\(link.number) of \($0.count)") } } ?? .empty,
+                entry.original.map { .foreign($0) } ?? .empty, .text(entry.original?.code ?? ""),
             ]
         })
 
@@ -57,7 +59,7 @@ public struct LedgerExport: Sendable {
 
 private struct Sheet: Sendable {
     enum Cell: Sendable {
-        case empty, text(String), money(Money), day(Day), number(Int)
+        case empty, text(String), money(Money), foreign(ForeignAmount), day(Day), number(Int)
 
         static func money(_ amount: Money?) -> Cell { amount.map { .money($0) } ?? .empty }
     }
@@ -77,6 +79,7 @@ private struct Sheet: Sendable {
         switch cell {
         case .empty: return ""
         case .money(let amount): return amount.plainText
+        case .foreign(let amount): return amount.plainText
         case .day(let day): return day.isoText
         case .number(let number): return "\(number)"
         case .text(var text):
@@ -164,6 +167,7 @@ private enum Workbook {
         case .text(let content): return content.isEmpty ? "" : text(content, at: place, style: 0)
         case .number(let number): return "<c r=\"\(place)\"><v>\(number)</v></c>"
         case .money(let amount): return "<c r=\"\(place)\" s=\"\(Style.money)\"><v>\(amount.plainText)</v></c>"
+        case .foreign(let amount): return "<c r=\"\(place)\" s=\"\(Style.money)\"><v>\(amount.plainText)</v></c>"
         case .day(let day):
             // Excel counts days from here, but gets the first two months of 1900 wrong.
             let number = Day(1899, 12, 30).days(until: day)

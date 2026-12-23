@@ -101,6 +101,8 @@ private struct BackupFile: Codable {
         let accountID: UUID, toAccountID: UUID?, categoryID: UUID?, note: String, details: String
         let fromCheckpointID: UUID?, isInFromFigure: Bool, toCheckpointID: UUID?, isInToFigure: Bool
         let emiPlanID: UUID?, emiNumber: Int, repeatID: UUID?, isImported: Bool
+        /// Both or none.
+        let originalAmount: Int64?, originalCurrency: String?
     }
     struct EMIPlanRow: Codable {
         let id: UUID, cardID: UUID, price: Int64, instalment: Int64, count: Int, firstDay: Int, purchaseDay: Int, createdAt: Date
@@ -146,7 +148,8 @@ private struct BackupFile: Codable {
                      accountID: $0.accountID, toAccountID: $0.toAccountID, categoryID: $0.categoryID, note: $0.note, details: $0.details,
                      fromCheckpointID: $0.fromChoice?.checkpointID, isInFromFigure: $0.fromChoice?.isIncluded ?? false,
                      toCheckpointID: $0.toChoice?.checkpointID, isInToFigure: $0.toChoice?.isIncluded ?? false,
-                     emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, repeatID: $0.repeatID, isImported: $0.isImported)
+                     emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, repeatID: $0.repeatID, isImported: $0.isImported,
+                     originalAmount: $0.original?.thousandths, originalCurrency: $0.original?.code)
         }
         categories = backup.categories.map {
             CategoryRow(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
@@ -182,6 +185,7 @@ private extension Backup {
         }
         entries = try file.entries.map { row in
             LedgerEntry(id: row.id, kind: row.kind, day: try day(row.day), createdAt: row.createdAt, amount: try money(row.amount), fee: try money(row.fee),
+                        original: try original(row.originalAmount, row.originalCurrency),
                         accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID, note: row.note, details: row.details,
                         fromChoice: row.fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFromFigure) },
                         toChoice: row.toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInToFigure) },
@@ -217,6 +221,12 @@ private extension Backup {
               plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }),
               repeats.allSatisfy({ known.contains($0.entry.accountID) && ($0.entry.toAccountID.map(known.contains) ?? true) }) else { throw BackupError.damaged }
     }
+}
+
+private func original(_ thousandths: Int64?, _ code: String?) throws -> ForeignAmount? {
+    guard thousandths != nil || code != nil else { return nil }
+    guard let thousandths, let code, let original = ForeignAmount(thousandths: thousandths, code: code) else { throw BackupError.damaged }
+    return original
 }
 
 /// Ten times more than the app lets anyone type. Larger ones could make adding up crash each time the app opens.

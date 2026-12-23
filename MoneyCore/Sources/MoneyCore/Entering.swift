@@ -7,6 +7,8 @@ public struct EntryDraft: Hashable, Sendable {
     public var day: Day
     public var amount = Money.zero
     public var fee = Money.zero
+    /// Set when it was paid in another currency. `amount` stays in rupees.
+    public var original: ForeignAmount?
     public var accountID: UUID?
     public var toAccountID: UUID?
     public var categoryID: UUID?
@@ -98,6 +100,7 @@ extension Ledger {
     public func draft(editing entry: LedgerEntry) -> EntryDraft {
         var draft = EntryDraft(id: entry.id, kind: entry.kind, day: entry.day)
         draft.fill(from: EntryTemplate(entry))
+        draft.original = entry.original
         (draft.isInFromFigure, draft.isInToFigure) = (isIncluded(entry, .from), isIncluded(entry, .to))
         if entry.isEMIPurchase { draft.emi = plan(entry.id)?.terms }
         return draft

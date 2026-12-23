@@ -33,6 +33,10 @@ public struct MoneyManagerFile: Equatable, Sendable {
         /// Names as Money Manager had them, without spaces around them. A sub-category can be empty.
         let account, category, subcategory: String
         let note, details: String
+        let original: ForeignAmount?
+
+        /// For an instalment, which has no other currency in the app.
+        var detailsWithOriginal: String { MoneyManagerFile.details(details, original: original?.formatted()) }
     }
 
     let rows: [Row]
@@ -68,13 +72,14 @@ public struct MoneyManagerFile: Equatable, Sendable {
             let subcategory = text(columns.subcategory), note = text(columns.note), description = text(columns.description)
             let content = [day.isoText, "\(seconds)", account, kindName, category, subcategory, note, "\(amount.paise)", description].joined(separator: "\u{1F}")
             copies[content, default: 0] += 1
-            let originalCurrency = text(columns.originalCurrency)
-            let original = originalCurrency.isEmpty || originalCurrency == columns.currency ? nil
-                : Money(decimal: text(columns.original)).map { "Original amount: \($0.plainText) \(originalCurrency)" }
+            let originalCurrency = text(columns.originalCurrency), originalAmount = Money(decimal: text(columns.original))
+            let original = ForeignAmount(originalAmount.map { abs($0.decimal) }, code: originalCurrency.uppercased())
+            // A currency the app doesn't know stays readable.
+            let unknown = original != nil || originalCurrency.isEmpty || originalCurrency == columns.currency ? nil : originalAmount.map { "\($0.plainText) \(originalCurrency)" }
             rows.append(Row(id: UUID(hashing: "\(content)\u{1F}\(copies[content]!)"), kind: isIncome ? .income : amount.isNegative ? .refund : .expense,
                             day: day, at: Self.moment(day, seconds, calendar), amount: amount.isNegative ? -amount : amount, account: account,
                             category: category, subcategory: subcategory, note: note,
-                            details: [description, original ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")))
+                            details: Self.details(description, original: unknown), original: original))
         }
         let days = rows.map(\.day)
         guard let first = days.min(), let last = days.max() else { throw ImportError.nothingInside }
@@ -83,6 +88,10 @@ public struct MoneyManagerFile: Equatable, Sendable {
         self.problems = problems
         self.corrections = corrected.count
         unusedAccounts = Set(corrected).subtracting(rows.map(\.account)).filter { !$0.isEmpty }.sorted()
+    }
+
+    private static func details(_ description: String, original: String?) -> String {
+        [description, original.map { "Original amount: \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Which letter each column has. "Accounts" comes twice, and only the first one is a name.

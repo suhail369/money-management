@@ -16,6 +16,7 @@ struct EntryDetail: View {
             AmountText(amount: entry.amount)
             VStack(spacing: 8) {
                 EntryFacts(entry: EntryTemplate(entry))
+                if let original = entry.original { DetailLine(title: entry.kind == .expense ? "Paid" : "Received", value: original.text(for: entry.amount)) }
                 DetailLine(title: "Date", value: entry.day.title(today: store.today))
                 if let rule { repeatLine(rule) }
             }

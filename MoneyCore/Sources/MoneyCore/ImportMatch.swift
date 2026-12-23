@@ -137,7 +137,7 @@ public struct ImportMatch: Sendable {
         let purchaseDay = isBought ? first.day : min(today, first.day.adding(months: -1))
         return EMIPlan(id: Self.planID(first), cardID: cardID, purchasePrice: max(rows.map(\.amount).sum(), usual * rows.count), instalmentAmount: usual,
                        count: rows.count, firstDay: first.day, purchaseDay: purchaseDay, createdAt: isBought ? first.at : purchaseDay.date(),
-                       categoryID: categoryID, note: NoteIndex.clean(first.note), details: rows.map(\.details).first { !$0.isEmpty } ?? "", isImported: true)
+                       categoryID: categoryID, note: NoteIndex.clean(first.note), details: rows.map(\.detailsWithOriginal).first { !$0.isEmpty } ?? "", isImported: true)
     }
 
     // MARK: Changes
@@ -189,7 +189,8 @@ public struct ImportMatch: Sendable {
 
         for index in newRows {
             let row = rows[index]
-            result.entries.append(LedgerEntry(id: row.id, kind: row.kind, day: row.day, createdAt: row.at, amount: row.amount, accountID: accountIDs[row.account]!,
+            result.entries.append(LedgerEntry(id: row.id, kind: row.kind, day: row.day, createdAt: row.at, amount: row.amount, original: row.original,
+                                              accountID: accountIDs[row.account]!,
                                               categoryID: categoryIDs[Self.category(of: row)], note: row.note, details: row.details, isImported: true))
         }
         for emi in newEMIs {
@@ -199,7 +200,7 @@ public struct ImportMatch: Sendable {
             for (offset, index) in emi.enumerated() where rows[index].day <= today {
                 let row = rows[index]
                 result.entries.append(LedgerEntry(id: plan.entryID(offset + 1), kind: .expense, day: row.day, createdAt: row.at, amount: row.amount, accountID: plan.cardID,
-                                                  categoryID: plan.categoryID, note: plan.note, details: row.details, emi: EMILink(planID: plan.id, number: offset + 1),
+                                                  categoryID: plan.categoryID, note: plan.note, details: row.detailsWithOriginal, emi: EMILink(planID: plan.id, number: offset + 1),
                                                   isImported: true))
             }
         }

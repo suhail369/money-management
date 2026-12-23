@@ -64,31 +64,33 @@ public struct AmountInput: Hashable, Sendable {
     /// Such as `1,20,000.5`. Empty when there are no digits.
     public let text: String
     /// Nil when nothing was typed.
-    public let money: Money?
+    public let value: Decimal?
 
-    public init(_ raw: String) {
+    public init(_ raw: String, decimals: Int = 2) {
         let kept = raw.filter { ("0"..."9").contains($0) || $0 == "." }
         guard kept.contains(where: { $0 != "." }) else {
-            (text, money) = ("", nil)
+            (text, value) = ("", nil)
             return
         }
         let point = kept.firstIndex(of: ".") ?? kept.endIndex
         let rupees = Int64(kept[..<point].drop { $0 == "0" }.prefix(9)) ?? 0
-        let fraction = kept[point...].filter { $0 != "." }.prefix(2)
-        let whole = Money(rupees: rupees)
-        text = whole.parts.whole + (point == kept.endIndex ? "" : ".\(fraction)")
-        money = whole + Money(paise: Int64(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) ?? 0)
+        let fraction = kept[point...].filter { $0 != "." }.prefix(decimals)
+        text = Money(rupees: rupees).parts.whole + (point == kept.endIndex ? "" : ".\(fraction)")
+        value = Decimal(rupees) + Decimal(sign: .plus, exponent: -fraction.count, significand: Decimal(Int64(fraction) ?? 0))
     }
 
+    /// Whole paise.
+    public var money: Money? { value.map { Money(paise: NSDecimalNumber(decimal: ($0 * 100).rounded(0)).int64Value) } }
+
     /// One key press or paste in a text field. `range` and the returned cursor count characters from the start.
-    public static func edit(_ text: String, replacing range: Range<Int>, with new: String) -> (input: AmountInput, cursor: Int) {
+    public static func edit(_ text: String, replacing range: Range<Int>, with new: String, decimals: Int = 2) -> (input: AmountInput, cursor: Int) {
         let old = Array(text)
         var start = min(range.lowerBound, old.count)
         let end = min(max(range.upperBound, start), old.count)
         if new.isEmpty, old[start..<end].elementsEqual(","), start > 0 { start -= 1 }
 
         let tail = old[end...]
-        let input = AmountInput(String(old[..<start]) + new + String(tail))
+        let input = AmountInput(String(old[..<start]) + new + String(tail), decimals: decimals)
         // Commas move, so the cursor is placed by how many digits stay to its right.
         var toTheRight = tail.filter { $0 != "," }.count
         var cursor = input.text.count
@@ -99,7 +101,8 @@ public struct AmountInput: Hashable, Sendable {
         return (input, cursor)
     }
 
-    public init(_ amount: Money) {
-        self.init(amount.isNegative ? (-amount).formatted() : amount.formatted())
-    }
+    public init(_ amount: Money) { self.init(amount.decimal.magnitude) }
+
+    /// With none or at least two decimals.
+    public init(_ value: Decimal, decimals: Int = 2) { self.init(value.grouped(decimals: decimals), decimals: decimals) }
 }

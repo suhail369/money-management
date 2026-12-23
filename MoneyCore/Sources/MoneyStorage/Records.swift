@@ -89,6 +89,9 @@ import SwiftData
     var createdAt = Date(timeIntervalSince1970: 0)
     var amount: Int64 = 0
     var fee: Int64 = 0
+    /// In thousandths. Zero when it was paid in rupees.
+    var originalAmount: Int64 = 0
+    var originalCurrency = ""
     var accountID = UUID()
     var toAccountID: UUID?
     var categoryID: UUID?
@@ -114,6 +117,7 @@ import SwiftData
         createdAt = entry.createdAt
         amount = entry.amount.paise
         fee = entry.fee.paise
+        (originalAmount, originalCurrency) = (entry.original?.thousandths ?? 0, entry.original?.code ?? "")
         accountID = entry.accountID
         toAccountID = entry.toAccountID
         categoryID = entry.categoryID
@@ -136,8 +140,8 @@ import SwiftData
 
     var value: LedgerEntry {
         LedgerEntry(id: id, kind: EntryKind(rawValue: kind) ?? .expense, day: Day(stored: day), createdAt: createdAt,
-                    amount: Money(paise: amount), fee: Money(paise: fee), accountID: accountID, toAccountID: toAccountID,
-                    categoryID: categoryID, note: note, details: details,
+                    amount: Money(paise: amount), fee: Money(paise: fee), original: ForeignAmount(thousandths: originalAmount, code: originalCurrency),
+                    accountID: accountID, toAccountID: toAccountID, categoryID: categoryID, note: note, details: details,
                     fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
                     toChoice: toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInToFigure) },
                     emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, repeatID: repeatID, isImported: isImported)

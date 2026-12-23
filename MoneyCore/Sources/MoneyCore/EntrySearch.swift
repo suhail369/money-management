@@ -61,8 +61,10 @@ public struct EntryQuery: Hashable, Sendable {
 
     struct Word {
         let letters: [Unicode.Scalar]
-        /// When it is a number: every amount that begins like it.
+        /// When it is a number: every amount that begins like it, in paise.
         let amounts: ClosedRange<Int64>?
+        /// What is in front of that number, such as `us$`. Empty for rupees or when there is nothing.
+        let currency: String
     }
 
     /// Commas and such after a word don't belong to it.
@@ -71,13 +73,14 @@ public struct EntryQuery: Hashable, Sendable {
             var part = part
             while let last = part.last, ",;.".contains(last) { part.removeLast() }
             let letters = Folded.plain(String(part))
-            return letters.isEmpty ? nil : Word(letters: letters, amounts: Self.amounts(part))
+            let sign = part.prefix { !("0"..."9").contains($0) }
+            return letters.isEmpty ? nil : Word(letters: letters, amounts: Self.amounts(part.dropFirst(sign.count)), currency: sign == "₹" ? "" : sign.lowercased())
         }
     }
 
     /// `720` is any amount from ₹720 to ₹720.99, and `720.5` from ₹720.50 to ₹720.59.
     private static func amounts(_ typed: Substring) -> ClosedRange<Int64>? {
-        let parts = (typed.first == "₹" ? typed.dropFirst() : typed).split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let parts = typed.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
         let isDigit = { (c: Character) in ("0"..."9").contains(c) }
         guard let whole = parts.first, whole.first.map(isDigit) == true, whole.allSatisfy({ isDigit($0) || $0 == "," }),
               let rupees = Int64(whole.filter(isDigit)), rupees < Int64.max / 100 - 1 else { return nil }
@@ -130,6 +133,8 @@ public struct EntrySearch: Sendable {
         let entry: LedgerEntry
         /// Everything that is searched, as plain letters. Each part is on its own line, so a word can't match across two.
         let text: [UInt8]
+        /// How an amount in another currency can begin.
+        let signs: [String]
         let category: MoneyCategory?
         let isFamily: Bool
     }
@@ -139,8 +144,13 @@ public struct EntrySearch: Sendable {
 
     public init(ledger: Ledger, categories: CategoryTree) {
         familyIDs = Set(ledger.accounts.filter { $0.owner == .family }.map(\.id))
+        // Looked up once for each currency, because that is slow.
+        let currencies = Dictionary(uniqueKeysWithValues: ledger.usedCurrencies.map { code in
+            (code, (letters: Self.letters("\n\(code)\n\(Currencies.named(code).name)"), signs: [code.lowercased(), Currencies.sign(of: code).lowercased()]))
+        })
         lines = ledger.activity.newestFirst.map { entry in
-            Line(entry: entry, text: Self.letters(of: EntryTemplate(entry), ledger, categories), category: entry.categoryID.flatMap { categories[$0] },
+            let currency = entry.original.flatMap { currencies[$0.code] }
+            return Line(entry: entry, text: Self.letters(of: EntryTemplate(entry), ledger, categories) + (currency?.letters ?? []), signs: currency?.signs ?? [], category: entry.categoryID.flatMap { categories[$0] },
                  isFamily: ledger.owner(of: entry) == .family)
         }
     }
@@ -149,12 +159,18 @@ public struct EntrySearch: Sendable {
         let words = Self.words(query)
         guard !words.isEmpty || query.hasFilters else { return EntryResults([]) { _ in true } }
         let found = lines.filter { line in
-            fits(line, query) && Self.has(words, line.text, line.entry.amount)
+            fits(line, query) && words.allSatisfy { Self.has($0, line.text, line.entry.amount) || isOriginal(of: line, $0) }
         }
         // The user asked for a family account, so what is on it counts.
         let countsFamily = !query.accountIDs.isDisjoint(with: familyIDs)
         let left = countsFamily ? [] : Set(found.filter(\.isFamily).map(\.entry.id))
         return EntryResults(found.map(\.entry)) { !left.contains($0.id) }
+    }
+
+    /// The amount in another currency, with or without its sign or code.
+    private func isOriginal(of line: Line, _ word: Word) -> Bool {
+        guard let original = line.entry.original, let amounts = word.amounts else { return false }
+        return amounts.contains(original.thousandths / 10) && (word.currency.isEmpty || line.signs.contains(word.currency))
     }
 
     private func fits(_ line: Line, _ query: EntryQuery) -> Bool {
@@ -168,7 +184,7 @@ public struct EntrySearch: Sendable {
 
     // MARK: Letters
 
-    typealias Word = (letters: [UInt8], amounts: ClosedRange<Int64>?)
+    typealias Word = (letters: [UInt8], amounts: ClosedRange<Int64>?, currency: String)
 
     static func letters(_ text: String) -> [UInt8] { bytes(Folded.plain(text)) }
 
@@ -180,12 +196,19 @@ public struct EntrySearch: Sendable {
         return letters(parts.compactMap(\.self).joined(separator: "\n"))
     }
 
-    static func words(_ query: EntryQuery) -> [Word] { query.words.map { (bytes($0.letters), $0.amounts) } }
+    static func words(_ query: EntryQuery) -> [Word] { query.words.map { (bytes($0.letters), $0.amounts, $0.currency) } }
 
     /// All words must fit, each as text or as the amount.
     static func has(_ words: [Word], _ text: [UInt8], _ amount: Money?) -> Bool {
-        words.allSatisfy { word in amount.map { word.amounts?.contains($0.paise) == true } == true || contains(text, word.letters) }
+        words.allSatisfy { has($0, text, amount) }
     }
+
+    private static func has(_ word: Word, _ text: [UInt8], _ amount: Money?) -> Bool {
+        if word.currency.isEmpty, let amount, word.amounts?.contains(amount.paise) == true { return true }
+        return contains(text, word.letters)
+    }
+
+    static func has(_ letters: [Unicode.Scalar], in text: [UInt8]) -> Bool { contains(text, bytes(letters)) }
 
     private static func bytes(_ letters: [Unicode.Scalar]) -> [UInt8] {
         var text = String.UnicodeScalarView()

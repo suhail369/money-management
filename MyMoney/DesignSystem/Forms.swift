@@ -29,10 +29,27 @@ struct MoneyField: View {
     @Binding var amount: Money?
 
     var body: some View {
+        DecimalField(label: label, hint: hint, sign: "₹", startsEditing: startsEditing, value: Binding { amount?.decimal } set: { amount = $0.flatMap { AmountInput($0).money } })
+    }
+}
+
+/// The same for any currency, or for a rate.
+struct DecimalField: View {
+    let label: String
+    var hint: String?
+    let sign: String
+    var decimals = 2
+    /// What the number belongs to, such as `for US$1`.
+    var after: String?
+    var startsEditing = false
+    @Binding var value: Decimal?
+
+    var body: some View {
         FormField(label: label, hint: hint) {
-            HStack(spacing: 2) {
-                Text("₹").foregroundStyle(amount == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true)
-                AmountTextField(label: label, startsEditing: startsEditing, amount: $amount)
+            HStack(spacing: sign.last?.isLetter == true ? 6 : 2) {
+                Text(sign).foregroundStyle(value == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true)
+                AmountTextField(label: [label, after].compactMap(\.self).joined(separator: " "), decimals: decimals, startsEditing: startsEditing, value: $value)
+                if let after { Text(after).textStyle(.body).foregroundStyle(Color.textSecondary).accessibilityHidden(true) }
             }
         }
     }
@@ -41,8 +58,9 @@ struct MoneyField: View {
 /// UIKit field, because it can regroup digits within the key press. Doing it a moment later loses fast typing.
 private struct AmountTextField: UIViewRepresentable {
     let label: String
+    let decimals: Int
     let startsEditing: Bool
-    @Binding var amount: Money?
+    @Binding var value: Decimal?
 
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
@@ -61,24 +79,25 @@ private struct AmountTextField: UIViewRepresentable {
     }
 
     func updateUIView(_ field: UITextField, context: Context) {
-        context.coordinator.amount = $amount
+        (context.coordinator.value, context.coordinator.decimals) = ($value, decimals)
         field.accessibilityLabel = label
-        if AmountInput(field.text ?? "").money != amount { field.text = amount.map { AmountInput($0).text } }
+        if AmountInput(field.text ?? "", decimals: decimals).value != value { field.text = value.map { AmountInput($0, decimals: decimals).text } }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(amount: $amount) }
+    func makeCoordinator() -> Coordinator { Coordinator(value: $value, decimals: decimals) }
 
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
-        var amount: Binding<Money?>
-        init(amount: Binding<Money?>) { self.amount = amount }
+        var value: Binding<Decimal?>
+        var decimals: Int
+        init(value: Binding<Decimal?>, decimals: Int) { (self.value, self.decimals) = (value, decimals) }
 
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-            let edit = AmountInput.edit(field.text ?? "", replacing: range.lowerBound..<range.upperBound, with: string)
+            let edit = AmountInput.edit(field.text ?? "", replacing: range.lowerBound..<range.upperBound, with: string, decimals: decimals)
             field.text = edit.input.text
             if let cursor = field.position(from: field.beginningOfDocument, offset: edit.cursor) {
                 field.selectedTextRange = field.textRange(from: cursor, to: cursor)
             }
-            amount.wrappedValue = edit.input.money
+            value.wrappedValue = edit.input.value
             return false
         }
     }

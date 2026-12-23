@@ -107,6 +107,17 @@ private struct App {
         #expect(app.accounts.map(\.name) == ["Main Bank", "Main Bank 2"])
     }
 
+    @Test func whatWasPaidInAnotherCurrencyComesAlong() throws {
+        var app = App(), song = OldExport.row("Song", "88.4"), rows = OldExport.emi(count: 6, from: Day(2026, 9, 12))
+        (song.original, song.currency) = ("1", "USD")
+        (rows[0].original, rows[0].currency) = ("12", "USD")
+        try app.bringIn([song] + rows)
+        #expect(app.entries.first { $0.note == "Song" }?.original == ForeignAmount(thousandths: 1_000, code: "USD"))
+        // Something on EMI has none, so its description says it.
+        #expect(app.plans.first?.details == "Original amount: US$12" && app.entries.filter { $0.emi != nil }.allSatisfy { $0.original == nil })
+        #expect(try app.bringIn([song] + rows).added == 0)
+    }
+
     // MARK: EMI
 
     @Test func anEMIIsPutBackTogether() throws {

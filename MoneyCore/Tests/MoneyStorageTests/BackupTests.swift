@@ -52,6 +52,9 @@ import Testing
         (gym.amount, gym.accountID, gym.categoryID, gym.note, gym.details) = (Money(rupees: 900), bank.id, food.id, "Gym", "Yearly plan")
         try store.save(store.entry(from: gym), repeating: RepeatTerms(.twoWeekly))
         try store.star(EntryTemplate(store.entry(from: gym)))
+        var app = EntryDraft(kind: .expense, day: today)
+        (app.amount, app.accountID, app.categoryID, app.note, app.original) = (Money(rupees: 1_105), bank.id, food.id, "App", ForeignAmount(thousandths: 12_500, code: "USD"))
+        try store.save(store.entry(from: app))
         clock.now += 60
         try store.confirm(.account(bank.id), amount: Money(rupees: 7_000), pending: [])
         try store.confirm(.account(card.id), amount: Money(rupees: 69_000), pending: [ReviewItem.ID(entryID: phone.id, side: .from)])
@@ -78,7 +81,7 @@ import Testing
             #expect(copy.ledger.accounts == store.ledger.accounts)
             #expect(copy.ledger.groups == store.ledger.groups)
             #expect(Set(copy.ledger.entries) == Set(store.ledger.entries))
-            #expect(copy.ledger.entries.count == 4)
+            #expect(copy.ledger.entries.count == 5 && copy.ledger.usedCurrencies == ["USD"])
             #expect(copy.ledger.plans == store.ledger.plans)
             #expect(copy.ledger.repeats == store.ledger.repeats && copy.ledger.repeats.first?.next == Day(2027, 1, 6))
             #expect(copy.stars == store.stars && copy.stars.first?.entry.note == "Gym")
@@ -149,7 +152,7 @@ import Testing
         #expect(store.backup().summary == Backup.Summary(accounts: 0, entries: 0, categories: 0, firstDay: nil, lastDay: nil))
         try fill(store)
         try store.save(LedgerEntry(kind: .income, day: Day(2025, 4, 1), createdAt: clock.now, amount: Money(rupees: 1), accountID: bank.id))
-        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 5, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
+        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 6, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
         #expect(store.backup().madeAt == clock.now)
     }
 
@@ -211,6 +214,8 @@ import Testing
         (withPlan.replacingOccurrences(of: #""count":12"#, with: #""count":1000000000"#), .damaged),
         (#"{"format":"MyMoney backup","version":1}"#, .damaged),
         (String(firstVersion.dropLast(40)), .notABackup),
+        // An amount in another currency without the currency.
+        (firstVersion.replacingOccurrences(of: #""emiNumber":0"#, with: #""emiNumber":0,"originalAmount":12500"#), .damaged),
         // An entry whose account is missing.
         (firstVersion.replacingOccurrences(of: #""accountID":"1111"#, with: #""accountID":"9111"#), .damaged),
         (firstVersion.replacingOccurrences(of: "20261223", with: "20261341"), .damaged),

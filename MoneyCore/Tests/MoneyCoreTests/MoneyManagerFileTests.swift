@@ -69,13 +69,23 @@ import Testing
         #expect(file.problems.isEmpty)
     }
 
-    @Test func anotherCurrencyIsKeptInTheDescription() throws {
+    @Test func anotherCurrencyIsKept() throws {
         var app = OldExport.row("App", "438.7"), plain = app
         (app.original, app.currency, app.description) = ("4.6", "USD", "For the Mac")
         (plain.original, plain.currency) = ("20", "USD")
         let file = try OldExport.file([app, plain])
         #expect(file.rows.map(\.amount) == [Money(paise: 43_870), Money(paise: 43_870)])
-        #expect(file.rows.map(\.details) == ["For the Mac\nOriginal amount: 4.60 USD", "Original amount: 20.00 USD"])
+        #expect(file.rows.map(\.original) == [ForeignAmount(thousandths: 4_600, code: "USD"), ForeignAmount(thousandths: 20_000, code: "USD")])
+        #expect(file.rows.map(\.details) == ["For the Mac", ""])
+        // The description of a repayment keeps it, because something on EMI has no other currency.
+        #expect(file.rows.map(\.detailsWithOriginal) == ["For the Mac\nOriginal amount: US$4.60", "Original amount: US$20"])
+    }
+
+    @Test func anUnknownCurrencyStaysInTheDescription() throws {
+        var odd = OldExport.row("Beads", "10")
+        (odd.original, odd.currency) = ("7", "Shells")
+        let row = try #require(try OldExport.file([odd]).rows.first)
+        #expect(row.original == nil && row.details == "Original amount: 7.00 Shells")
     }
 
     @Test func anExpenseBelowZeroIsARefund() throws {

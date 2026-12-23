@@ -11,8 +11,8 @@ import Testing
         LedgerExport(ledger: Sample.ledger(entries, checkpoints, plans: plans), categories: CategoryTree([Self.food, Self.groceries]), today: today)
     }
 
-    func entry(_ note: String = "", details: String = "", category: UUID? = nil, paise: Int64 = 25_050, day: Day = Sample.today) -> LedgerEntry {
-        LedgerEntry(kind: .expense, day: day, createdAt: Sample.at(21), amount: Money(paise: paise), accountID: Sample.bank, categoryID: category, note: note, details: details)
+    func entry(_ note: String = "", details: String = "", category: UUID? = nil, paise: Int64 = 25_050, day: Day = Sample.today, original: ForeignAmount? = nil) -> LedgerEntry {
+        LedgerEntry(kind: .expense, day: day, createdAt: Sample.at(21), amount: Money(paise: paise), original: original, accountID: Sample.bank, categoryID: category, note: note, details: details)
     }
 
     /// Without the mark at the start.
@@ -23,17 +23,17 @@ import Testing
 
     @Test func csvHasOneLineForEachEntryNewestFirst() throws {
         let entries = [
-            entry("Lunch", category: Self.food.id, day: Day(2026, 12, 1)),
+            entry("Lunch", category: Self.food.id, day: Day(2026, 12, 1), original: ForeignAmount(thousandths: 12_500, code: "USD")),
             Sample.transfer(2_000, from: Sample.bank, to: Sample.soloCard, fee: 10, day: Day(2026, 12, 20)),
             entry("Rice", category: Self.groceries.id, paise: 5),
             Sample.spend(70, from: Sample.family, day: Day(2025, 1, 2)),
         ]
         #expect(try lines(export(entries)) == [
-            "Date,Type,Amount,Fee,Account,To account,Belongs to,Category,Sub-category,Note,Description,EMI",
-            "2026-12-23,Expense,0.05,,Main Bank,,Me,Food,Groceries,Rice,,",
-            "2026-12-20,Transfer,2000.00,10.00,Main Bank,Solo Card,Me,,,,,",
-            "2026-12-01,Expense,250.50,,Main Bank,,Me,Food,,Lunch,,",
-            "2025-01-02,Expense,70.00,,Parent Bank,,Family,,,,,",
+            "Date,Type,Amount,Fee,Account,To account,Belongs to,Category,Sub-category,Note,Description,EMI,Original amount,Original currency",
+            "2026-12-23,Expense,0.05,,Main Bank,,Me,Food,Groceries,Rice,,,,",
+            "2026-12-20,Transfer,2000.00,10.00,Main Bank,Solo Card,Me,,,,,,,",
+            "2026-12-01,Expense,250.50,,Main Bank,,Me,Food,,Lunch,,,12.50,USD",
+            "2025-01-02,Expense,70.00,,Parent Bank,,Family,,,,,,,",
             "",
         ])
     }
@@ -46,7 +46,7 @@ import Testing
     ])
     func csvKeepsTextInOneCell(note: String, cell: String) throws {
         let text = try lines(export([entry(note)])).dropFirst().joined(separator: "\r\n")
-        #expect(text == "2026-12-23,Expense,250.50,,Main Bank,,Me,,,\(cell),,\r\n")
+        #expect(text == "2026-12-23,Expense,250.50,,Main Bank,,Me,,,\(cell),,,,\r\n")
     }
 
     #if os(macOS)
@@ -109,7 +109,7 @@ import Testing
         let plan = EMIPlan(cardID: Sample.soloCard, purchasePrice: Money(rupees: 60_000), instalmentAmount: Money(rupees: 5_415), count: 12, firstDay: Day(2026, 11, 23),
                            purchaseDay: Day(2026, 10, 30), createdAt: Sample.at(9), categoryID: Self.groceries.id, note: "Phone")
         let entries = plan.missingEntries(posted: [], through: today)
-        #expect(try lines(export(entries, plans: [plan])).dropFirst().first == "2026-12-23,Expense,5415.00,,Solo Card,,Me,Food,Groceries,Phone,,2 of 12")
+        #expect(try lines(export(entries, plans: [plan])).dropFirst().first == "2026-12-23,Expense,5415.00,,Solo Card,,Me,Food,Groceries,Phone,,2 of 12,,")
         let (names, open) = try parts(export(entries, plans: [plan]))
         #expect(names.contains("xl/worksheets/sheet3.xml"))
         let sheet = try open("xl/worksheets/sheet3.xml")

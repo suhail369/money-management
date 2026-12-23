@@ -121,6 +121,8 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public var amount: Money
     /// Only transfers have a fee. It is paid from `accountID`.
     public var fee: Money
+    /// Set when it was paid in another currency. `amount` is what that was in rupees.
+    public var original: ForeignAmount?
     public var accountID: UUID
     public var toAccountID: UUID?
     public var categoryID: UUID?
@@ -135,7 +137,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public var isImported: Bool
 
     public init(id: UUID = UUID(), kind: EntryKind, day: Day, createdAt: Date, amount: Money, fee: Money = .zero,
-                accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "", details: String = "",
+                original: ForeignAmount? = nil, accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "", details: String = "",
                 fromChoice: InclusionChoice? = nil, toChoice: InclusionChoice? = nil, emi: EMILink? = nil,
                 repeatID: UUID? = nil, isImported: Bool = false) {
         self.id = id
@@ -144,6 +146,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         self.amount = amount
         self.fee = fee
+        self.original = original
         self.accountID = accountID
         self.toAccountID = toAccountID
         self.categoryID = categoryID
