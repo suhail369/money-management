@@ -21,7 +21,7 @@ struct SearchView: View {
         let results = search.results(for: query)
         VStack(spacing: 0) {
             VStack(spacing: 10) {
-                field
+                SearchField(label: "Search", prompt: "Note or amount", text: $query.text, isTyping: $isTyping)
                 FilterChips(query: $query, picks: $picks)
                 if case .dates(let first, let last) = query.period { DatesPicker(first: first, last: last) { query.period = $0 } }
             }
@@ -63,30 +63,6 @@ struct SearchView: View {
             // Not again when coming back from an entry's page.
             if !hasOpened { (hasOpened, isTyping) = (true, true) }
         }
-    }
-
-    private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary).accessibilityHidden(true)
-            TextField("Search", text: $query.text, prompt: Text("Note or amount").foregroundStyle(Color.textSecondary))
-                .foregroundStyle(Color.textPrimary)
-                .focused($isTyping)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .submitLabel(.search)
-            if !query.text.isEmpty {
-                Button { query.text = ""; isTyping = true } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textSecondary).frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear the text")
-                .padding(.trailing, -12)
-            }
-        }
-        .textStyle(.body)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 48)
-        .background(Color.track, in: Capsule())
     }
 
     private func message(_ text: String) -> some View {

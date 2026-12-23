@@ -115,22 +115,60 @@ struct FormSheet<Content: View>: View {
 
 struct SheetHeader: View {
     let title: String
+    /// One more button, before the one that closes.
+    var extra: (symbol: String, label: String, action: () -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         HStack {
             Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.textSecondary)
-                    .frame(width: 44, height: 44).background(Color.track, in: Circle())
+            if let extra {
+                Button(action: extra.action) { icon(extra.symbol, Color.accentText) }.accessibilityLabel(extra.label)
             }
-            .accessibilityLabel("Close")
+            Button { dismiss() } label: { icon("xmark", Color.textSecondary) }.accessibilityLabel("Close")
         }
         .padding(.leading, Metrics.margin)
         .padding(.trailing, 14)
         .padding(.top, 14)
         .padding(.bottom, 6)
+    }
+
+    private func icon(_ symbol: String, _ color: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(color).frame(width: 44, height: 44).background(Color.track, in: Circle())
+    }
+}
+
+/// Where words to look for are typed.
+struct SearchField: View {
+    let label: String
+    /// Shown while it is empty, when it says more than the label.
+    var prompt: String?
+    @Binding var text: String
+    let isTyping: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary).accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(prompt ?? label).foregroundStyle(Color.textSecondary))
+                .foregroundStyle(Color.textPrimary)
+                .focused(isTyping)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button { text = ""; isTyping.wrappedValue = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textSecondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear the text")
+                .padding(.trailing, -12)
+            }
+        }
+        .textStyle(.body)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(Color.track, in: Capsule())
     }
 }
 

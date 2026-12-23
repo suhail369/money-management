@@ -9,7 +9,7 @@ struct EntryDetail: View {
     let entry: LedgerEntry
 
     var body: some View {
-        let rule = store.ledger.repeatRule(for: entry)
+        let rule = store.ledger.repeatRule(for: entry), star = store.star(for: entry)
         VStack(alignment: .leading, spacing: 14) {
             Text(store.title(of: EntryTemplate(entry)))
                 .textStyle(.title).foregroundStyle(Color.textPrimary).padding(.trailing, 40).accessibilityAddTraits(.isHeader)
@@ -21,7 +21,14 @@ struct EntryDetail: View {
             }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
             ActionTiles {
-                if rule == nil, entry.kind != .refund, !entry.isInstalment {
+                if entry.emi == nil {
+                    ActionTile(symbol: "doc.on.doc", title: "Copy", action: copy)
+                    ActionTile(symbol: star == nil ? "star" : "star.fill", title: star == nil ? "Star" : "Starred", action: toggleStar)
+                        .accessibilityAddTraits(star == nil ? [] : .isSelected)
+                        .accessibilityHint(star == nil ? "Keeps it in Quick add, with its amount" : "Takes it out of Quick add")
+                        .sensoryFeedback(.selection, trigger: star == nil)
+                }
+                if rule == nil, entry.kind != .refund, entry.emi == nil {
                     ActionTile(symbol: "repeat", title: "Repeat") { (router.opened, router.sheet) = (nil, .repeatEntry(entry)) }
                 }
                 if rule == nil, entry.kind == .expense, store.ledger.account(entry.accountID)?.group == .creditCard {
@@ -52,6 +59,18 @@ struct EntryDetail: View {
         .accessibilityHint("Shows the repeating entry")
     }
 
+    /// Nothing is saved until the user does.
+    private func copy() {
+        let draft = store.ledger.draft(EntryTemplate(entry), on: router.dayToAddOn ?? store.today, categories: store.categories)
+        (router.opened, router.sheet) = (nil, .entry(draft, isNew: true))
+    }
+
+    private func toggleStar() {
+        router.attempt {
+            if let star = store.star(for: entry) { try store.unstar(star.id) } else { try store.star(EntryTemplate(entry)) }
+        }
+    }
+
     private func edit(onEMI: Bool = false) {
         var draft = store.ledger.draft(editing: entry)
         if onEMI { draft.emi = EMITerms() }
@@ -70,14 +89,17 @@ struct EntryDetail: View {
     }
 }
 
-/// Small actions side by side, or below each other when the text is large.
+/// Small actions side by side, or two by two when the text is large.
 struct ActionTiles<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var size
     @ViewBuilder let content: Content
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        layout { content }
+        if size.isAccessibilitySize {
+            LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 8) { content }
+        } else {
+            HStack(spacing: 8) { content }
+        }
     }
 }
 

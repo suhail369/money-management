@@ -2,8 +2,8 @@ import Testing
 @testable import MoneyCore
 
 @Suite struct CalculatorTests {
-    func typed(_ keys: String) -> Calculator {
-        var c = Calculator()
+    func typed(_ keys: String, after start: Calculator = Calculator()) -> Calculator {
+        var c = start
         for key in keys {
             switch key {
             case "+": c.press(.add)
@@ -49,5 +49,18 @@ import Testing
         c.press(.add); c.press(.digit(1))
         #expect(c.value == Money(rupees: 641, paise: 50))
         #expect(Calculator(Money(rupees: 640)).display == "640")
+    }
+
+    // MARK: An amount that was filled in
+
+    @Test(arguments: [
+        ("5", 500), ("55", 5_500), (".5", 50), ("+20", 27_050), ("×2", 50_100), ("<", 25_050), ("<<", 25_000), ("<7", 25_057), ("+20<<<", 25_050), ("", 25_050),
+    ] as [(String, Int64)])
+    func typingReplacesWhatWasFilledIn(keys: String, paise: Int64) {
+        #expect(typed(keys, after: Calculator(Money(paise: 25_050), isReplacedByTyping: true)).value == Money(paise: paise))
+    }
+
+    @Test func typingContinuesAnAmountBeingEdited() {
+        #expect(typed("5", after: Calculator(Money(rupees: 25))).value == Money(rupees: 255))
     }
 }

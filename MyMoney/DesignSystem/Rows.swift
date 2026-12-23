@@ -46,7 +46,8 @@ struct EntryRow: View {
     let icon: Icon
     let title: String
     let subtitle: String
-    let amount: Money
+    /// Nil when there is none to show.
+    let amount: Money?
     let kind: EntryKind
     /// Adds a small sign after the title.
     var repeats = false
@@ -59,12 +60,12 @@ struct EntryRow: View {
             }
             // Very large text needs the whole width, so the amount goes below.
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) { words.lineLimit(3); EntryAmount(amount: amount, kind: kind) }
+                VStack(alignment: .leading, spacing: 2) { words.lineLimit(3); figure }
                 Spacer(minLength: 0)
             } else {
                 VStack(alignment: .leading, spacing: 2) { words.lineLimit(1) }
                 Spacer(minLength: 8)
-                EntryAmount(amount: amount, kind: kind).layoutPriority(1)
+                figure.layoutPriority(1)
             }
         }
         // Keeps rows apart when large text makes them taller than the usual height.
@@ -72,6 +73,10 @@ struct EntryRow: View {
         .frame(minHeight: Metrics.rowHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var figure: some View {
+        if let amount { EntryAmount(amount: amount, kind: kind) }
     }
 
     @ViewBuilder private var words: some View {
@@ -84,7 +89,7 @@ struct EntryRow: View {
 /// The small sign after the name of an entry that repeats.
 enum RepeatSign {
     static func text(_ isShown: Bool) -> Text {
-        isShown ? Text(" \(Image(systemName: "repeat"))").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.textSecondary) : Text("")
+        isShown ? Text(" \(Image(systemName: "repeat"))").font(.caption2.weight(.semibold)).foregroundStyle(Color.textSecondary) : Text("")
     }
 }
 

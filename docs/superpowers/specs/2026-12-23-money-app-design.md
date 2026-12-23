@@ -57,9 +57,9 @@ This was my recommendation. Approving this plan approves it.
 7. **Refund** is its own kind of entry. It puts money back in the account or card and lowers that category's spending in the month it arrives. It is not income.
 8. **Assets and debts never mix.** Home shows "In bank" (bank, cash, wallets) and "Card dues" separately.
 9. **Family accounts** sit in their own group on Home. Their balance and spending stay out of "In bank", your spending total and your budget. Buying something for them from your own account is still your spending.
-10. **Budget** counts EMI instalments still due this month, so "left" and "safe per day" are honest.
+10. **Budget** counts EMI instalments and repeating expenses still due this month, so "left" and "safe per day" are honest.
 
-    | Status | When (spent plus EMI still due) |
+    | Status | When (spent plus what is still due) |
     |---|---|
     | High alert | 90% or more of budget, or over it |
     | Watch | at least half of budget, and ahead of the days gone |
@@ -143,7 +143,7 @@ Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the
 
 **Rule (confirmed on 23 Dec 2026: only avoidable spends break a streak):**
 
-- A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak. Buying something on EMI counts on the day it was bought.
+- A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, repeating entries that added themselves, card bill payments, transfers, refunds and family accounts never break a streak. Buying something on EMI counts on the day it was bought.
 - Each category and subcategory has a "breaks my streak" switch. Home, bills, EMI, loan, insurance, health, food, transport, pets, education, work, grooming and investment start switched off, because otherwise a month or a year could never be reached.
 - Avoidable names start switched on even inside those, such as Junk Food inside Food. A category the app doesn't recognise also starts on, so a reward is never given too easily.
 - The page that opens after an import leads to these switches, so they can be checked before the first streak starts.

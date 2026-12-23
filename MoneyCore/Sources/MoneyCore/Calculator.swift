@@ -9,14 +9,17 @@ public struct Calculator: Hashable, Sendable {
 
     private static let maxDigits = 9
     private var parts: [Part] = []
+    /// The amount was filled in for the user, so the first digit begins a new one. An operator or delete goes on from it.
+    private var isReplacedByTyping = false
 
     public init() {}
 
-    public init(_ amount: Money) {
+    public init(_ amount: Money, isReplacedByTyping: Bool = false) {
         let size = amount.paise.magnitude
         guard size > 0 else { return }
         let paise = size % 100
         parts = [.number(paise == 0 ? "\(size / 100)" : "\(size / 100).\(paise < 10 ? "0" : "")\(paise)")]
+        self.isReplacedByTyping = isReplacedByTyping
     }
 
     public var isEmpty: Bool { parts.isEmpty }
@@ -24,6 +27,13 @@ public struct Calculator: Hashable, Sendable {
     public var hasOperator: Bool { parts.contains { if case .op = $0 { true } else { false } } }
 
     public mutating func press(_ key: Key) {
+        if isReplacedByTyping {
+            switch key {
+            case .digit, .point: parts = []
+            default: break
+            }
+            isReplacedByTyping = false
+        }
         switch key {
         case .digit(let digit): type(digit)
         case .point: editNumber { $0.contains(".") ? $0 : ($0.isEmpty ? "0." : $0 + ".") }

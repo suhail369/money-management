@@ -118,8 +118,11 @@ private struct FloatingSheet<Sheet: View>: ViewModifier {
             }
             .overlay(alignment: .bottom) {
                 if isPresented {
-                    sheet()
-                        .padding(20)
+                    // Scrolls only when it's too tall, such as a long note in large text.
+                    ViewThatFits(in: .vertical) {
+                        sheet().padding(20)
+                        ScrollView { sheet().padding(20) }
+                    }
                         .frame(maxWidth: .infinity)
                         .background(Color(light: 0xFFFFFF, dark: 0x141414),
                                     in: RoundedRectangle(cornerRadius: Metrics.sheetRadius, style: .continuous))

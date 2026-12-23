@@ -17,6 +17,9 @@ struct EntryForm: View {
     private let original: EntryDraft
     @State private var draft: EntryDraft
     @State private var calculator: Calculator
+    /// The amount as Copy or Quick add filled it in. Anything else was typed by the user.
+    @State private var filledIn: Calculator?
+    @State private var picksFromBefore = false
     @State private var choseAccount: Bool
     /// The user chose to save without a category.
     @State private var skipsCategory: Bool
@@ -33,9 +36,12 @@ struct EntryForm: View {
         self.isNew = isNew
         original = draft
         _draft = State(initialValue: draft)
-        _calculator = State(initialValue: Calculator(draft.amount))
-        _choseAccount = State(initialValue: !isNew)
-        _skipsCategory = State(initialValue: !isNew && draft.categoryID == nil)
+        // A new entry that has an amount already is a copy.
+        let isCopy = isNew && draft.amount > .zero, calculator = Calculator(draft.amount, isReplacedByTyping: isCopy)
+        _calculator = State(initialValue: calculator)
+        _filledIn = State(initialValue: isCopy ? calculator : nil)
+        _choseAccount = State(initialValue: !isNew || isCopy)
+        _skipsCategory = State(initialValue: (!isNew || isCopy) && draft.categoryID == nil)
     }
 
     init(changing rule: RepeatRule, in ledger: Ledger) {
@@ -57,7 +63,7 @@ struct EntryForm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: title)
+            SheetHeader(title: title, extra: isNew && !isOnEMI ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
             ScrollView {
                 VStack(spacing: 14) {
                     // Hidden while typing a note, to leave room for suggestions.
@@ -108,6 +114,7 @@ struct EntryForm: View {
             .presentationDetents(extra == .emi || extra == .repeats ? [.large] : [.medium, .large])
         }
         .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
+        .sheet(isPresented: $picksFromBefore) { QuickAddView(onPick: fill).appSheet() }
         .showsMessages()
         .interactiveDismissDisabled(current != original)
         .task(id: store.ledger.activity.count) {
@@ -158,6 +165,17 @@ struct EntryForm: View {
         if kind == .refund { draft.repeats = nil }
         if !choseAccount { draft.accountID = store.ledger.draft(kind, on: draft.day).accountID }
         if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
+    }
+
+    /// Everything but the day, and an amount or repeat the user chose already.
+    private func fill(from entry: EntryTemplate) {
+        let hasTyped = !calculator.isEmpty && calculator != filledIn
+        var next = store.ledger.draft(entry, on: draft.day, categories: store.categories)
+        next.repeats = next.kind == .refund ? nil : draft.repeats
+        (draft, choseAccount, skipsCategory) = (next, true, entry.categoryID == nil)
+        guard !hasTyped else { return }
+        calculator = Calculator(entry.amount, isReplacedByTyping: true)
+        filledIn = calculator
     }
 
     /// An answer belongs to one account and day. Going back to the saved ones brings the saved answer back.
@@ -317,7 +335,7 @@ struct EntryForm: View {
     private func startAgain() {
         var next = EntryDraft(kind: draft.kind, day: draft.day)
         (next.accountID, next.toAccountID, next.emi) = (draft.accountID, draft.toAccountID, isOnEMI ? EMITerms() : nil)
-        (draft, calculator, skipsCategory) = (next, Calculator(), false)
+        (draft, calculator, filledIn, skipsCategory) = (next, Calculator(), nil, false)
     }
 }
 

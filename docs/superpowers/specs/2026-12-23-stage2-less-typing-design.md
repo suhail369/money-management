@@ -115,6 +115,8 @@ Money Manager's export doesn't say which entries repeat, so each one has to be s
 3. **Screens for repeating:** the chip, the entry card, the list and the line in Entries.
 4. **Copy and Quick add,** with their rules tested first.
 
+All four steps were built on 23 Dec 2026.
+
 ## Checks
 
 - Every rule above has a test.

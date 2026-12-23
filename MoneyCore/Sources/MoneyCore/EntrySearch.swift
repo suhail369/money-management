@@ -140,19 +140,16 @@ public struct EntrySearch: Sendable {
     public init(ledger: Ledger, categories: CategoryTree) {
         familyIDs = Set(ledger.accounts.filter { $0.owner == .family }.map(\.id))
         lines = ledger.activity.newestFirst.map { entry in
-            let category = entry.categoryID.flatMap { categories[$0] }
-            let accounts = [entry.accountID, entry.toAccountID].map { ledger.account($0)?.name }
-            let parts = [entry.note, entry.details, category?.name, category?.parentID.flatMap { categories[$0]?.name }] + accounts
-            return Line(entry: entry, text: Self.letters(parts.compactMap(\.self).joined(separator: "\n")), category: category,
-                        isFamily: ledger.owner(of: entry) == .family)
+            Line(entry: entry, text: Self.letters(of: EntryTemplate(entry), ledger, categories), category: entry.categoryID.flatMap { categories[$0] },
+                 isFamily: ledger.owner(of: entry) == .family)
         }
     }
 
     public func results(for query: EntryQuery) -> EntryResults {
-        let words = query.words.map { (letters: Self.bytes($0.letters), amounts: $0.amounts) }
+        let words = Self.words(query)
         guard !words.isEmpty || query.hasFilters else { return EntryResults([]) { _ in true } }
         let found = lines.filter { line in
-            fits(line, query) && words.allSatisfy { $0.amounts?.contains(line.entry.amount.paise) == true || Self.contains(line.text, $0.letters) }
+            fits(line, query) && Self.has(words, line.text, line.entry.amount)
         }
         // The user asked for a family account, so what is on it counts.
         let countsFamily = !query.accountIDs.isDisjoint(with: familyIDs)
@@ -171,7 +168,24 @@ public struct EntrySearch: Sendable {
 
     // MARK: Letters
 
+    typealias Word = (letters: [UInt8], amounts: ClosedRange<Int64>?)
+
     static func letters(_ text: String) -> [UInt8] { bytes(Folded.plain(text)) }
+
+    /// Everything that is searched, with each part on its own line.
+    static func letters(of entry: EntryTemplate, _ ledger: Ledger, _ categories: CategoryTree) -> [UInt8] {
+        let category = entry.categoryID.flatMap { categories[$0] }
+        let accounts = [entry.accountID, entry.toAccountID].map { ledger.account($0)?.name }
+        let parts = [entry.note, entry.details, category?.name, category?.parentID.flatMap { categories[$0]?.name }] + accounts
+        return letters(parts.compactMap(\.self).joined(separator: "\n"))
+    }
+
+    static func words(_ query: EntryQuery) -> [Word] { query.words.map { (bytes($0.letters), $0.amounts) } }
+
+    /// All words must fit, each as text or as the amount.
+    static func has(_ words: [Word], _ text: [UInt8], _ amount: Money?) -> Bool {
+        words.allSatisfy { word in amount.map { word.amounts?.contains($0.paise) == true } == true || contains(text, word.letters) }
+    }
 
     private static func bytes(_ letters: [Unicode.Scalar]) -> [UInt8] {
         var text = String.UnicodeScalarView()
