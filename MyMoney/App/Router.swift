@@ -12,6 +12,7 @@ enum Page: Hashable {
     case budget
     case streak
     case backup
+    case lock
     case gallery
 }
 

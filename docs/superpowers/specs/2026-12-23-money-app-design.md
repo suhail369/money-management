@@ -169,6 +169,20 @@ Built on 23 Dec 2026.
 - Spreadsheets are for reading and can't be restored. Text that starts like a formula is kept as text.
 - The files are not locked with a password. The page says so.
 
+## Face ID lock
+
+Built on 23 Dec 2026.
+
+- It is off until it is turned on in Settings. Turning it on or off asks for Face ID first, so it can't lock out someone whose Face ID doesn't work, and nobody else can turn it off.
+- It opens with Face ID, Touch ID on an iPhone that has it, or the iPhone's passcode. There is no separate code to remember or lose.
+- It locks right away when the app is left, or after 1 or 5 minutes. A closed app always starts locked. Setting the iPhone's clock back doesn't help, because the time away isn't measured with it.
+- It asks by itself once after opening. After Cancel it waits for the button.
+- What was open stays open behind the lock, such as a half-filled form. Messages and rewards wait until it is unlocked.
+- While the lock is on, the app switcher shows only a lock, also before the app is locked. The keyboard is put away too, because it suggests words that were just typed.
+- The cover is a window of its own, because sheets sit above everything in the app's window.
+- An iPhone without a passcode can't unlock it. The lock screen then says to set one.
+- The setting belongs to this iPhone, so it isn't in backups. The lock covers the app's screens only, not backup or spreadsheet files.
+
 ## Note suggestions
 
 - Starts from the first letter, matches anywhere in the note, ignores capitals, highlights the matched letters.
@@ -242,7 +256,7 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 Money-manager/
   MyMoney.xcodeproj
   MyMoney/            app: DesignSystem/, Home/, Entry/, Entries/, EMI/, Accounts/,
-                      Categories/, Budget/, Streak/, Backup/, Import/, Settings/
+                      Categories/, Budget/, Streak/, Backup/, Lock/, Import/, Settings/
   MoneyCore/          Swift package: all money rules, notes, import, export, backup
     Sources/  Tests/
   docs/superpowers/specs/   this design
@@ -273,7 +287,7 @@ Money-manager/
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries. Built on 23 Dec 2026 except recent entries.
 11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration. Built on 23 Dec 2026; see "No-spend streaks".
 12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync. Built on 23 Dec 2026; see "Backup and export".
-13. **Face ID lock.**
+13. **Face ID lock.** Built on 23 Dec 2026; see "Face ID lock".
 
 ### Stage 2: rest of the screenshots
 

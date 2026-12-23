@@ -7,6 +7,7 @@ struct RootView: View {
 
     @Environment(MoneyStore.self) private var store
     @Environment(Backups.self) private var backups
+    @Environment(Locker.self) private var locker
     @Environment(\.scenePhase) private var scenePhase
     @State private var router = Router()
     @State private var tab = Tab.home
@@ -65,8 +66,9 @@ struct RootView: View {
             .appSheet()
         }
         .showsMessages()
-        .task(id: router.message?.id) {
-            guard let message = router.message else { return }
+        .task(id: locker.lock.isLocked ? nil : router.message?.id) {
+            // Behind the lock nobody sees it, so its time starts after unlocking.
+            guard !locker.lock.isLocked, let message = router.message else { return }
             AccessibilityNotification.Announcement(message.text).post()
             guard (try? await Task.sleep(for: .seconds(message.undo == nil ? 2.5 : 6))) != nil else { return }
             withAnimation(.snappy) { router.message = nil }
@@ -119,7 +121,9 @@ struct RootView: View {
     }
 
     /// A reward to celebrate, once nothing covers the screen.
-    private var dueReward: Int? { router.sheet == nil && router.opened == nil && router.found == nil && !choosesAdd ? store.newReward : nil }
+    private var dueReward: Int? {
+        router.sheet == nil && router.opened == nil && router.found == nil && !choosesAdd && !locker.lock.isLocked ? store.newReward : nil
+    }
 
     /// A week, a month and a year fill the screen. The smaller rewards only get a message.
     private func celebrate(_ reward: Int) {
@@ -151,6 +155,7 @@ struct RootView: View {
         case .budget: BudgetView()
         case .streak: StreakView()
         case .backup: BackupView()
+        case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }
     }

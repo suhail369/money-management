@@ -4,8 +4,10 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(Router.self) private var router
     @Environment(Backups.self) private var backups
+    @Environment(Locker.self) private var locker
 
     var body: some View {
+        let method = LockMethod.current
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Settings").textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
@@ -20,6 +22,9 @@ struct SettingsView: View {
                 }
                 ChoiceRow(title: "Backup and export", detail: backupDetail, symbol: "externaldrive.fill", color: .iconViolet) {
                     router.path.append(.backup)
+                }
+                ChoiceRow(title: "\(method.name) lock", detail: locker.lock.isOn ? "On, \(locker.delay.title.lowercased())" : "Off", symbol: method.symbol, color: .iconBlack) {
+                    router.path.append(.lock)
                 }
                 #if DEBUG
                 ChoiceRow(title: "Design gallery", detail: "Sample screens with invented numbers", symbol: "paintpalette.fill", color: .iconBlack) {
