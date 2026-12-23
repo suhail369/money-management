@@ -14,6 +14,10 @@ import SwiftData
     var order = 0
     var creditLimit: Int64 = 0
     var limitGroupID: UUID?
+    /// Days of the month, or 0 when the user hasn't entered them.
+    var statementDay = 0
+    var dueDay = 0
+    var billsSince = 0
 
     init(_ account: Account, order: Int) {
         id = account.id
@@ -28,11 +32,15 @@ import SwiftData
         owner = account.owner.rawValue
         isHidden = account.isHidden
         creditLimit = account.creditLimit.paise
+        set(account.billDays)
     }
+
+    func set(_ days: BillDays?) { (statementDay, dueDay, billsSince) = (days?.statement ?? 0, days?.due ?? 0, days?.since.stored ?? 0) }
 
     var value: Account {
         Account(id: id, name: name, group: AccountGroup(rawValue: group) ?? .other, owner: Owner(rawValue: owner) ?? .mine,
-                isHidden: isHidden, creditLimit: Money(paise: creditLimit), limitGroupID: limitGroupID)
+                isHidden: isHidden, creditLimit: Money(paise: creditLimit), limitGroupID: limitGroupID,
+                billDays: statementDay > 0 && dueDay > 0 ? BillDays(statement: statementDay, due: dueDay, since: Day(stored: billsSince)) : nil)
     }
 }
 
@@ -224,6 +232,31 @@ import SwiftData
     }
 
     var value: Budget { Budget(categoryID, from: Month(stored: month), amount: Money(paise: amount)) }
+}
+
+/// What the user said about one bill of a card.
+@Model final class BillRecord {
+    var id = UUID()
+    var cardID = UUID()
+    /// The month of the statement, a number such as 202612.
+    var month = 0
+    /// Nil uses what the app works out.
+    var amount: Int64?
+    var dueDay: Int?
+    var isPaid = false
+
+    init(_ answer: BillAnswer) {
+        id = answer.id
+        cardID = answer.cardID
+        month = answer.month.stored
+        update(answer)
+    }
+
+    func update(_ answer: BillAnswer) { (amount, dueDay, isPaid) = (answer.amount?.paise, answer.dueDay?.stored, answer.isPaid) }
+
+    var value: BillAnswer {
+        BillAnswer(cardID: cardID, month: Month(stored: month), amount: amount.map { Money(paise: $0) }, dueDay: dueDay.map { Day(stored: $0) }, isPaid: isPaid)
+    }
 }
 
 /// A day the user said nothing avoidable was spent on.

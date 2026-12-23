@@ -62,7 +62,7 @@ extension Ledger {
     }
 
     /// How much one side of an entry adds to the account's money. What was bought on EMI is owed one instalment at a time.
-    private static func moneyIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
+    static func moneyIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
         if entry.isEMIPurchase { return .zero }
         return switch (entry.kind, side) {
         case (.expense, _): -entry.amount

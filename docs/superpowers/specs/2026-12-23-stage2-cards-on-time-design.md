@@ -24,12 +24,12 @@ The same reminders keep balances right: once a month the app asks you to compare
 1. **Two days per card.** The statement day and the due day, as printed on the statement. In a shorter month, day 29, 30 or 31 becomes the last day. A due day that isn't after the statement day falls in the next month: statement on the 20th and due on the 8th means the 8th of the month after.
 2. **What is in a bill.** Everything on that card from the day after the last statement up to and including the statement day: spending, EMI instalments and cash taken out, minus refunds. The full price of an EMI purchase never counts, only its instalments. Each card has its own bill, also when it shares a limit.
 3. **The bank is right.** You can change the amount and the due date of one bill. What you type replaces what the app worked out, until you remove it.
-4. **Payments.** Money moved to the card after the statement day, up to and including the next one, pays that bill. A payment started from a bill always counts for that bill. A refund after the statement goes into the next bill.
+4. **Payments.** Money moved to the card from the statement day on, until the day before the next one, pays that bill. The statement day itself counts, because a bill is often paid the day it arrives. A payment started from a bill always counts for that bill. A refund after the statement goes into the next bill.
 5. **Paid** means the payments cover the bill, or you said so. If you pay less than the app worked out, it asks "Was that the whole bill?", because its amount can be a little off. If not, the bill shows what is left.
 6. **"Already paid"** ticks off the bill and changes no balance. It is for a payment your confirmed figures already include. It can be undone.
 7. **Late** starts the day after the due day.
 8. **Nothing to pay.** A bill of zero or less isn't shown as due and gives no reminder.
-9. **Only the latest bill counts.** When a new statement comes, the earlier bill leaves the list. If it wasn't marked as paid, the new bill says "₹2,180 of the bill before wasn't marked as paid", with "It was paid" and "Add it". Nothing is added without asking.
+9. **Only the latest bill counts.** When a new statement comes, the earlier bill leaves the list. If it wasn't marked as paid, the new bill says "₹2,180 of the bill before wasn't marked as paid", with "It was paid" and "Add it". Nothing is added without asking. Paying the amount the app worked out doesn't end this question, because that amount leaves the earlier bill out.
 10. **Too high is safer than too low.** Money paid above the bill isn't taken off the next one by itself.
 11. **No false start.** Bills begin when you enter a card's days. If the latest bill's due day has already passed by then, it counts as paid.
 12. **Other figures stay the same.** Card dues, limit used, budget and spending don't change. Card dues remain everything owed so far; a bill is the part with a date.

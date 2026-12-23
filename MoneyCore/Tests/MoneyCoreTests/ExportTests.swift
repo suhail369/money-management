@@ -91,11 +91,17 @@ import Testing
                            Sample.confirmed(.limitGroup(Sample.shared), rupees: 150_000, day: 20)]
         let sheet = try parts(export([], checkpoints: checkpoints)).1("xl/worksheets/sheet2.xml")
         #expect(try cells(sheet, row: 1) == ["A1": "Account", "B1": "Type", "C1": "Belongs to", "D1": "Balance", "E1": "Limit shared with", "F1": "Card limit",
-                                             "G1": "Limit left", "H1": "Last confirmed"])
+                                             "G1": "Limit left", "H1": "Last confirmed", "I1": "Statement day", "J1": "Due day"])
         #expect(try cells(sheet, row: 2) == ["A2": "Main Bank", "B2": "Bank", "C2": "Me", "D2": "-500.00", "H2": "46379"])
         #expect(try cells(sheet, row: 4) == ["A4": "Parent Bank", "B4": "Bank", "C4": "Family"])
         #expect(try cells(sheet, row: 6) == ["A6": "Solo Card", "B6": "Credit card", "C6": "Me", "F6": "100000.00", "G6": "70000.00", "H6": "46379"])
         #expect(try cells(sheet, row: 7) == ["A7": "Card A", "B7": "Credit card", "C7": "Me", "E7": "Shared", "F7": "200000.00", "G7": "150000.00", "H7": "46376"])
+    }
+
+    @Test func excelListsTheDaysOfACard() throws {
+        let card = Account(name: "Blue Card", group: .creditCard, billDays: BillDays(statement: 6, due: 26, since: today))
+        let file = LedgerExport(ledger: Ledger(accounts: [card]), categories: CategoryTree(), today: today)
+        #expect(try cells(parts(file).1("xl/worksheets/sheet2.xml"), row: 2) == ["A2": "Blue Card", "B2": "Credit card", "C2": "Me", "I2": "6", "J2": "26"])
     }
 
     /// The entries hold the instalments, so what was bought gets a sheet of its own.

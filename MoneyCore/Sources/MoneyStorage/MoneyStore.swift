@@ -76,7 +76,7 @@ public final class MoneyStore {
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -126,6 +126,7 @@ public final class MoneyStore {
         if let old {
             guard (old.group == .creditCard) == (account.group == .creditCard) else { throw StoreError.typeFixed }
         }
+        account.billDays?.since = old?.billDays?.since ?? today
         var sharedGroup: LimitGroup?
         if case .shared(let group) = limit {
             sharedGroup = try checked(group, available: figure)
@@ -173,8 +174,47 @@ public final class MoneyStore {
         try change {
             try remove(AccountRecord.self, where: #Predicate { $0.id == accountID })
             try remove(CheckpointRecord.self, where: #Predicate { $0.targetID == accountID })
+            try remove(BillRecord.self, where: #Predicate { $0.cardID == accountID })
             try removeEmptyGroups()
         }
+    }
+
+    // MARK: Bills
+
+    /// The days printed on a card's statement. Changing them keeps the day they were first entered.
+    public func setBillDays(statement: Int, due: Int, cardID: UUID) throws {
+        let days = BillDays(statement: statement, due: due, since: ledger.account(cardID)?.billDays?.since ?? today)
+        try change { try record(AccountRecord.self, where: #Predicate { $0.id == cardID })?.set(days) }
+    }
+
+    public func removeBillDays(cardID: UUID) throws {
+        try change { try record(AccountRecord.self, where: #Predicate { $0.id == cardID })?.set(nil) }
+    }
+
+    /// Marks a bill as paid, or sets the bank's own amount or due day.
+    public func save(_ answer: BillAnswer) throws { try change { try put(answer) } }
+
+    /// Records a payment. With a bill it also counts as all of that bill, even when the app had worked out more.
+    public func save(_ payment: LedgerEntry, closing bill: Bill?) throws {
+        try change(entries: .edited(put: [payment], removed: [])) {
+            try put([payment])
+            guard var answer = bill?.currentAnswer else { return }
+            answer.isPaid = true
+            try put(answer)
+        }
+    }
+
+    /// Ask before a change. It brings back what was said about this bill, or nothing.
+    public func undo(of bill: Bill) -> @MainActor () throws -> Void {
+        let id = bill.id
+        if let answer = ledger.billAnswers.first(where: { $0.id == id }) { return { try self.save(answer) } }
+        return { try self.change { try self.remove(BillRecord.self, where: #Predicate { $0.id == id }) } }
+    }
+
+    private func put(_ answer: BillAnswer) throws {
+        guard answer.amount.map({ $0 >= .zero }) ?? true else { throw StoreError.amountMissing }
+        let id = answer.id
+        if let record = try record(BillRecord.self, where: #Predicate { $0.id == id }) { record.update(answer) } else { context.insert(BillRecord(answer)) }
     }
 
     // MARK: Shared limits
@@ -538,7 +578,8 @@ public final class MoneyStore {
         Backup(madeAt: now(), accounts: ledger.accounts, groups: ledger.groups.sorted { ($0.name, $0.id) < ($1.name, $1.id) },
                checkpoints: ledger.checkpoints.sorted { ($0.at, $0.id) < ($1.at, $1.id) }, corrections: corrections,
                entries: ledger.entries.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, categories: categories.all,
-               plans: ledger.plans.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
+               plans: ledger.plans.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) },
+               billAnswers: ledger.billAnswers.sorted { ($0.month, $0.id) < ($1.month, $1.id) }, budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
                rewards: seenRewards.sorted { $0.key < $1.key }.map { Backup.Reward(days: $0.key, streakStart: $0.value) })
     }
 
@@ -550,6 +591,7 @@ public final class MoneyStore {
             try removeAll(CheckpointRecord.self)
             try removeAll(EntryRecord.self)
             try removeAll(EMIPlanRecord.self)
+            try removeAll(BillRecord.self)
             try removeAll(CategoryRecord.self)
             try removeAll(BudgetRecord.self)
             try removeAll(NoSpendRecord.self)
@@ -568,6 +610,7 @@ public final class MoneyStore {
             }
             for entry in backup.entries { context.insert(EntryRecord(entry)) }
             for plan in backup.plans { context.insert(EMIPlanRecord(plan)) }
+            for answer in backup.billAnswers { context.insert(BillRecord(answer)) }
             for (order, category) in backup.categories.enumerated() { context.insert(CategoryRecord(category, order: order)) }
             for budget in backup.budgets { context.insert(BudgetRecord(budget)) }
             for day in backup.noSpendDays { context.insert(NoSpendRecord(day)) }
@@ -616,7 +659,8 @@ public final class MoneyStore {
                groups: try context.fetch(FetchDescriptor<LimitGroupRecord>(sortBy: [SortDescriptor(\.name)])).map(\.value),
                entries: entries,
                checkpoints: try context.fetch(FetchDescriptor<CheckpointRecord>()).compactMap(\.value),
-               plans: try context.fetch(FetchDescriptor<EMIPlanRecord>(sortBy: [SortDescriptor(\.createdAt)])).map(\.value))
+               plans: try context.fetch(FetchDescriptor<EMIPlanRecord>(sortBy: [SortDescriptor(\.createdAt)])).map(\.value),
+               billAnswers: try context.fetch(FetchDescriptor<BillRecord>()).map(\.value))
     }
 
     private func nextOrder() throws -> Int {

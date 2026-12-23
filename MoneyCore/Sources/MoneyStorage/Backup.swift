@@ -35,6 +35,7 @@ public struct Backup: Equatable, Sendable {
     var entries: [LedgerEntry] = []
     var categories: [MoneyCategory] = []
     var plans: [EMIPlan] = []
+    var billAnswers: [BillAnswer] = []
     var budgets: [Budget] = []
     var noSpendDays: [Day] = []
     var rewards: [Reward] = []
@@ -86,6 +87,8 @@ private struct BackupFile: Codable {
 
     struct AccountRow: Codable {
         let id: UUID, name: String, group: AccountGroup, owner: Owner, isHidden: Bool, creditLimit: Int64, limitGroupID: UUID?
+        /// All three or none.
+        let statementDay: Int?, dueDay: Int?, billsSince: Int?
     }
     struct LimitGroupRow: Codable { let id: UUID, name: String, limit: Int64 }
     struct CheckpointRow: Codable {
@@ -104,17 +107,19 @@ private struct BackupFile: Codable {
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
     }
+    struct BillRow: Codable { let cardID: UUID, month: Int, amount: Int64?, dueDay: Int?, isPaid: Bool }
     struct BudgetRow: Codable { let categoryID: UUID?, month: Int, amount: Int64 }
     struct RewardRow: Codable { let days: Int, streakStart: Int }
 
     let format: String, version: Int, madeAt: Date
     let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
-    let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?
+    let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?, bills: [BillRow]?
 
     init(_ backup: Backup) {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
         accounts = backup.accounts.map {
-            AccountRow(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: $0.creditLimit.paise, limitGroupID: $0.limitGroupID)
+            AccountRow(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: $0.creditLimit.paise, limitGroupID: $0.limitGroupID,
+                       statementDay: $0.billDays?.statement, dueDay: $0.billDays?.due, billsSince: $0.billDays?.since.stored)
         }
         limitGroups = backup.groups.map { LimitGroupRow(id: $0.id, name: $0.name, limit: $0.limit.paise) }
         checkpoints = backup.checkpoints.map {
@@ -137,6 +142,7 @@ private struct BackupFile: Codable {
                        firstDay: $0.firstDay.stored, purchaseDay: $0.purchaseDay.stored, createdAt: $0.createdAt, categoryID: $0.categoryID, note: $0.note,
                        details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported)
         }
+        bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
         rewards = backup.rewards.map { RewardRow(days: $0.days, streakStart: $0.streakStart.stored) }
@@ -147,7 +153,8 @@ private extension Backup {
     init(_ file: BackupFile) throws {
         madeAt = file.madeAt
         accounts = try file.accounts.map {
-            Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID)
+            Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID,
+                    billDays: try billDays($0.statementDay, $0.dueDay, since: $0.billsSince))
         }
         groups = try file.limitGroups.map { LimitGroup(id: $0.id, name: $0.name, limit: try money($0.limit)) }
         for row in file.checkpoints {
@@ -172,16 +179,19 @@ private extension Backup {
                            note: row.note, details: row.details, choice: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFigure) },
                            isImported: row.isImported)
         }
+        billAnswers = try (file.bills ?? []).map {
+            BillAnswer(cardID: $0.cardID, month: try month($0.month), amount: try $0.amount.map(money), dueDay: try $0.dueDay.map(day), isPaid: $0.isPaid)
+        }
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
         noSpendDays = try file.noSpendDays.map(day)
         rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
 
-        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id)] {
+        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id), billAnswers.map(\.id)] {
             guard Set(ids).count == ids.count else { throw BackupError.damaged }
         }
         let known = Set(accounts.map(\.id))
         guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }),
-              plans.allSatisfy({ known.contains($0.cardID) }) else { throw BackupError.damaged }
+              plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }) else { throw BackupError.damaged }
     }
 }
 
@@ -189,6 +199,12 @@ private extension Backup {
 private func money(_ paise: Int64) throws -> Money {
     guard paise.magnitude <= 10_000_000_000_000_000 else { throw BackupError.damaged }
     return Money(paise: paise)
+}
+
+private func billDays(_ statement: Int?, _ due: Int?, since: Int?) throws -> BillDays? {
+    if statement == nil, due == nil, since == nil { return nil }
+    guard let statement, let due, let since, 1...31 ~= statement, 1...31 ~= due else { throw BackupError.damaged }
+    return BillDays(statement: statement, due: due, since: try day(since))
 }
 
 private func month(_ stored: Int) throws -> Month {

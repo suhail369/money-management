@@ -39,9 +39,11 @@ public struct Account: Identifiable, Hashable, Sendable {
     /// A card's own limit. Unused when the card belongs to a limit group.
     public var creditLimit: Money
     public var limitGroupID: UUID?
+    /// When a card's bills come and are due. Nil until the user enters them.
+    public var billDays: BillDays?
 
     public init(id: UUID = UUID(), name: String, group: AccountGroup, owner: Owner = .mine, isHidden: Bool = false,
-                creditLimit: Money = .zero, limitGroupID: UUID? = nil) {
+                creditLimit: Money = .zero, limitGroupID: UUID? = nil, billDays: BillDays? = nil) {
         self.id = id
         self.name = name
         self.group = group
@@ -49,6 +51,7 @@ public struct Account: Identifiable, Hashable, Sendable {
         self.isHidden = isHidden
         self.creditLimit = creditLimit
         self.limitGroupID = limitGroupID
+        self.billDays = billDays
     }
 }
 
@@ -158,6 +161,7 @@ public struct Ledger: Sendable {
     public let entries: [LedgerEntry]
     public let plans: [EMIPlan]
     public let checkpoints: [Checkpoint]
+    public let billAnswers: [BillAnswer]
     /// The entries, and the day each thing was bought on EMI.
     public let activity: [LedgerEntry]
     let accountsByID: [UUID: Account]
@@ -166,12 +170,13 @@ public struct Ledger: Sendable {
     let posted: Set<EMILink>
 
     public init(accounts: [Account], groups: [LimitGroup] = [], entries: [LedgerEntry] = [],
-                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = []) {
+                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = [], billAnswers: [BillAnswer] = []) {
         self.accounts = accounts
         self.groups = groups
         self.entries = entries
         self.plans = plans
         self.checkpoints = checkpoints
+        self.billAnswers = billAnswers
         activity = entries + plans.map(\.purchase)
         accountsByID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         plansByID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -192,6 +197,6 @@ public struct Ledger: Sendable {
     /// A purchase and its EMI plan have the same ID, so one takes the place of the other.
     private func replacing(_ id: UUID, entries new: [LedgerEntry], plans newPlans: [EMIPlan] = []) -> Ledger {
         Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != id && $0.emi?.planID != id } + new, checkpoints: checkpoints,
-               plans: plans.filter { $0.id != id } + newPlans)
+               plans: plans.filter { $0.id != id } + newPlans, billAnswers: billAnswers)
     }
 }

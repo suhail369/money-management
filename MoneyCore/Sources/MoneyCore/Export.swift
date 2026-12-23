@@ -25,12 +25,14 @@ public struct LedgerExport: Sendable {
 
         accounts = Sheet(name: "Accounts", columns: [
             ("Account", 24), ("Type", 14), ("Belongs to", 11), ("Balance", 14), ("Limit shared with", 20), ("Card limit", 14), ("Limit left", 14), ("Last confirmed", 15),
+            ("Statement day", 14), ("Due day", 10),
         ], rows: ledger.accounts.map { account in
             let line = account.group == .creditCard ? ledger.creditLine(account.limitGroupID.map { .limitGroup($0) } ?? .account(account.id), on: today) : nil
             return [
                 .text(account.name), .text(account.group.title), owner(account), .money(ledger.balance(of: account.id, on: today)),
                 .text(ledger.groups.first { $0.id == account.limitGroupID }?.name ?? ""), .money(line?.limit), .money(line?.left),
                 ledger.decidingCheckpoint(for: account.id).map { .day($0.day) } ?? .empty,
+                account.billDays.map { .number($0.statement) } ?? .empty, account.billDays.map { .number($0.due) } ?? .empty,
             ]
         })
 
