@@ -130,12 +130,14 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public var fromChoice: InclusionChoice?
     public var toChoice: InclusionChoice?
     public var emi: EMILink?
+    /// The repeat that added it by itself. Nil when the user added it.
+    public var repeatID: UUID?
     public var isImported: Bool
 
     public init(id: UUID = UUID(), kind: EntryKind, day: Day, createdAt: Date, amount: Money, fee: Money = .zero,
                 accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "", details: String = "",
                 fromChoice: InclusionChoice? = nil, toChoice: InclusionChoice? = nil, emi: EMILink? = nil,
-                isImported: Bool = false) {
+                repeatID: UUID? = nil, isImported: Bool = false) {
         self.id = id
         self.kind = kind
         self.day = day
@@ -150,6 +152,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
         self.fromChoice = fromChoice
         self.toChoice = toChoice
         self.emi = emi
+        self.repeatID = repeatID
         self.isImported = isImported
     }
 }
@@ -162,6 +165,7 @@ public struct Ledger: Sendable {
     public let plans: [EMIPlan]
     public let checkpoints: [Checkpoint]
     public let billAnswers: [BillAnswer]
+    public let repeats: [RepeatRule]
     /// The entries, and the day each thing was bought on EMI.
     public let activity: [LedgerEntry]
     let accountsByID: [UUID: Account]
@@ -170,13 +174,14 @@ public struct Ledger: Sendable {
     let posted: Set<EMILink>
 
     public init(accounts: [Account], groups: [LimitGroup] = [], entries: [LedgerEntry] = [],
-                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = [], billAnswers: [BillAnswer] = []) {
+                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = [], billAnswers: [BillAnswer] = [], repeats: [RepeatRule] = []) {
         self.accounts = accounts
         self.groups = groups
         self.entries = entries
         self.plans = plans
         self.checkpoints = checkpoints
         self.billAnswers = billAnswers
+        self.repeats = repeats
         activity = entries + plans.map(\.purchase)
         accountsByID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         plansByID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -197,6 +202,6 @@ public struct Ledger: Sendable {
     /// A purchase and its EMI plan have the same ID, so one takes the place of the other.
     private func replacing(_ id: UUID, entries new: [LedgerEntry], plans newPlans: [EMIPlan] = []) -> Ledger {
         Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != id && $0.emi?.planID != id } + new, checkpoints: checkpoints,
-               plans: plans.filter { $0.id != id } + newPlans, billAnswers: billAnswers)
+               plans: plans.filter { $0.id != id } + newPlans, billAnswers: billAnswers, repeats: repeats)
     }
 }

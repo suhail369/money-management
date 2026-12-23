@@ -102,7 +102,7 @@ struct CategoryForm: View {
         if store.canDelete(categoryID: draft.id) {
             Button("Delete \(draft.parentID == nil ? "category" : "sub-category")") { asksDelete = true }.buttonStyle(.pill(.blocked))
         } else {
-            Text("Used by your entries, so it can't be deleted.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+            Text(store.repeats(categoryID: draft.id) ? "A repeating entry uses it, so it can't be deleted." : "Used by your entries, so it can't be deleted.").textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
         }
         if let problem { Text(problem).textStyle(.label).foregroundStyle(Color.danger) }
     }

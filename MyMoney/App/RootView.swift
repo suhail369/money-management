@@ -51,6 +51,9 @@ struct RootView: View {
         .floatingSheet(isPresented: Binding { router.opened != nil } set: { if !$0 { router.opened = nil } }) {
             if let entry = router.opened { EntryDetail(entry: entry) }
         }
+        .floatingSheet(isPresented: Binding { router.openedRepeat != nil } set: { if !$0 { router.openedRepeat = nil } }) {
+            if let rule = router.openedRepeat { RepeatDetail(rule: rule) }
+        }
         .floatingSheet(isPresented: Binding { router.found != nil } set: { if !$0 { router.found = nil } }) {
             if let found = router.found { RestoreSheet(found: found) }
         }
@@ -65,6 +68,8 @@ struct RootView: View {
                 case .billDays(let cardID): BillDaysForm(card: store.ledger.account(cardID))
                 case .category(let category, let isNew): CategoryForm(category, isNew: isNew)
                 case .entry(let draft, let isNew): EntryForm(draft, isNew: isNew)
+                case .repeatEntry(let entry): RepeatEntryForm(entry: entry)
+                case .changeRepeat(let rule): EntryForm(changing: rule, in: store.ledger)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
                 }
             }
@@ -101,6 +106,7 @@ struct RootView: View {
             }
         }
         .onChange(of: store.changes) { reminders.plan(for: store) }
+        .onChange(of: store.justAdded, initial: true) { tellWhatWasAdded() }
         .onChange(of: reminders.settings) { reminders.plan(for: store) }
         .onChange(of: reminders.tapped, initial: true) { openTapped() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
@@ -110,8 +116,15 @@ struct RootView: View {
     private func openTapped() {
         guard let page = reminders.tapped else { return }
         reminders.tapped = nil
-        (router.opened, router.found, choosesAdd) = (nil, nil, false)
+        (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
         router.path = [page]
+    }
+
+    /// Says once what repeating entries added by themselves.
+    private func tellWhatWasAdded() {
+        guard let first = store.justAdded.first else { return }
+        router.say(store.justAdded.count == 1 ? "\(store.title(of: EntryTemplate(first))) added" : "\(store.justAdded.count) repeating entries added")
+        store.clearJustAdded()
     }
 
     private func backUpOnOpening() {
@@ -141,7 +154,7 @@ struct RootView: View {
 
     /// A reward to celebrate, once nothing covers the screen.
     private var dueReward: Int? {
-        router.sheet == nil && router.opened == nil && router.found == nil && !choosesAdd && !locker.lock.isLocked ? store.newReward : nil
+        router.sheet == nil && router.opened == nil && router.openedRepeat == nil && router.found == nil && !choosesAdd && !locker.lock.isLocked ? store.newReward : nil
     }
 
     /// A week, a month and a year fill the screen. The smaller rewards only get a message.
@@ -183,6 +196,7 @@ struct RootView: View {
         case .bill(let cardID): BillPage(cardID: cardID)
         case .billDays: BillDaysView()
         case .reminders: RemindersView()
+        case .repeats: RepeatsView()
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }

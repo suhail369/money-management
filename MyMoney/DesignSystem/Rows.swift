@@ -48,6 +48,8 @@ struct EntryRow: View {
     let subtitle: String
     let amount: Money
     let kind: EntryKind
+    /// Adds a small sign after the title.
+    var repeats = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -73,8 +75,16 @@ struct EntryRow: View {
     }
 
     @ViewBuilder private var words: some View {
-        Text(AttributedString(title, marking: typed.matches(in: title))).textStyle(.row).foregroundStyle(Color.textPrimary)
+        Text("\(Text(AttributedString(title, marking: typed.matches(in: title))))\(RepeatSign.text(repeats))").textStyle(.row).foregroundStyle(Color.textPrimary)
+            .accessibilityLabel(repeats ? "\(title), repeats" : title)
         Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary)
+    }
+}
+
+/// The small sign after the name of an entry that repeats.
+enum RepeatSign {
+    static func text(_ isShown: Bool) -> Text {
+        isShown ? Text(" \(Image(systemName: "repeat"))").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.textSecondary) : Text("")
     }
 }
 

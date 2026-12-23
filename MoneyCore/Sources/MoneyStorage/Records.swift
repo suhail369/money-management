@@ -100,6 +100,7 @@ import SwiftData
     var isInToFigure = false
     var emiPlanID: UUID?
     var emiNumber = 0
+    var repeatID: UUID?
     var isImported = false
 
     init(_ entry: LedgerEntry) {
@@ -120,6 +121,7 @@ import SwiftData
         details = entry.details
         emiPlanID = entry.emi?.planID
         emiNumber = entry.emi?.number ?? 0
+        repeatID = entry.repeatID
         isImported = entry.isImported
         set(entry.fromChoice, side: .from)
         set(entry.toChoice, side: .to)
@@ -138,7 +140,7 @@ import SwiftData
                     categoryID: categoryID, note: note, details: details,
                     fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
                     toChoice: toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInToFigure) },
-                    emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, isImported: isImported)
+                    emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, repeatID: repeatID, isImported: isImported)
     }
 }
 
@@ -185,6 +187,83 @@ import SwiftData
         EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
                 firstDay: Day(stored: firstDay), purchaseDay: Day(stored: purchaseDay), createdAt: createdAt, categoryID: categoryID, note: note,
                 details: details, choice: checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFigure) }, isImported: isImported)
+    }
+}
+
+/// An entry that is added again by itself.
+@Model final class RepeatRecord {
+    var id = UUID()
+    var createdAt = Date(timeIntervalSince1970: 0)
+    var frequency = Frequency.monthly.rawValue
+    var start = 0
+    var doneThrough = 0
+    var kind = EntryKind.expense.rawValue
+    var amount: Int64 = 0
+    var fee: Int64 = 0
+    var accountID = UUID()
+    var toAccountID: UUID?
+    var categoryID: UUID?
+    var note = ""
+    var details = ""
+
+    init(_ rule: RepeatRule) {
+        id = rule.id
+        update(rule)
+    }
+
+    func update(_ rule: RepeatRule) {
+        createdAt = rule.createdAt
+        frequency = rule.frequency.rawValue
+        start = rule.start.stored
+        doneThrough = rule.doneThrough.stored
+        kind = rule.entry.kind.rawValue
+        amount = rule.entry.amount.paise
+        fee = rule.entry.fee.paise
+        accountID = rule.entry.accountID
+        toAccountID = rule.entry.toAccountID
+        categoryID = rule.entry.categoryID
+        note = rule.entry.note
+        details = rule.entry.details
+    }
+
+    /// Nil for a frequency of a newer version, which must not turn into another one.
+    var value: RepeatRule? {
+        guard let frequency = Frequency(rawValue: frequency), let kind = EntryKind(rawValue: kind) else { return nil }
+        let entry = EntryTemplate(kind: kind, amount: Money(paise: amount), fee: Money(paise: fee), accountID: accountID, toAccountID: toAccountID,
+                                  categoryID: categoryID, note: note, details: details)
+        return RepeatRule(id: id, createdAt: createdAt, entry: entry, frequency: frequency, start: Day(stored: start), doneThrough: Day(stored: doneThrough))
+    }
+}
+
+/// Something the user starred, to add it again.
+@Model final class StarRecord {
+    var id = UUID()
+    var addedAt = Date(timeIntervalSince1970: 0)
+    var kind = EntryKind.expense.rawValue
+    var amount: Int64 = 0
+    var fee: Int64 = 0
+    var accountID = UUID()
+    var toAccountID: UUID?
+    var categoryID: UUID?
+    var note = ""
+    var details = ""
+
+    init(_ star: Star) {
+        id = star.id
+        addedAt = star.addedAt
+        kind = star.entry.kind.rawValue
+        amount = star.entry.amount.paise
+        fee = star.entry.fee.paise
+        accountID = star.entry.accountID
+        toAccountID = star.entry.toAccountID
+        categoryID = star.entry.categoryID
+        note = star.entry.note
+        details = star.entry.details
+    }
+
+    var value: Star {
+        Star(id: id, addedAt: addedAt, entry: EntryTemplate(kind: EntryKind(rawValue: kind) ?? .expense, amount: Money(paise: amount), fee: Money(paise: fee),
+                                                            accountID: accountID, toAccountID: toAccountID, categoryID: categoryID, note: note, details: details))
     }
 }
 

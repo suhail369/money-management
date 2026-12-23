@@ -59,7 +59,7 @@ final class SampleStore {
 
     var budgetReport: BudgetReport? {
         let ledger = ledger
-        return BudgetReport(budget: budget, spent: ledger.spending(in: today.inMonth).total, emiStillDue: ledger.emiStillDue(after: today), today: today)
+        return BudgetReport(budget: budget, spent: ledger.spending(in: today.inMonth).total, stillDue: ledger.stillDue(after: today), today: today)
     }
 
     var streak: StreakReport {

@@ -9,6 +9,7 @@ public enum StoreError: LocalizedError, Equatable {
     case categoryNameTaken, parentNotAllowed, categoryInUse
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
+    case hasRepeats, categoryRepeats, cannotRepeat
 
     public var errorDescription: String? {
         switch self {
@@ -30,6 +31,9 @@ public enum StoreError: LocalizedError, Equatable {
         case .instalmentsTooLow: "These instalments add up to less than the price."
         case .firstInstalmentTooEarly: "The first instalment can't be before the purchase."
         case .billDaysMissing: "Choose both the statement day and the due day."
+        case .hasRepeats: "A repeating entry uses this account. Stop it first, or hide the account instead."
+        case .categoryRepeats: "A repeating entry uses this category. Stop it or change it first."
+        case .cannotRepeat: "A refund or an EMI can't repeat."
         }
     }
 }
@@ -56,7 +60,11 @@ public final class MoneyStore {
     public private(set) var budgets = BudgetPlan()
     /// Days the user said nothing avoidable was spent on. An avoidable spend on the same day wins.
     public private(set) var noSpendDays: Set<Day> = []
+    /// In the order they were starred.
+    public private(set) var stars: [Star] = []
     public private(set) var today: Day
+    /// What repeating entries added by themselves, until the user has been told.
+    public private(set) var justAdded: [LedgerEntry] = []
     /// How many changes were saved since the app opened.
     public private(set) var changes = 0
 
@@ -72,13 +80,13 @@ public final class MoneyStore {
         self.now = now
         today = Day(now())
         try reload(entries: .reread)
-        postInstalments()
+        addWhatIsDue()
     }
 
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -88,14 +96,24 @@ public final class MoneyStore {
     public func refreshToday() {
         let day = Day(now())
         if day != today { today = day }
-        postInstalments()
+        addWhatIsDue()
     }
 
-    /// Adds the EMI instalments that came due. When that fails, the next time the app opens tries again.
-    private func postInstalments() {
-        let due = ledger.plans.flatMap { $0.missingEntries(posted: ledger.entries, through: today) }
-        if !due.isEmpty { try? save(due) }
+    /// Adds the EMI instalments and repeating entries that came due. When that fails, the next time the app opens tries again.
+    /// Restoring and importing say what they did themselves.
+    private func addWhatIsDue(tells: Bool = true) {
+        let instalments = ledger.plans.flatMap { $0.missingEntries(posted: ledger.entries, through: today) }, repeats = ledger.dueRepeats(on: today)
+        guard !instalments.isEmpty || !repeats.rules.isEmpty else { return }
+        do {
+            try change(entries: .edited(put: instalments + repeats.entries, removed: [])) {
+                try put(instalments + repeats.entries)
+                for rule in repeats.rules { try put(rule) }
+            }
+            if tells { justAdded += repeats.entries }
+        } catch {}
     }
+
+    public func clearJustAdded() { justAdded = [] }
 
     // MARK: Reading
 
@@ -111,8 +129,10 @@ public final class MoneyStore {
     }
 
     public func canDelete(_ accountID: UUID) -> Bool {
-        !ledger.activity.contains { $0.accountID == accountID || $0.toAccountID == accountID }
+        !hasEntries(accountID) && !ledger.repeats.contains { $0.entry.uses(accountID) }
     }
+
+    private func hasEntries(_ accountID: UUID) -> Bool { ledger.activity.contains { $0.accountID == accountID || $0.toAccountID == accountID } }
 
     // MARK: Accounts
 
@@ -172,7 +192,7 @@ public final class MoneyStore {
     }
 
     public func delete(accountID: UUID) throws {
-        guard canDelete(accountID) else { throw StoreError.hasEntries }
+        guard canDelete(accountID) else { throw hasEntries(accountID) ? StoreError.hasEntries : .hasRepeats }
         try change {
             try remove(AccountRecord.self, where: #Predicate { $0.id == accountID })
             try remove(CheckpointRecord.self, where: #Predicate { $0.targetID == accountID })
@@ -310,13 +330,25 @@ public final class MoneyStore {
     }
 
     public func canDelete(categoryID: UUID) -> Bool {
-        let ids = Set(categories.subcategories(of: categoryID).map(\.id)).union([categoryID])
-        return !ledger.activity.contains { $0.categoryID.map(ids.contains) ?? false }
+        !hasEntries(categoryID: categoryID) && !repeats(categoryID: categoryID)
     }
+
+    private func hasEntries(categoryID: UUID) -> Bool {
+        let ids = idsInside(categoryID)
+        return ledger.activity.contains { $0.categoryID.map(ids.contains) ?? false }
+    }
+
+    /// A repeating entry adds to this category, or to one inside it.
+    public func repeats(categoryID: UUID) -> Bool {
+        let ids = idsInside(categoryID)
+        return ledger.repeats.contains { $0.entry.categoryID.map(ids.contains) ?? false }
+    }
+
+    private func idsInside(_ categoryID: UUID) -> Set<UUID> { Set(categories.subcategories(of: categoryID).map(\.id)).union([categoryID]) }
 
     /// Deletes a category and everything inside it. One with entries stays, so past spending keeps its name.
     public func delete(categoryID: UUID) throws {
-        guard canDelete(categoryID: categoryID) else { throw StoreError.categoryInUse }
+        guard canDelete(categoryID: categoryID) else { throw hasEntries(categoryID: categoryID) ? StoreError.categoryInUse : .categoryRepeats }
         let ids = categories.subcategories(of: categoryID).map(\.id) + [categoryID]
         try change {
             for id in ids {
@@ -462,7 +494,7 @@ public final class MoneyStore {
                            details: draft.details.trimmingCharacters(in: .whitespacesAndNewlines),
                            fromChoice: choice(accountID, isIncluded: draft.isInFromFigure, old: old?.fromChoice, oldID: old?.accountID),
                            toChoice: choice(toID, isIncluded: draft.isInToFigure, old: old?.toChoice, oldID: old?.toAccountID),
-                           emi: old?.isInstalment == true ? old?.emi : nil, isImported: old?.isImported ?? false)
+                           emi: old?.isInstalment == true ? old?.emi : nil, repeatID: old?.repeatID, isImported: old?.isImported ?? false)
     }
 
     /// The EMI this draft would save, also used to preview it. It keeps the ID of the purchase, so one takes the place of the other.
@@ -529,8 +561,69 @@ public final class MoneyStore {
     public func undo(of id: UUID) -> @MainActor () throws -> Void {
         if let plan = ledger.plan(id) { return { try self.save(plan) } }
         if let entry = ledger.entries.first(where: { $0.id == id }) { return { try self.save(entry) } }
-        return { try self.delete(entryID: id) }
+        let hadRepeat = ledger.repeats.contains { $0.id == id }
+        return {
+            try self.delete(entryID: id)
+            if !hadRepeat { try self.stopRepeat(id) }
+        }
     }
+
+    // MARK: Repeating entries
+
+    /// Adds an entry, and what repeats it if anything does.
+    public func save(_ entry: LedgerEntry, repeating terms: RepeatTerms?) throws {
+        guard let terms else { return try save(entry) }
+        guard entry.kind != .refund, entry.emi == nil else { throw StoreError.cannotRepeat }
+        try change(entries: .edited(put: [entry], removed: [])) {
+            try put([entry])
+            try put(RepeatRule(repeating: entry, terms, today: today))
+        }
+    }
+
+    /// Adds a repeat to an entry that is there already, or changes one. What it added before stays as it is.
+    public func save(_ rule: RepeatRule) throws {
+        guard rule.entry.kind != .refund else { throw StoreError.cannotRepeat }
+        try change { try put(rule) }
+    }
+
+    /// The repeat this draft would save. It must be the draft of one that is there.
+    public func repeatRule(from draft: EntryDraft) throws -> RepeatRule {
+        let entry = EntryTemplate(try entry(from: draft))
+        guard let old = ledger.repeats.first(where: { $0.id == draft.id }), let terms = draft.repeats else { throw StoreError.cannotRepeat }
+        return old.changed(to: entry, terms, today: today)
+    }
+
+    /// What it added stays.
+    public func stopRepeat(_ id: UUID) throws { try change { try remove(RepeatRecord.self, where: #Predicate { $0.id == id }) } }
+
+    /// Ask before a change. It brings back the repeat as it was, or removes it if there was none.
+    public func undo(ofRepeat id: UUID) -> @MainActor () throws -> Void {
+        guard let rule = ledger.repeats.first(where: { $0.id == id }) else { return { try self.stopRepeat(id) } }
+        return { try self.save(rule) }
+    }
+
+    private func put(_ rule: RepeatRule) throws {
+        let id = rule.id
+        if let record = try record(RepeatRecord.self, where: #Predicate { $0.id == id }) { record.update(rule) } else { context.insert(RepeatRecord(rule)) }
+    }
+
+    // MARK: Stars
+
+    /// The star that adds exactly this entry again.
+    public func star(for entry: LedgerEntry) -> Star? {
+        let entry = EntryTemplate(entry)
+        return stars.first { $0.entry == entry }
+    }
+
+    public func star(_ entry: EntryTemplate) throws {
+        guard !stars.contains(where: { $0.entry == entry }) else { return }
+        try save(Star(addedAt: now(), entry: entry))
+    }
+
+    /// Also puts back one that was removed, in its old place.
+    public func save(_ star: Star) throws { try change { context.insert(StarRecord(star)) } }
+
+    public func unstar(_ id: UUID) throws { try change { try remove(StarRecord.self, where: #Predicate { $0.id == id }) } }
 
     // MARK: Import
 
@@ -552,7 +645,7 @@ public final class MoneyStore {
             for entry in changes.entries { context.insert(EntryRecord(entry)) }
             try removeActivity(changes.removed)
         }
-        postInstalments()
+        addWhatIsDue(tells: false)
     }
 
     /// Takes out what was imported. Accounts, categories, confirmed balances and everything added in the app stay.
@@ -581,7 +674,8 @@ public final class MoneyStore {
                checkpoints: ledger.checkpoints.sorted { ($0.at, $0.id) < ($1.at, $1.id) }, corrections: corrections,
                entries: ledger.entries.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, categories: categories.all,
                plans: ledger.plans.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) },
-               billAnswers: ledger.billAnswers.sorted { ($0.month, $0.id) < ($1.month, $1.id) }, budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
+               billAnswers: ledger.billAnswers.sorted { ($0.month, $0.id) < ($1.month, $1.id) },
+               repeats: ledger.repeats.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }, stars: stars, budgets: budgets.all, noSpendDays: noSpendDays.sorted(),
                rewards: seenRewards.sorted { $0.key < $1.key }.map { Backup.Reward(days: $0.key, streakStart: $0.value) })
     }
 
@@ -594,6 +688,8 @@ public final class MoneyStore {
             try removeAll(EntryRecord.self)
             try removeAll(EMIPlanRecord.self)
             try removeAll(BillRecord.self)
+            try removeAll(RepeatRecord.self)
+            try removeAll(StarRecord.self)
             try removeAll(CategoryRecord.self)
             try removeAll(BudgetRecord.self)
             try removeAll(NoSpendRecord.self)
@@ -613,12 +709,14 @@ public final class MoneyStore {
             for entry in backup.entries { context.insert(EntryRecord(entry)) }
             for plan in backup.plans { context.insert(EMIPlanRecord(plan)) }
             for answer in backup.billAnswers { context.insert(BillRecord(answer)) }
+            for rule in backup.repeats { context.insert(RepeatRecord(rule)) }
+            for star in backup.stars { context.insert(StarRecord(star)) }
             for (order, category) in backup.categories.enumerated() { context.insert(CategoryRecord(category, order: order)) }
             for budget in backup.budgets { context.insert(BudgetRecord(budget)) }
             for day in backup.noSpendDays { context.insert(NoSpendRecord(day)) }
             for reward in backup.rewards { context.insert(RewardRecord(days: reward.days, streakStart: reward.streakStart)) }
         }
-        postInstalments()
+        addWhatIsDue(tells: false)
     }
 
     private func removeAll<Record: PersistentModel>(_ type: Record.Type) throws { try remove(type, where: #Predicate { _ in true }) }
@@ -647,6 +745,7 @@ public final class MoneyStore {
         ledger = try readLedger(entries: entries)
         categories = CategoryTree(try context.fetch(FetchDescriptor<CategoryRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value))
         budgets = BudgetPlan(try context.fetch(FetchDescriptor<BudgetRecord>()).map(\.value))
+        stars = try context.fetch(FetchDescriptor<StarRecord>(sortBy: [SortDescriptor(\.addedAt)])).map(\.value)
         noSpendDays = Set(try context.fetch(FetchDescriptor<NoSpendRecord>()).map { Day(stored: $0.day) })
         seenRewards = Dictionary(try context.fetch(FetchDescriptor<RewardRecord>()).map { ($0.days, Day(stored: $0.streakStart)) }, uniquingKeysWith: max)
     }
@@ -662,7 +761,8 @@ public final class MoneyStore {
                entries: entries,
                checkpoints: try context.fetch(FetchDescriptor<CheckpointRecord>()).compactMap(\.value),
                plans: try context.fetch(FetchDescriptor<EMIPlanRecord>(sortBy: [SortDescriptor(\.createdAt)])).map(\.value),
-               billAnswers: try context.fetch(FetchDescriptor<BillRecord>()).map(\.value))
+               billAnswers: try context.fetch(FetchDescriptor<BillRecord>()).map(\.value),
+               repeats: try context.fetch(FetchDescriptor<RepeatRecord>(sortBy: [SortDescriptor(\.createdAt)])).compactMap(\.value))
     }
 
     private func nextOrder() throws -> Int {

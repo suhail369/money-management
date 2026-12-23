@@ -14,6 +14,8 @@ public struct EntryDraft: Hashable, Sendable {
     public var details = ""
     /// Set when it is bought on EMI.
     public var emi: EMITerms?
+    /// Set when it repeats.
+    public var repeats: RepeatTerms?
     /// The user's answer for an entry dated the day a figure was confirmed: was it already in that figure?
     public var isInFromFigure = false
     public var isInToFigure = false
@@ -22,6 +24,13 @@ public struct EntryDraft: Hashable, Sendable {
         self.id = id
         self.kind = kind
         self.day = day
+    }
+
+    /// Everything but its day.
+    mutating func fill(from entry: EntryTemplate) {
+        (kind, amount, fee) = (entry.kind, entry.amount, entry.fee)
+        (accountID, toAccountID, categoryID) = (entry.accountID, entry.toAccountID, entry.categoryID)
+        (note, details) = (entry.note, entry.details)
     }
 }
 
@@ -79,7 +88,7 @@ extension Ledger {
     public func draft(_ kind: EntryKind, on day: Day) -> EntryDraft {
         let shown = accounts.filter { !$0.isHidden }
         let ids = Set(shown.map(\.id))
-        let last = entries.filter { $0.kind == kind && !$0.isImported && !$0.isInstalment && ids.contains($0.accountID) }.max { $0.createdAt < $1.createdAt }
+        let last = entries.filter { $0.kind == kind && !$0.isImported && !$0.addsItself && ids.contains($0.accountID) }.max { $0.createdAt < $1.createdAt }
         var draft = EntryDraft(kind: kind, day: day)
         draft.accountID = last?.accountID
             ?? (shown.first { $0.owner == .mine && $0.group.isSpendable } ?? shown.first { $0.owner == .mine } ?? shown.first)?.id
@@ -88,9 +97,7 @@ extension Ledger {
 
     public func draft(editing entry: LedgerEntry) -> EntryDraft {
         var draft = EntryDraft(id: entry.id, kind: entry.kind, day: entry.day)
-        (draft.amount, draft.fee) = (entry.amount, entry.fee)
-        (draft.accountID, draft.toAccountID, draft.categoryID) = (entry.accountID, entry.toAccountID, entry.categoryID)
-        (draft.note, draft.details) = (entry.note, entry.details)
+        draft.fill(from: EntryTemplate(entry))
         (draft.isInFromFigure, draft.isInToFigure) = (isIncluded(entry, .from), isIncluded(entry, .to))
         if entry.isEMIPurchase { draft.emi = plan(entry.id)?.terms }
         return draft

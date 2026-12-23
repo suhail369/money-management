@@ -31,7 +31,7 @@ extension Ledger {
         guard let accountID = side == .from ? entry.accountID : entry.toAccountID,
               let checkpoint = decidingCheckpoint(for: accountID) else { return false }
         let choice = side == .from ? entry.fromChoice : entry.toChoice
-        return choice?.checkpointID != checkpoint.id && !entry.isImported && !entry.isInstalment
+        return choice?.checkpointID != checkpoint.id && !entry.isImported && !entry.addsItself
             && entry.day == checkpoint.day && entry.createdAt > checkpoint.at
     }
 
@@ -44,8 +44,8 @@ extension Ledger {
     private func isIncluded(_ entry: LedgerEntry, _ choice: InclusionChoice?, in checkpoint: Checkpoint) -> Bool {
         if let choice, choice.checkpointID == checkpoint.id { return choice.isIncluded }
         if entry.day != checkpoint.day { return entry.day < checkpoint.day }
-        // An instalment posts by itself, so when it was added says nothing.
-        return entry.isImported || entry.isInstalment || entry.createdAt <= checkpoint.at
+        // An instalment or repeating entry adds itself, so when that was says nothing.
+        return entry.isImported || entry.addsItself || entry.createdAt <= checkpoint.at
     }
 
     /// Adds up `effect` for every side of an entry that touches `accountIDs` after the checkpoint.

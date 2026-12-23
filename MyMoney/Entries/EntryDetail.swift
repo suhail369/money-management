@@ -2,38 +2,54 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// Everything about one entry, with Edit and Delete.
+/// Everything about one entry, and what can be done with it.
 struct EntryDetail: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     let entry: LedgerEntry
 
     var body: some View {
-        let category = entry.categoryID.flatMap { store.categories[$0] }
+        let rule = store.ledger.repeatRule(for: entry)
         VStack(alignment: .leading, spacing: 14) {
-            Text(entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note)
+            Text(store.title(of: EntryTemplate(entry)))
                 .textStyle(.title).foregroundStyle(Color.textPrimary).padding(.trailing, 40).accessibilityAddTraits(.isHeader)
             AmountText(amount: entry.amount)
             VStack(spacing: 8) {
-                DetailLine(title: "Kind", value: entry.kind.title)
-                if entry.kind != .transfer { DetailLine(title: "Category", value: category.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None") }
-                DetailLine(title: entry.kind == .transfer ? "Accounts" : "Account", value: store.accountNames(of: entry))
+                EntryFacts(entry: EntryTemplate(entry))
                 DetailLine(title: "Date", value: entry.day.title(today: store.today))
-                if entry.fee > .zero { DetailLine(title: "Fee", value: entry.fee.formatted()) }
+                if let rule { repeatLine(rule) }
             }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
-            VStack(spacing: 10) {
-                if entry.kind == .expense, store.ledger.account(entry.accountID)?.group == .creditCard {
-                    Button("Turn into EMI") { edit(onEMI: true) }.buttonStyle(.pill(.secondary))
+            ActionTiles {
+                if rule == nil, entry.kind != .refund, !entry.isInstalment {
+                    ActionTile(symbol: "repeat", title: "Repeat") { (router.opened, router.sheet) = (nil, .repeatEntry(entry)) }
                 }
-                HStack(spacing: 10) {
-                    Button("Delete", action: delete).buttonStyle(.pill(.blocked))
-                    Button("Edit") { edit() }.buttonStyle(.pill())
+                if rule == nil, entry.kind == .expense, store.ledger.account(entry.accountID)?.group == .creditCard {
+                    ActionTile(symbol: "calendar.badge.clock", title: "EMI") { edit(onEMI: true) }.accessibilityLabel("Turn into EMI")
                 }
+            }
+            HStack(spacing: 10) {
+                Button("Delete", action: delete).buttonStyle(.pill(.blocked))
+                Button("Edit") { edit() }.buttonStyle(.pill())
             }
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Opens what it repeats, to change or stop it.
+    private func repeatLine(_ rule: RepeatRule) -> some View {
+        Button { (router.opened, router.openedRepeat) = (nil, rule) } label: {
+            HStack(spacing: 6) {
+                DetailLine(title: "Repeats", value: store.text(of: rule))
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.textLargeMuted).accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -8)
+        .accessibilityHint("Shows the repeating entry")
     }
 
     private func edit(onEMI: Bool = false) {
@@ -48,7 +64,40 @@ struct EntryDetail: View {
         router.attempt {
             let undo = store.undo(of: entry.id)
             try store.delete(entryID: entry.id)
-            router.say("Deleted") { try? undo() }
+            let next = store.ledger.repeatRule(for: entry).flatMap { store.ledger.isPaused($0) ? nil : $0.next.title(today: store.today) }
+            router.say(next.map { "Deleted. Next one: \($0)" } ?? "Deleted") { try? undo() }
         }
+    }
+}
+
+/// Small actions side by side, or below each other when the text is large.
+struct ActionTiles<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout { content }
+    }
+}
+
+struct ActionTile: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let symbol: String
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 5))
+        Button(action: action) {
+            layout {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(Color.accentText).frame(height: 20).accessibilityHidden(true)
+                Text(title).textStyle(.label).fontWeight(.medium).foregroundStyle(Color.textPrimary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(Color.track, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

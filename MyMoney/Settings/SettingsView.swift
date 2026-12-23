@@ -2,6 +2,7 @@ import MoneyStorage
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(Backups.self) private var backups
     @Environment(Locker.self) private var locker
@@ -23,6 +24,9 @@ struct SettingsView: View {
                 }
                 ChoiceRow(title: "Card bills", detail: "What is due, statement and due days", symbol: "creditcard.fill", color: .iconBlack) {
                     router.path.append(.bills)
+                }
+                ChoiceRow(title: "Repeating entries", detail: repeatsDetail, symbol: "repeat", color: .iconGreen) {
+                    router.path.append(.repeats)
                 }
                 ChoiceRow(title: "Reminders", detail: reminders.settings.summary, symbol: "bell.fill", color: .iconOrange) {
                     router.path.append(.reminders)
@@ -46,6 +50,11 @@ struct SettingsView: View {
             .padding(.horizontal, Metrics.margin)
             .padding(.vertical, 14)
         }
+    }
+
+    private var repeatsDetail: String {
+        guard let next = store.repeatsInOrder.first else { return "Rent, salary, subscriptions" }
+        return "\(store.title(of: next.entry)), \(store.ledger.isPaused(next) ? "paused" : "next \(next.next.title(today: store.today))")"
     }
 
     private var backupDetail: String {

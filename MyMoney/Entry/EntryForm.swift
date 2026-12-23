@@ -5,13 +5,15 @@ import SwiftUI
 /// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
     private enum Picker { case category, from, to, day }
-    private enum Extra: String, Identifiable { case details, fee, emi; var id: Self { self } }
+    private enum Extra: String, Identifiable { case details, fee, emi, repeats; var id: Self { self } }
 
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
 
     let isNew: Bool
+    /// Set when it changes what a repeating entry adds from now on.
+    private var rule: RepeatRule?
     private let original: EntryDraft
     @State private var draft: EntryDraft
     @State private var calculator: Calculator
@@ -36,6 +38,11 @@ struct EntryForm: View {
         _skipsCategory = State(initialValue: !isNew && draft.categoryID == nil)
     }
 
+    init(changing rule: RepeatRule, in ledger: Ledger) {
+        self.init(ledger.draft(editing: rule), isNew: false)
+        self.rule = rule
+    }
+
     private var current: EntryDraft {
         var current = draft
         current.amount = calculator.value ?? .zero
@@ -46,14 +53,16 @@ struct EntryForm: View {
     private var isOnCard: Bool { store.ledger.account(draft.accountID)?.group == .creditCard }
     private var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
 
+    private var title: String { rule != nil ? "Edit repeat" : "\(isNew ? "New" : "Edit") \(isOnEMI ? "EMI purchase" : "entry")" }
+
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "\(isNew ? "New" : "Edit") \(isOnEMI ? "EMI purchase" : "entry")")
+            SheetHeader(title: title)
             ScrollView {
                 VStack(spacing: 14) {
                     // Hidden while typing a note, to leave room for suggestions.
                     if !editsNote {
-                        SegmentedPill(options: EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title }
+                        if rule == nil { SegmentedPill(options: EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title } }
                         Spacer(minLength: 0)
                     }
                     VStack(spacing: 6) {
@@ -65,7 +74,7 @@ struct EntryForm: View {
                     noteField
                     if editsNote {
                         suggestions
-                    } else {
+                    } else if rule == nil {
                         AlreadyInCard(day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
                                       isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure)
                     }
@@ -90,10 +99,13 @@ struct EntryForm: View {
                 case .details: DetailsForm(text: $draft.details)
                 case .fee: FeeForm(fee: $draft.fee)
                 case .emi: EMITermsForm(draft: current) { draft.emi = $0 }
+                case .repeats:
+                    RepeatForm(buttonTitle: "Done", after: rule == nil ? max(draft.day, store.today) : store.today, next: next,
+                               onNone: rule == nil && draft.repeats != nil ? { draft.repeats = nil } : nil, onDone: { draft.repeats = $0 }, terms: draft.repeats ?? RepeatTerms())
                 }
             }
             .appSheet()
-            .presentationDetents(extra == .emi ? [.large] : [.medium, .large])
+            .presentationDetents(extra == .emi || extra == .repeats ? [.large] : [.medium, .large])
         }
         .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
         .showsMessages()
@@ -104,7 +116,10 @@ struct EntryForm: View {
         }
         .onChange(of: draft) { problem = nil }
         .onChange(of: calculator) { problem = nil }
-        .onChange(of: draft.day) { resetTicks() }
+        .onChange(of: draft.day) {
+            resetTicks()
+            if rule == nil, let next = draft.repeats?.next, next <= draft.day { draft.repeats?.next = nil }
+        }
         .onChange(of: draft.accountID) { resetTicks() }
         .onChange(of: draft.toAccountID) { resetTicks() }
     }
@@ -112,6 +127,18 @@ struct EntryForm: View {
     // MARK: Amount
 
     private var outcome: String {
+        guard let terms = draft.repeats else { return outcomeNow }
+        let next = "Next one: \(next(terms).title(today: store.today))"
+        if rule != nil { return "\(next)\nEarlier ones stay as they are" }
+        return outcomeNow == " " ? next : "\(outcomeNow)\n\(next)"
+    }
+
+    /// The day of the next one if it repeats like this.
+    private func next(_ terms: RepeatTerms) -> Day {
+        rule.map { $0.changed(to: $0.entry, terms, today: store.today).next } ?? terms.first(after: draft.day, today: store.today)
+    }
+
+    private var outcomeNow: String {
         if let terms = draft.emi, terms.count > 0, current.amount > .zero, draft.accountID != nil {
             do { return store.outcomeText(of: try store.plan(from: current)) } catch { return error.localizedDescription }
         }
@@ -128,6 +155,7 @@ struct EntryForm: View {
         if category?.kind != kind.categoryKind { draft.categoryID = nil }
         skipsCategory = false
         if kind != .expense { draft.emi = nil }
+        if kind == .refund { draft.repeats = nil }
         if !choseAccount { draft.accountID = store.ledger.draft(kind, on: draft.day).accountID }
         if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
     }
@@ -152,9 +180,15 @@ struct EntryForm: View {
             }
             accountChip(draft.accountID, side: .from)
             if draft.kind == .transfer { accountChip(draft.toAccountID, side: .to) }
-            if draft.kind == .expense, isOnCard || isOnEMI { emiChip }
-            ChipButton(icon: "calendar", title: draft.day.title(today: store.today)) { pick(.day) }
-                .accessibilityLabel("Date, \(draft.day.title(today: store.today))")
+            if draft.kind == .expense, isOnCard || isOnEMI, draft.repeats == nil { emiChip }
+            if rule == nil {
+                ChipButton(icon: "calendar", title: draft.day.title(today: store.today)) { pick(.day) }
+                    .accessibilityLabel("Date, \(draft.day.title(today: store.today))")
+            }
+            if isNew || rule != nil, draft.kind != .refund, !isOnEMI {
+                ChipButton(icon: "repeat", title: draft.repeats?.frequency.title ?? "Repeat", isChosen: draft.repeats != nil) { extra = .repeats }
+                    .accessibilityLabel(draft.repeats.map { "Repeats, \($0.frequency.title)" } ?? "Repeat")
+            }
             if draft.kind == .transfer {
                 ChipButton(icon: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
             }
@@ -269,8 +303,13 @@ struct EntryForm: View {
     }
 
     private func save() throws {
+        if let rule {
+            let undo = store.undo(ofRepeat: rule.id)
+            try store.save(store.repeatRule(from: current))
+            return router.say("Changed") { try? undo() }
+        }
         let undo = store.undo(of: draft.id)
-        if isOnEMI { try store.save(store.plan(from: current)) } else { try store.save(store.entry(from: current)) }
+        if isOnEMI { try store.save(store.plan(from: current)) } else { try store.save(store.entry(from: current), repeating: draft.repeats) }
         router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { try? undo() }
     }
 

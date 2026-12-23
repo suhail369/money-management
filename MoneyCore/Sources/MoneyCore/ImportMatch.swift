@@ -164,6 +164,8 @@ public struct ImportMatch: Sendable {
             single.subtract(emi)
         }
         let running = Self.instalments(of: ledger.plans)
+        // Money Manager may have added the same repeating entry. Each one here stands for one row.
+        var repeated = Dictionary(ledger.entries.filter { $0.repeatID != nil }.map { (RepeatKey($0), 1) }, uniquingKeysWith: +)
         let newRows = single.sorted().filter { index in
             let row = rows[index]
             if known.contains(row.id) {
@@ -171,6 +173,8 @@ public struct ImportMatch: Sendable {
             } else if case .existing(let accountID) = places[row.account], let part = Part(row), let planID = running[Self.key(part, cardID: accountID)] {
                 // A file with only a later period has a part of an EMI that is already here.
                 kept.insert(planID)
+            } else if case .existing(let accountID) = places[row.account], let left = repeated[RepeatKey(row, accountID: accountID)], left > 0 {
+                repeated[RepeatKey(row, accountID: accountID)] = left - 1
             } else {
                 return true
             }
@@ -214,6 +218,13 @@ public struct ImportMatch: Sendable {
             result.removed.insert(entry.id)
             result.gone += 1
         }
+    }
+
+    private struct RepeatKey: Hashable {
+        let kind: EntryKind, day: Day, accountID: UUID, amount: Money
+
+        init(_ entry: LedgerEntry) { (kind, day, accountID, amount) = (entry.kind, entry.day, entry.accountID, entry.amount) }
+        init(_ row: MoneyManagerFile.Row, accountID: UUID) { (kind, day, self.accountID, amount) = (row.kind, row.day, accountID, row.amount) }
     }
 
     private struct InstalmentKey: Hashable { let cardID: UUID, note: String, number, count: Int, day: Day }

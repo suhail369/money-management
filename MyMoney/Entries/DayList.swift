@@ -160,15 +160,17 @@ struct DayEntryRow: View {
         let details = entry.note.isEmpty ? "" : entry.details.replacingOccurrences(of: "\n", with: " ")
         let title = [entry.note, entry.details, entry.kind.title].first { !$0.isEmpty }!
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(marked(title))\(instalment) \(marked(details).font(.system(size: detailsSize)).foregroundStyle(Color.textSecondary))")
+            Text("\(marked(title))\(instalment)\(RepeatSign.text(isRepeating)) \(marked(details).font(.system(size: detailsSize)).foregroundStyle(Color.textSecondary))")
                 .textStyle(.row).foregroundStyle(Color.textPrimary)
-                .accessibilityLabel([title, store.emiText(of: entry) ?? "", details].filter { !$0.isEmpty }.joined(separator: ", "))
+                .accessibilityLabel([title, store.emiText(of: entry) ?? "", isRepeating ? "repeats" : "", details].filter { !$0.isEmpty }.joined(separator: ", "))
             Text(account).textStyle(.label).foregroundStyle(Color.textSecondary)
         }
         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
     }
 
     private func marked(_ text: String) -> Text { Text(AttributedString(text, marking: typed.matches(in: text))) }
+
+    private var isRepeating: Bool { store.ledger.isRepeating(entry) }
 
     /// Such as ` (5/6)`.
     private var instalment: String {

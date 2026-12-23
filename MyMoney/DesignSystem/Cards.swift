@@ -85,8 +85,8 @@ struct BudgetCard: View {
             }
             .textStyle(.label)
             .foregroundStyle(Color.textSecondary)
-            if report.emiStillDue > .zero {
-                Text("Keeps \(report.emiStillDue.formatted()) for EMI due later this month").textStyle(.label).foregroundStyle(Color.textSecondary)
+            if report.stillDue > .zero {
+                Text("Keeps \(report.stillDue.formatted()) for what is due later this month").textStyle(.label).foregroundStyle(Color.textSecondary)
             }
             if let warning { Text(warning).textStyle(.label).foregroundStyle(Color.danger) }
         }

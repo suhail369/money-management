@@ -36,6 +36,8 @@ public struct Backup: Equatable, Sendable {
     var categories: [MoneyCategory] = []
     var plans: [EMIPlan] = []
     var billAnswers: [BillAnswer] = []
+    var repeats: [RepeatRule] = []
+    var stars: [Star] = []
     var budgets: [Budget] = []
     var noSpendDays: [Day] = []
     var rewards: [Reward] = []
@@ -98,12 +100,23 @@ private struct BackupFile: Codable {
         let id: UUID, kind: EntryKind, day: Int, createdAt: Date, amount: Int64, fee: Int64
         let accountID: UUID, toAccountID: UUID?, categoryID: UUID?, note: String, details: String
         let fromCheckpointID: UUID?, isInFromFigure: Bool, toCheckpointID: UUID?, isInToFigure: Bool
-        let emiPlanID: UUID?, emiNumber: Int, isImported: Bool
+        let emiPlanID: UUID?, emiNumber: Int, repeatID: UUID?, isImported: Bool
     }
     struct EMIPlanRow: Codable {
         let id: UUID, cardID: UUID, price: Int64, instalment: Int64, count: Int, firstDay: Int, purchaseDay: Int, createdAt: Date
         let categoryID: UUID?, note: String, details: String, checkpointID: UUID?, isInFigure: Bool, isImported: Bool
     }
+    /// What a repeat or a star adds.
+    struct TemplateRow: Codable {
+        let kind: EntryKind, amount: Int64, fee: Int64, accountID: UUID, toAccountID: UUID?, categoryID: UUID?, note: String, details: String
+
+        init(_ entry: EntryTemplate) {
+            (kind, amount, fee, accountID) = (entry.kind, entry.amount.paise, entry.fee.paise, entry.accountID)
+            (toAccountID, categoryID, note, details) = (entry.toAccountID, entry.categoryID, entry.note, entry.details)
+        }
+    }
+    struct RepeatRow: Codable { let id: UUID, createdAt: Date, frequency: Frequency, start: Int, doneThrough: Int, entry: TemplateRow }
+    struct StarRow: Codable { let id: UUID, addedAt: Date, entry: TemplateRow }
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
     }
@@ -114,6 +127,7 @@ private struct BackupFile: Codable {
     let format: String, version: Int, madeAt: Date
     let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
     let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?, bills: [BillRow]?
+    let repeats: [RepeatRow]?, stars: [StarRow]?
 
     init(_ backup: Backup) {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
@@ -132,7 +146,7 @@ private struct BackupFile: Codable {
                      accountID: $0.accountID, toAccountID: $0.toAccountID, categoryID: $0.categoryID, note: $0.note, details: $0.details,
                      fromCheckpointID: $0.fromChoice?.checkpointID, isInFromFigure: $0.fromChoice?.isIncluded ?? false,
                      toCheckpointID: $0.toChoice?.checkpointID, isInToFigure: $0.toChoice?.isIncluded ?? false,
-                     emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, isImported: $0.isImported)
+                     emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, repeatID: $0.repeatID, isImported: $0.isImported)
         }
         categories = backup.categories.map {
             CategoryRow(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
@@ -143,6 +157,10 @@ private struct BackupFile: Codable {
                        details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported)
         }
         bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
+        repeats = backup.repeats.map {
+            RepeatRow(id: $0.id, createdAt: $0.createdAt, frequency: $0.frequency, start: $0.start.stored, doneThrough: $0.doneThrough.stored, entry: TemplateRow($0.entry))
+        }
+        stars = backup.stars.map { StarRow(id: $0.id, addedAt: $0.addedAt, entry: TemplateRow($0.entry)) }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
         rewards = backup.rewards.map { RewardRow(days: $0.days, streakStart: $0.streakStart.stored) }
@@ -167,7 +185,7 @@ private extension Backup {
                         accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID, note: row.note, details: row.details,
                         fromChoice: row.fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFromFigure) },
                         toChoice: row.toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInToFigure) },
-                        emi: row.emiPlanID.map { EMILink(planID: $0, number: row.emiNumber) }, isImported: row.isImported)
+                        emi: row.emiPlanID.map { EMILink(planID: $0, number: row.emiNumber) }, repeatID: row.repeatID, isImported: row.isImported)
         }
         categories = file.categories.map {
             MoneyCategory(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
@@ -182,16 +200,22 @@ private extension Backup {
         billAnswers = try (file.bills ?? []).map {
             BillAnswer(cardID: $0.cardID, month: try month($0.month), amount: try $0.amount.map(money), dueDay: try $0.dueDay.map(day), isPaid: $0.isPaid)
         }
+        repeats = try (file.repeats ?? []).map {
+            RepeatRule(id: $0.id, createdAt: $0.createdAt, entry: try template($0.entry), frequency: $0.frequency, start: try day($0.start), doneThrough: try day($0.doneThrough))
+        }
+        stars = try (file.stars ?? []).map { Star(id: $0.id, addedAt: $0.addedAt, entry: try template($0.entry)) }
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
         noSpendDays = try file.noSpendDays.map(day)
         rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
 
-        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id), billAnswers.map(\.id)] {
+        for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id), billAnswers.map(\.id),
+                    repeats.map(\.id), stars.map(\.id)] {
             guard Set(ids).count == ids.count else { throw BackupError.damaged }
         }
         let known = Set(accounts.map(\.id))
         guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }),
-              plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }) else { throw BackupError.damaged }
+              plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }),
+              repeats.allSatisfy({ known.contains($0.entry.accountID) && ($0.entry.toAccountID.map(known.contains) ?? true) }) else { throw BackupError.damaged }
     }
 }
 
@@ -199,6 +223,11 @@ private extension Backup {
 private func money(_ paise: Int64) throws -> Money {
     guard paise.magnitude <= 10_000_000_000_000_000 else { throw BackupError.damaged }
     return Money(paise: paise)
+}
+
+private func template(_ row: BackupFile.TemplateRow) throws -> EntryTemplate {
+    EntryTemplate(kind: row.kind, amount: try money(row.amount), fee: try money(row.fee), accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID,
+                  note: row.note, details: row.details)
 }
 
 private func billDays(_ statement: Int?, _ due: Int?, since: Int?) throws -> BillDays? {

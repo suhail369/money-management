@@ -45,7 +45,7 @@ extension Ledger {
     }
 
     /// Instalments due later in the same month as `day`, in all categories or only these.
-    public func emiStillDue(after day: Day, in categoryIDs: Set<UUID>? = nil) -> Money {
+    func emiStillDue(after day: Day, in categoryIDs: Set<UUID>? = nil) -> Money {
         plans.filter { (accountsByID[$0.cardID]?.owner ?? .mine) == .mine }
             .filter { plan in categoryIDs.map { ids in plan.categoryID.map(ids.contains) ?? false } ?? true }
             .flatMap { plan in

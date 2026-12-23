@@ -25,6 +25,8 @@ enum Page: Hashable {
     case bill(UUID)
     case billDays
     case reminders
+    /// Every repeating entry.
+    case repeats
     case lock
     case gallery
 }
@@ -39,6 +41,9 @@ enum SheetPage: Identifiable, Hashable {
     case billDays(cardID: UUID)
     case category(MoneyCategory, isNew: Bool)
     case entry(EntryDraft, isNew: Bool)
+    /// Makes an entry that is there already repeat.
+    case repeatEntry(LedgerEntry)
+    case changeRepeat(RepeatRule)
     /// Nil for the monthly total.
     case budget(categoryID: UUID?)
 
@@ -59,6 +64,8 @@ final class Router {
     var sheet: SheetPage?
     /// The entry whose details float over the screen.
     var opened: LedgerEntry?
+    /// The same for a repeating entry.
+    var openedRepeat: RepeatRule?
     /// The backup file that was picked, shown over the screen.
     var found: FoundBackup?
     var message: Message?

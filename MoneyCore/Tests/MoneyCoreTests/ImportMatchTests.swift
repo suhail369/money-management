@@ -8,8 +8,9 @@ private struct App {
     var categories: [MoneyCategory] = []
     var entries: [LedgerEntry] = []
     var plans: [EMIPlan] = []
+    var repeats: [RepeatRule] = []
 
-    var ledger: Ledger { Ledger(accounts: accounts, entries: entries, plans: plans) }
+    var ledger: Ledger { Ledger(accounts: accounts, entries: entries, plans: plans, repeats: repeats) }
     var tree: CategoryTree { CategoryTree(categories) }
 
     func match(_ file: MoneyManagerFile) -> ImportMatch { ImportMatch(file: file, ledger: ledger, categories: tree) }
@@ -261,5 +262,30 @@ private struct App {
         app.entries = app.entries.filter { $0.emi == nil } + [purchase]
         let changes = try app.bringIn(Self.history)
         #expect(changes == ImportChanges(unchanged: Self.history.count))
+    }
+
+    // MARK: Repeating entries
+
+    @Test func whatTheAppAddedByItselfIsAlreadyHere() throws {
+        var app = App()
+        let rows = [OldExport.row("Flat rent", "12000", on: Day(2026, 12, 2)), OldExport.row("Lunch", on: Day(2026, 12, 9))]
+        try app.bringIn(rows)
+        let rule = RepeatRule(repeating: try #require(app.entry("Flat rent")), RepeatTerms(.weekly), today: Day(2026, 12, 2))
+        app.repeats = [rule]
+        app.entries += rule.entries(through: Day(2026, 12, 16))
+
+        // Money Manager added 9 and 16 Dec too, under another name, and one that only it knows.
+        let more = rows + [
+            OldExport.row("Rent", "12000", on: Day(2026, 12, 9)), OldExport.row("Flat rent", "12000", on: Day(2026, 12, 16)),
+            OldExport.row("Flat rent", "12000", on: Day(2026, 12, 16), hour: 18), OldExport.row("Flat rent", "12500", on: Day(2026, 12, 9)),
+            OldExport.row("Flat rent", "12000", on: Day(2026, 12, 9), account: "Cash"), OldExport.row("Back", "12000", on: Day(2026, 12, 9), kind: "Income"),
+        ]
+        let changes = try app.bringIn(more)
+        // One each. The second on 16 Dec, the other amount, account and kind are new.
+        #expect(changes.added == 4 && changes.unchanged == 4 && changes.gone == 0)
+        #expect(app.entries.filter { $0.repeatID != nil }.count == 2)
+        #expect(app.entries.filter { $0.day == Day(2026, 12, 16) }.count == 2)
+        // And again without a change.
+        #expect(try app.bringIn(more).isEmpty)
     }
 }

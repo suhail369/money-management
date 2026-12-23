@@ -53,7 +53,7 @@ import Testing
 
 @Suite struct BudgetTests {
     func report(_ spent: Int64, emi: Money = .zero, day: Int, budget: Int64 = 80_000) -> BudgetReport? {
-        BudgetReport(budget: Money(rupees: budget), spent: Money(rupees: spent), emiStillDue: emi, today: Day(2026, 12, day))
+        BudgetReport(budget: Money(rupees: budget), spent: Money(rupees: spent), stillDue: emi, today: Day(2026, 12, day))
     }
 
     @Test func highAlertNearTheLimit() throws {

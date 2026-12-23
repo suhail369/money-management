@@ -69,8 +69,9 @@ struct EntriesView: View {
     @ViewBuilder private var content: some View {
         switch look {
         case .days:
-            let days = store.ledger.days(in: month)
+            let days = store.ledger.days(in: month), coming = store.ledger.stillToCome(after: store.today)
             totals(days)
+            if month == store.today.inMonth, coming.count > 0 { ComingLine(coming: coming).padding(.horizontal, Self.margin).padding(.bottom, 6) }
             if days.isEmpty {
                 Text("Nothing in \(month.title)").textStyle(.body).foregroundStyle(Color.textSecondary)
                     .frame(maxWidth: .infinity).padding(.top, 60)
@@ -158,7 +159,8 @@ struct EntryLine: View {
         Button { router.open(entry, in: store.ledger) } label: {
             EntryRow(icon: category.map { .emoji(store.categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color),
                      title: entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note,
-                     subtitle: subtitle(entry.note.isEmpty || category.map { .category($0.id) } == topic ? nil : category?.name), amount: shown.amount, kind: shown.kind)
+                     subtitle: subtitle(entry.note.isEmpty || category.map { .category($0.id) } == topic ? nil : category?.name), amount: shown.amount, kind: shown.kind,
+                     repeats: store.ledger.isRepeating(entry))
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the details")

@@ -48,6 +48,10 @@ import Testing
         (phone.amount, phone.accountID, phone.categoryID, phone.note, phone.details) = (Money(rupees: 60_000), card.id, shopping.id, "Phone", "Blue one")
         phone.emi = EMITerms(count: 12, instalment: Money(rupees: 5_415), firstDay: Day(2026, 12, 5))
         try store.save(store.plan(from: phone))
+        var gym = EntryDraft(kind: .expense, day: Day(2026, 12, 9))
+        (gym.amount, gym.accountID, gym.categoryID, gym.note, gym.details) = (Money(rupees: 900), bank.id, food.id, "Gym", "Yearly plan")
+        try store.save(store.entry(from: gym), repeating: RepeatTerms(.twoWeekly))
+        try store.star(EntryTemplate(store.entry(from: gym)))
         clock.now += 60
         try store.confirm(.account(bank.id), amount: Money(rupees: 7_000), pending: [])
         try store.confirm(.account(card.id), amount: Money(rupees: 69_000), pending: [ReviewItem.ID(entryID: phone.id, side: .from)])
@@ -74,8 +78,10 @@ import Testing
             #expect(copy.ledger.accounts == store.ledger.accounts)
             #expect(copy.ledger.groups == store.ledger.groups)
             #expect(Set(copy.ledger.entries) == Set(store.ledger.entries))
-            #expect(copy.ledger.entries.count == 3)
+            #expect(copy.ledger.entries.count == 4)
             #expect(copy.ledger.plans == store.ledger.plans)
+            #expect(copy.ledger.repeats == store.ledger.repeats && copy.ledger.repeats.first?.next == Day(2027, 1, 6))
+            #expect(copy.stars == store.stars && copy.stars.first?.entry.note == "Gym")
             #expect(copy.ledger.plans.first?.choice?.isIncluded == false && copy.ledger.plans.first?.details == "Blue one")
             #expect(copy.ledger.creditLine(.account(card.id), on: today) == store.ledger.creditLine(.account(card.id), on: today))
             #expect(Set(copy.ledger.checkpoints) == Set(store.ledger.checkpoints))
@@ -143,7 +149,7 @@ import Testing
         #expect(store.backup().summary == Backup.Summary(accounts: 0, entries: 0, categories: 0, firstDay: nil, lastDay: nil))
         try fill(store)
         try store.save(LedgerEntry(kind: .income, day: Day(2025, 4, 1), createdAt: clock.now, amount: Money(rupees: 1), accountID: bank.id))
-        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 4, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
+        #expect(store.backup().summary == Backup.Summary(accounts: 4, entries: 5, categories: 3, firstDay: Day(2025, 4, 1), lastDay: today))
         #expect(store.backup().madeAt == clock.now)
     }
 

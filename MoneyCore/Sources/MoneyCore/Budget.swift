@@ -6,7 +6,8 @@ public struct BudgetReport: Hashable, Sendable {
 
     public let budget: Money
     public let spent: Money
-    public let emiStillDue: Money
+    /// Instalments and repeating entries later this month.
+    public let stillDue: Money
     /// Days after today in this month.
     public let daysLeft: Int
     public let level: Level
@@ -14,16 +15,16 @@ public struct BudgetReport: Hashable, Sendable {
     public let elapsed: Double
 
     /// Nil when there is no budget to measure against.
-    public init?(budget: Money, spent: Money, emiStillDue: Money = .zero, today: Day) {
+    public init?(budget: Money, spent: Money, stillDue: Money = .zero, today: Day) {
         guard budget > .zero else { return nil }
         self.budget = budget
         self.spent = spent
-        self.emiStillDue = emiStillDue
+        self.stillDue = stillDue
         let monthDays = today.inMonth.dayCount
         daysLeft = monthDays - today.day
         elapsed = Double(today.day) / Double(monthDays)
 
-        let committed = (spent + emiStillDue).paise
+        let committed = (spent + stillDue).paise
         if committed * 10 >= budget.paise * 9 {
             level = .highAlert
         } else if committed * 2 >= budget.paise, committed * Int64(monthDays) > budget.paise * Int64(today.day) {
@@ -34,7 +35,7 @@ public struct BudgetReport: Hashable, Sendable {
     }
 
     /// Negative when over budget.
-    public var left: Money { budget - spent - emiStillDue }
+    public var left: Money { budget - spent - stillDue }
 
     /// More money back than spent still shows as nothing spent.
     public var percent: Int { max(0, Int(spent.paise * 100 / budget.paise)) }
@@ -102,7 +103,7 @@ public struct BudgetOverview: Hashable, Sendable {
             let ids = Set(inside.map(\.id)).union([category.id])
             let spent = ids.compactMap { spending.byCategory[$0] }.sum()
             let report = plan.amount(category.id, in: month).flatMap {
-                BudgetReport(budget: $0, spent: spent, emiStillDue: ledger.emiStillDue(after: today, in: ids), today: today)
+                BudgetReport(budget: $0, spent: spent, stillDue: ledger.stillDue(after: today, in: ids), today: today)
             }
             return Line(id: category.id, spent: spent, report: report, inside: inside)
         }
@@ -110,7 +111,7 @@ public struct BudgetOverview: Hashable, Sendable {
             line(main, inside: categories.subcategories(of: main.id).map { line($0, inside: []) })
         }
         total = plan.amount(in: month).flatMap {
-            BudgetReport(budget: $0, spent: spending.total, emiStillDue: ledger.emiStillDue(after: today), today: today)
+            BudgetReport(budget: $0, spent: spending.total, stillDue: ledger.stillDue(after: today), today: today)
         }
         withoutCategory = spending.total - lines.map(\.spent).sum()
     }
