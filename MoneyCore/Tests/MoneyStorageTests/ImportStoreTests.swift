@@ -17,7 +17,7 @@ import Testing
         (46399.5, "Blue Card CC", "🏠 Home", "Fridge (3/3)", "1000", "Exp."),
     ]
 
-    func file(_ rows: [Row] = rows) throws -> MoneyManagerFile {
+    static func file(_ rows: [Row] = rows) throws -> MoneyManagerFile {
         let titles = ["Period", "Accounts", "Category", "Note", "INR", "Income/Expense"]
         func text(_ value: String, _ cell: String) -> String { "<c r=\"\(cell)\" t=\"inlineStr\"><is><t>\(value)</t></is></c>" }
         let lines = rows.enumerated().map { index, row in
@@ -33,7 +33,7 @@ import Testing
 
     @discardableResult
     func bringIn(_ rows: [Row] = rows, to store: MoneyStore) throws -> ImportChanges {
-        let match = ImportMatch(file: try file(rows), ledger: store.ledger, categories: store.categories)
+        let match = ImportMatch(file: try Self.file(rows), ledger: store.ledger, categories: store.categories)
         let changes = match.changes(to: store.ledger, categories: store.categories, today: store.today)
         try store.apply(changes)
         return changes

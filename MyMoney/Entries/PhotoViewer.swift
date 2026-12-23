@@ -59,9 +59,9 @@ struct PhotoViewer: View {
         router.attempt {
             let undo = store.undo(of: entry.id), old = entry
             router.opened = try store.removePhoto(shown, from: entry.id)
-            router.say("Photo removed") { [router] in
+            router.say("Photo removed") { [store, router] in
                 router.attempt {
-                    try undo()
+                    try store.send(undo)
                     if router.opened?.id == old.id { router.opened = old }
                 }
             }

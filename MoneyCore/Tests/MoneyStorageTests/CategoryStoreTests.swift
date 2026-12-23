@@ -44,8 +44,8 @@ import Testing
                 let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self])
                 let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
                 let context = ModelContext(container)
-                context.insert(AccountRecord(bank, order: 0))
-                context.insert(CheckpointRecord(Checkpoint(target: .account(bank.id), day: today, at: today.date(), amount: Money(rupees: 500))))
+                context.insert(AccountRecord(bank))
+                context.insert(CheckpointRecord(Confirmation(checkpoint: Checkpoint(target: .account(bank.id), day: today, at: today.date(), amount: Money(rupees: 500)), correction: nil)))
                 try context.save()
             }
             let store = try makeStore(url: url)
@@ -143,9 +143,9 @@ import Testing
     @Test func starterSetOnlyFillsAnEmptyList() throws {
         let store = try makeStore()
         try store.addStarterCategories()
-        #expect(store.categories.all.count == MoneyCategory.starters.count)
-        #expect(store.categories.main(.expense).map(\.name) == CategoryTree(MoneyCategory.starters).main(.expense).map(\.name))
+        #expect(store.categories.all.count == MoneyCategory.starters().count)
+        #expect(store.categories.main(.expense).map(\.name) == CategoryTree(MoneyCategory.starters()).main(.expense).map(\.name))
         try store.addStarterCategories()
-        #expect(store.categories.all.count == MoneyCategory.starters.count)
+        #expect(store.categories.all.count == MoneyCategory.starters().count)
     }
 }

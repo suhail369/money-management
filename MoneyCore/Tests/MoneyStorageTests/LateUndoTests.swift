@@ -25,8 +25,8 @@ import Testing
     }
 
     /// Nothing came back, and the app can still be backed up.
-    func expectRefused(_ store: MoneyStore, _ undo: @MainActor () throws -> Void) throws {
-        #expect(throws: StoreError.accountGone) { try undo() }
+    func expectRefused(_ store: MoneyStore, _ undo: Undo) throws {
+        #expect(throws: StoreError.accountGone) { try store.send(undo) }
         #expect(store.ledger.activity.isEmpty && store.ledger.repeats.isEmpty && store.ledger.billAnswers.isEmpty)
         #expect(try Backup(data: store.backup().data()) == store.backup())
     }
@@ -105,10 +105,24 @@ import Testing
         try store.stopRepeat(rent.id)
         try store.delete(categoryID: food.id)
 
-        for undo in undos { try undo() }
+        for undo in undos { try store.send(undo) }
         #expect(store.ledger.activity.count == 4 && store.ledger.activity.allSatisfy { $0.categoryID == nil })
         #expect(store.ledger.plans.map(\.categoryID) == [nil])
         #expect(store.ledger.repeats.map(\.entry.categoryID) == [nil])
         #expect(try Backup(data: store.backup().data()) == store.backup())
+    }
+
+    /// An instalment that came back alone is the same one when its EMI comes back too.
+    @Test func anInstalmentIsNeverThereTwice() throws {
+        let store = try makeStore()
+        var draft = draft(card)
+        draft.emi = EMITerms(count: 6, firstDay: today)
+        try store.save(store.plan(from: draft))
+        let instalment = try #require(store.ledger.entries.first), undoInstalment = store.undo(of: instalment.id), undoPlan = store.undo(of: draft.id)
+        try store.delete(entryID: draft.id)
+        try store.send(undoInstalment)
+        #expect(store.ledger.entries.map(\.emi) == [nil])
+        try store.send(undoPlan)
+        #expect(store.ledger.entries == [instalment] && store.ledger.plans.count == 1)
     }
 }

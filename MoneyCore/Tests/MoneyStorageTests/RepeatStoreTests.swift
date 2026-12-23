@@ -129,7 +129,7 @@ import Testing
         let entry = try add(draft(), to: store), undo = store.undo(of: entry.id)
         try store.delete(entryID: entry.id)
         #expect(store.ledger.entries.isEmpty && store.ledger.repeats.count == 1)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries == [entry] && store.ledger.repeats.count == 1)
     }
 
@@ -139,7 +139,7 @@ import Testing
         let store = try makeStore()
         let draft = draft(), undo = store.undo(of: draft.id)
         try add(draft, to: store)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries.isEmpty && store.ledger.repeats.isEmpty)
     }
 
@@ -150,7 +150,7 @@ import Testing
         let rule = RepeatRule(repeating: entry, RepeatTerms(.monthly), today: today), undo = store.undo(ofRepeat: rule.id)
         try store.save(rule)
         #expect(store.ledger.repeats == [rule] && rule.next == Day(2026, 12, 30))
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.repeats.isEmpty && store.ledger.entries == [entry])
     }
 
@@ -168,7 +168,7 @@ import Testing
         #expect(days(store) == [Day(2026, 12, 30), Day(2027, 1, 10), Day(2027, 2, 10)])
         #expect(store.ledger.entries.filter { $0.accountID == cash.id }.map(\.amount) == [Money(rupees: 13_000), Money(rupees: 13_000)])
         #expect(store.ledger.entries.filter { $0.accountID == bank.id }.count == 2)
-        try undo()
+        try store.send(undo)
         // As it was, and it has added what it would have added meanwhile.
         let back = try #require(store.ledger.repeats.first)
         #expect(back.entry == old.entry && back.frequency == old.frequency && back.start == old.start && back.doneThrough == store.today)
@@ -198,7 +198,7 @@ import Testing
         let undo = store.undo(ofRepeat: entry.id), rule = store.ledger.repeats
         try store.stopRepeat(entry.id)
         #expect(store.ledger.repeats.isEmpty && store.ledger.entries.count == 2)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.repeats == rule)
 
         try store.stopRepeat(entry.id)
@@ -214,7 +214,7 @@ import Testing
         let entry = try add(draft(20, .daily), to: store), undo = store.undo(ofRepeat: entry.id)
         try store.stopRepeat(entry.id)
         go(to: today.adding(days: 2), store)
-        try undo()
+        try store.send(undo)
         #expect(days(store) == [today.adding(days: 1), today.adding(days: 2)])
         #expect(try days(open(container)) == days(store))
     }

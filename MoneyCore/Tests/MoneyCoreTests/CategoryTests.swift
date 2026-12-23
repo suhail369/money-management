@@ -72,7 +72,7 @@ import Testing
     }
 
     @Test func starterSetIsUsable() {
-        let starters = MoneyCategory.starters
+        let starters = MoneyCategory.starters()
         let tree = CategoryTree(starters)
         #expect(!tree.main(.expense).isEmpty && !tree.main(.income).isEmpty)
         for category in starters {

@@ -64,7 +64,7 @@ import Testing
     @Test(arguments: [true, false]) func undoBringsAllOfItBack(moves: Bool) throws {
         let container = try MoneyStore.container(at: nil), store = try makeStore(container), before = store.backup()
         let undo = try store.delete(accountID: red.id, moves ? .movingEntries(to: blue.id) : .withEntries)
-        try undo()
+        try store.send(undo)
         for store in [store, try open(container)] {
             var now = store.backup()
             now.madeAt = before.madeAt
@@ -79,7 +79,7 @@ import Testing
         let store = try makeStore(MoneyStore.container(at: nil))
         let undo = try store.delete(accountID: red.id, .withEntries)
         try store.save(Account(name: "Green Card", group: .creditCard), figure: nil)
-        #expect(throws: StoreError.changedSince) { try undo() }
+        #expect(throws: StoreError.changedSince) { try store.send(undo) }
         #expect(store.ledger.accounts.map(\.name) == ["Main Bank", "Blue Card", "Green Card"])
     }
 
@@ -109,9 +109,9 @@ import Testing
             LedgerEntry(kind: .expense, day: today.adding(days: -$0 / 10), createdAt: clock.now, amount: Money(paise: Int64($0 + 1)), accountID: red.id, note: "Note \($0)")
         })
         let watch = ContinuousClock()
-        var undo: (@MainActor () throws -> Void)?
+        var undo: Undo?
         let deleting = try watch.measure { undo = try store.delete(accountID: red.id, moves ? .movingEntries(to: blue.id) : .withEntries) }
-        let undoing = try watch.measure { try undo?() }
+        let undoing = try watch.measure { try store.send(#require(undo)) }
         #expect(deleting < .seconds(3), "\(deleting)")
         #expect(undoing < .seconds(6), "\(undoing)")
         #expect(store.ledger.entries.count(where: { $0.accountID == red.id }) > 5_000)

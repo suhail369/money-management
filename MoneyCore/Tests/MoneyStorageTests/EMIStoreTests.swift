@@ -101,7 +101,7 @@ import Testing
         #expect(try open(container).ledger.plans.isEmpty)
 
         try store.save(store.plan(from: changed))
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries == [purchase] && store.ledger.plans.isEmpty)
     }
 
@@ -144,7 +144,7 @@ import Testing
         #expect(left(store) == Money(rupees: 80_000))
         #expect(try open(container).ledger.entries == [lunch])
 
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.plans == [plan] && Set(store.ledger.entries) == before)
         #expect(try open(container).ledger.plans == [plan])
     }
@@ -173,7 +173,7 @@ import Testing
         restored.refreshToday()
         #expect(numbers(restored) == [1, 3, 4])
 
-        try undo()
+        try store.send(undo)
         #expect(numbers(store) == [1, 2, 3])
         store.refreshToday()
         #expect(numbers(store) == [1, 2, 3, 4])
@@ -190,7 +190,7 @@ import Testing
         try store.save(store.entry(from: change))
         let before = store.ledger.entries, undo = store.undo(of: plan.id)
         try store.delete(entryID: plan.id)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries == before && store.ledger.plans == [plan])
         #expect(try open(container).ledger.entries == before)
     }
@@ -202,7 +202,7 @@ import Testing
         let first = try #require(store.ledger.entries.first), undo = store.undo(of: first.id)
         try store.delete(entryID: first.id)
         try store.delete(entryID: plan.id)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries.map(\.emi) == [nil] && store.ledger.entries.map(\.amount) == [first.amount])
     }
 
@@ -211,7 +211,7 @@ import Testing
         let plan = try store.plan(from: draft())
         let undo = store.undo(of: plan.id)
         try store.save(plan)
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.plans.isEmpty && store.ledger.entries.isEmpty)
     }
 

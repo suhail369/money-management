@@ -31,22 +31,45 @@ extension Backup {
             let extra = mine.first { !theirs.contains($0) }, missing = theirs.first { !mine.contains($0) }
             return "\(name): \(extra.map { "\($0)" } ?? "-") instead of \(missing.map { "\($0)" } ?? "-, or only another order")"
         }
-        let parts = [first("accounts", \.accounts), first("groups", \.groups), first("checkpoints", \.checkpoints), first("entries", \.entries), first("categories", \.categories),
-                     first("plans", \.plans), first("bills", \.billAnswers), first("repeats", \.repeats), first("stars", \.stars), first("budgets", \.budgets),
-                     first("no-spend days", \.noSpendDays), first("rewards", \.rewards), corrections == other.corrections ? nil : "corrections"]
+        let parts = [first("accounts", \.state.accounts), first("groups", \.state.groups), first("checkpoints", \.state.checkpoints), first("entries", \.state.entries), first("categories", \.state.categories),
+                     first("plans", \.state.plans), first("bills", \.state.billAnswers), first("repeats", \.state.repeats), first("stars", \.state.stars), first("budgets", \.state.budgets),
+                     first("no-spend days", \.state.noSpendDays), first("rewards", \.state.rewards), state.corrections == other.state.corrections ? nil : "corrections"]
         return parts.compactMap(\.self).joined(separator: "; ")
     }
 }
 
-/// Uses the store like a very busy person would: adds, changes and deletes anything, lets days pass, kills the app, restores old backups
-/// and taps Undo late. The seed decides everything, so a run that breaks a rule can be repeated exactly.
+/// A disk that fills up, and an app that is killed while it saves.
+@MainActor final class Trouble {
+    enum Kind: CaseIterable { case full, killedBefore, killedAfter }
+    struct DiskFull: Error {}
+    struct Killed: Error {}
+
+    /// What happens to the next save.
+    var next: Kind? { didSet { if next != nil { struck = nil } } }
+    private(set) var struck: Kind?
+
+    func commit(_ context: ModelContext) throws {
+        defer { (struck, next) = (next, nil) }
+        switch next {
+        case nil: try context.save()
+        case .full: throw DiskFull()
+        case .killedBefore: throw Killed()
+        case .killedAfter:
+            try context.save()
+            throw Killed()
+        }
+    }
+}
+
+/// Uses the store like a very busy person would: adds, changes and deletes anything, imports, lets days pass, kills the app, fills the disk,
+/// restores old backups and taps Undo late. The seed decides everything, so a run that breaks a rule can be repeated exactly.
 @MainActor final class World {
     enum Act: String, CaseIterable {
         case addAccount, changeAccount, hideAccount, takeOffHome, orderAccounts, deleteAccount, shareLimit, confirm
         case setBillDays, answerBill, payBill
         case addCategory, changeCategory, orderCategories, deleteCategory, setBudgets, answerNoSpend, seeRewards
         case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, star, unstar
-        case letTimePass, openAgain, keepBackup, restoreBackup, undo
+        case letTimePass, openAgain, keepBackup, restoreBackup, undo, bringIn, removeImport
 
         /// How often it happens, compared with the others.
         var weight: Int {
@@ -58,15 +81,15 @@ extension Backup {
             case .buyOnEMI: 5
             case .addRepeating, .payBill, .openAgain: 4
             case .answerBill, .addCategory, .deleteCategory, .setBillDays, .changeAccount, .shareLimit: 3
-            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .star, .keepBackup: 2
-            case .orderCategories, .seeRewards, .unstar, .restoreBackup: 1
+            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .star, .keepBackup, .bringIn: 2
+            case .orderCategories, .seeRewards, .unstar, .restoreBackup, .removeImport: 1
             }
         }
         static let all = allCases.flatMap { Array(repeating: $0, count: $0.weight) }
     }
 
     /// What Undo would do, and what must be there again when it is tapped right away.
-    private struct Way { let back: @MainActor () throws -> Void, before: Backup, step: Int }
+    private struct Way { let back: Undo, before: Backup, step: Int }
 
     private(set) var store: MoneyStore
     private(set) var log: [String] = []
@@ -80,11 +103,20 @@ extension Backup {
     private let seed: UInt64
     private let clock = Clock(Day(2026, 11, 1), hour: 9)
     private let container: ModelContainer
+    private let trouble = Trouble()
+    /// The ones the store asks for.
+    private let ids: () -> UUID
 
     init(seed: UInt64) throws {
         (self.seed, random, container) = (seed, Seeded(seed), try MoneyStore.container(at: nil))
-        store = try MoneyStore(container: container, now: { [clock] in clock.now })
+        var others = Seeded(~seed)
+        ids = { others.id() }
+        store = try Self.open(container, trouble, clock, ids)
         for (name, kind) in [("Food", CategoryKind.expense), ("Fun", .expense), ("Pay", .income)] { try store.save(MoneyCategory(id: random.id(), name: name, kind: kind)) }
+    }
+
+    private static func open(_ container: ModelContainer, _ trouble: Trouble, _ clock: Clock, _ ids: @escaping () -> UUID) throws -> MoneyStore {
+        try MoneyStore(database: Database(container, commit: trouble.commit), photos: PhotoStore(container: container), now: { clock.now }, newID: ids)
     }
 
     /// Everything stored, without the moment it was read.
@@ -106,16 +138,37 @@ extension Backup {
         if Day(clock.now) != store.today { store.refreshToday() }
         let act = Act.all.randomElement(using: &random)!, before = contents
         log.append(act.rawValue)
+        // Not while something is brought back for a check, or while the app opens.
+        let isTrouble = chance(1...30) == 1 && act != .openAgain
+        if isTrouble { trouble.next = pick(Trouble.Kind.allCases) }
         do {
             if let back = try perform(act) { ways = ways.suffix(4) + [Way(back: back, before: before, step: log.count)] }
         } catch is StoreError {
             refused += 1
             log[log.count - 1] += " (refused)"
             if contents != before { fail("something changed although it was refused", number, contents.differences(from: before)) }
+        } catch is Trouble.DiskFull {
+            log[log.count - 1] += " (disk full)"
+            if contents != before { fail("something changed although it wasn't saved", number, contents.differences(from: before)) }
+            checkStored(number)
+        } catch is Trouble.Killed {
         } catch {
             fail("unexpected error: \(error)", number)
         }
+        trouble.next = nil
+        if isTrouble { getOver(number) }
         check(number)
+    }
+
+    private func getOver(_ step: Int) {
+        switch trouble.struck {
+        case nil: break
+        // Adding what is due says nothing when it fails. It is added the next time the app is opened or used.
+        case .full: store.refreshToday()
+        case .killedBefore, .killedAfter:
+            log[log.count - 1] += " (killed)"
+            do { try openAgain() } catch { fail("the app didn't open after it was killed: \(error)", step) }
+        }
     }
 
     private func fail(_ rule: String, _ step: Int, _ details: String = "") {
@@ -150,7 +203,7 @@ extension Backup {
     // MARK: Acts
 
     /// Returns what Undo would do, when the app offers it.
-    private func perform(_ act: Act) throws -> (@MainActor () throws -> Void)? {
+    private func perform(_ act: Act) throws -> Undo? {
         switch act {
         case .addAccount:
             let group = pick([AccountGroup.bank, .cash, .creditCard, .creditCard])!
@@ -195,12 +248,9 @@ extension Backup {
             guard let bill = pick(cards.compactMap { store.ledger.bills(of: $0.id, on: store.today)?.latest }) else { return nil }
             var payment = draft(.transfer)
             payment.toAccountID = bill.cardID
-            let entry = try store.entry(from: payment), closing = coin() ? bill : nil, back = store.undo(of: entry.id), answer = store.undo(of: bill)
+            let entry = try store.entry(from: payment), closing = coin() ? bill : nil, back = store.undo(ofPaying: entry, closing: closing)
             try store.save(entry, closing: closing)
-            return {
-                try back()
-                if closing != nil { try answer() }
-            }
+            return back
         case .addCategory:
             let parent = coin() ? pick(store.categories.all) : nil
             try store.save(MoneyCategory(id: random.id(), name: "Category \(chance(1...30))", kind: coin() ? .expense : .income, parentID: parent?.id, breaksStreak: coin()))
@@ -254,7 +304,7 @@ extension Backup {
         case .unstar:
             guard let star = pick(store.stars) else { return nil }
             try store.unstar(star.id)
-            return { [self] in try store.save(star) }
+            return Undo(.starSaved(star))
         case .letTimePass:
             clock.now += Double(chance(1...40)) * 6 * 3_600
             store.refreshToday()
@@ -264,13 +314,26 @@ extension Backup {
         case .undo:
             guard !ways.isEmpty else { return nil }
             let way = ways.remove(at: coin() ? ways.count - 1 : chance(0...ways.count - 1))
-            try way.back()
+            try store.send(way.back)
             if way.step == log.count - 1, contents != way.before { fail("Undo didn't bring back exactly what was there", log.count, contents.differences(from: way.before)) }
+        case .bringIn:
+            guard let file = try? ImportStoreTests.file(some(Self.rows)) else { return nil }
+            let match = ImportMatch(file: file, ledger: store.ledger, categories: store.categories)
+            try store.apply(match.changes(to: store.ledger, categories: store.categories, today: store.today, newID: ids))
+        case .removeImport:
+            try store.removeImported()
+            if store.importedCount > 0 { fail("something imported is left", log.count) }
         }
         return nil
     }
 
-    private func save(_ draft: EntryDraft) throws -> (@MainActor () throws -> Void)? {
+    /// Money Manager's own entries. Every import has some of them.
+    private static let rows: [ImportStoreTests.Row] = (0..<24).map { number in
+        let date = 46_325.5 + Double(number * 2), account = ["Main Bank", "Blue Card CC", "Cash"][number % 3]
+        return (date, account, ["🍜 Food", "🏠 Home", "💰 Salary"][number % 5 % 3], "Old \(number % 7)", "\(100 + number)", number % 5 % 3 == 2 ? "Income" : "Exp.")
+    } + (1...4).map { (46_330.5 + [0, 30, 61, 92][$0 - 1], "Blue Card CC", "🏠 Home", "Fridge (\($0)/4)", "1000", "Exp.") }
+
+    private func save(_ draft: EntryDraft) throws -> Undo {
         let back = store.undo(of: draft.id)
         if draft.emi == nil { try store.save(store.entry(from: draft)) } else { try store.save(store.plan(from: draft)) }
         return back
@@ -279,10 +342,18 @@ extension Backup {
     /// The app was closed or killed. Undo is gone with it.
     private func openAgain() throws {
         ways = []
-        store = try MoneyStore(container: container, now: { [clock] in clock.now })
+        store = try Self.open(container, trouble, clock, ids)
     }
 
     // MARK: Rules
+
+    /// The screen never shows something that isn't stored.
+    private func checkStored(_ step: Int) {
+        do {
+            let stored = try Database(container).load()
+            if store.state != stored { fail("what is shown isn't what is stored", step, contents.differences(from: Backup(madeAt: .distantPast, state: stored))) }
+        } catch { fail("what is stored can't be read: \(error)", step) }
+    }
 
     private func check(_ step: Int) {
         let ledger = store.ledger, accounts = Set(ledger.accounts.map(\.id)), categories = Set(store.categories.all.map(\.id))
@@ -295,10 +366,7 @@ extension Backup {
         for ids in [ledger.activity.map(\.id), ledger.accounts.map(\.id), ledger.checkpoints.map(\.id), store.categories.all.map(\.id), store.stars.map(\.id)] where Set(ids).count != ids.count { fail("two things have one ID", step) }
         if ledger.entries.contains(where: { $0.emi.map { ledger.plan($0.planID) == nil } ?? false }) { fail("an instalment has no EMI", step) }
         do {
-            if step % 10 == 0 {
-                let again = try MoneyStore(container: container, now: { [clock] in clock.now }).backup(), shown = store.backup()
-                if shown != again { fail("what is shown isn't what is stored", step, shown.differences(from: again)) }
-            }
+            if step % 10 == 0 { checkStored(step) }
             if step % 25 == 0 {
                 let backup = store.backup(), other = try MoneyStore(container: MoneyStore.container(at: nil), now: { [clock] in clock.now })
                 try other.restore(Backup(data: backup.data()))

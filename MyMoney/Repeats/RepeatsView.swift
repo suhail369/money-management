@@ -127,7 +127,7 @@ struct RepeatDetail: View {
         router.attempt {
             let undo = store.undo(ofRepeat: rule.id)
             try store.stopRepeat(rule.id)
-            router.say("Stopped. Earlier ones stay.") { router.attempt(undo) }
+            router.say("Stopped. Earlier ones stay.") { router.attempt { try store.send(undo) } }
         }
     }
 }

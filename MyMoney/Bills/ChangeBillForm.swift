@@ -41,6 +41,6 @@ struct ChangeBillForm: View {
         answer.dueDay = Day(date) == usual ? nil : Day(date)
         let undo = store.undo(of: bill)
         try store.save(answer)
-        router.say("Bill changed") { router.attempt(undo) }
+        router.say("Bill changed") { router.attempt { try store.send(undo) } }
     }
 }

@@ -59,6 +59,6 @@ struct RepeatEntryForm: View {
     private func save(_ terms: RepeatTerms) throws {
         let rule = rule(terms), undo = store.undo(ofRepeat: rule.id)
         try store.save(rule)
-        router.say("Next one: \(rule.next.title(today: store.today))") { router.attempt(undo) }
+        router.say("Next one: \(rule.next.title(today: store.today))") { router.attempt { try store.send(undo) } }
     }
 }

@@ -51,7 +51,7 @@ public struct CategoryTree: Equatable, Sendable {
 
 extension MoneyCategory {
     /// Common categories to begin with. The user can change or delete each one.
-    public static var starters: [MoneyCategory] {
+    public static func starters(newID: () -> UUID = { UUID() }) -> [MoneyCategory] {
         typealias Line = (emoji: String, name: String)
         let expenses: [(Line, [Line])] = [
             (("🍔", "Food"), [("🛒", "Groceries"), ("🍽️", "Eating out")]),
@@ -65,10 +65,10 @@ extension MoneyCategory {
         ]
         let income: [Line] = [("💰", "Salary"), ("🏦", "Interest"), ("🎁", "Gift")]
         return expenses.flatMap { main, subcategories in
-            let parent = MoneyCategory(name: main.name, emoji: main.emoji, breaksStreak: StreakDefault.breaksStreak(main.name))
+            let parent = MoneyCategory(id: newID(), name: main.name, emoji: main.emoji, breaksStreak: StreakDefault.breaksStreak(main.name))
             return [parent] + subcategories.map {
-                MoneyCategory(name: $0.name, emoji: $0.emoji, parentID: parent.id, breaksStreak: StreakDefault.breaksStreak($0.name, inside: parent))
+                MoneyCategory(id: newID(), name: $0.name, emoji: $0.emoji, parentID: parent.id, breaksStreak: StreakDefault.breaksStreak($0.name, inside: parent))
             }
-        } + income.map { MoneyCategory(name: $0.name, emoji: $0.emoji, kind: .income) }
+        } + income.map { MoneyCategory(id: newID(), name: $0.name, emoji: $0.emoji, kind: .income) }
     }
 }

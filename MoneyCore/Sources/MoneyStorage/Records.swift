@@ -5,7 +5,30 @@ import SwiftData
 // Shaped for iCloud: every field has a default, nothing is unique, and records point to each other by ID.
 // Amounts are whole paise. Days are stored as numbers such as 20261223, so they sort and never shift time zone.
 
-@Model final class AccountRecord {
+/// A record that holds one value of the state.
+protocol StoredRecord: PersistentModel {
+    associatedtype Value: Equatable
+    associatedtype Key: Hashable
+
+    init(_ value: Value)
+    func update(_ value: Value)
+    /// What makes it the same thing, even when everything else changed.
+    var key: Key { get }
+    static func key(of value: Value) -> Key
+    static func matching(_ key: Key) -> Predicate<Self>
+}
+
+/// One whose place the user chooses.
+protocol OrderedRecord: StoredRecord {
+    var id: UUID { get }
+    var order: Int { get set }
+}
+
+extension StoredRecord where Value: Identifiable, Key == Value.ID {
+    static func key(of value: Value) -> Key { value.id }
+}
+
+@Model final class AccountRecord: OrderedRecord {
     var id = UUID()
     var name = ""
     var group = AccountGroup.bank.rawValue
@@ -20,13 +43,14 @@ import SwiftData
     var dueDay = 0
     var billsSince = 0
 
-    init(_ account: Account, order: Int) {
+    init(_ account: Account) {
         id = account.id
-        self.order = order
         update(account)
     }
 
-    /// Everything the account form edits. Sharing a limit is changed only through the limit group.
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<AccountRecord> { #Predicate { $0.id == id } }
+
     func update(_ account: Account) {
         name = account.name
         group = account.group.rawValue
@@ -34,10 +58,9 @@ import SwiftData
         isHidden = account.isHidden
         isOffHome = account.isOffHome
         creditLimit = account.creditLimit.paise
-        set(account.billDays)
+        limitGroupID = account.limitGroupID
+        (statementDay, dueDay, billsSince) = (account.billDays?.statement ?? 0, account.billDays?.due ?? 0, account.billDays?.since.stored ?? 0)
     }
-
-    func set(_ days: BillDays?) { (statementDay, dueDay, billsSince) = (days?.statement ?? 0, days?.due ?? 0, days?.since.stored ?? 0) }
 
     var value: Account {
         Account(id: id, name: name, group: AccountGroup(rawValue: group) ?? .other, owner: Owner(rawValue: owner) ?? .mine,
@@ -46,21 +69,25 @@ import SwiftData
     }
 }
 
-@Model final class LimitGroupRecord {
+@Model final class LimitGroupRecord: StoredRecord {
     var id = UUID()
     var name = ""
     var limit: Int64 = 0
 
     init(_ group: LimitGroup) {
         id = group.id
-        name = group.name
-        limit = group.limit.paise
+        update(group)
     }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<LimitGroupRecord> { #Predicate { $0.id == id } }
+
+    func update(_ group: LimitGroup) { (name, limit) = (group.name, group.limit.paise) }
 
     var value: LimitGroup { LimitGroup(id: id, name: name, limit: Money(paise: limit)) }
 }
 
-@Model final class CheckpointRecord {
+@Model final class CheckpointRecord: StoredRecord {
     var id = UUID()
     var kind = ""
     var targetID = UUID()
@@ -70,21 +97,30 @@ import SwiftData
     /// How far the app's own figure was off, or nil the first time.
     var correction: Int64?
 
-    init(_ checkpoint: Checkpoint) {
-        id = checkpoint.id
-        (kind, targetID) = checkpoint.target.stored
-        day = checkpoint.day.stored
-        at = checkpoint.at
-        amount = checkpoint.amount.paise
+    init(_ figure: Confirmation) {
+        id = figure.id
+        update(figure)
     }
 
-    var value: Checkpoint? {
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<CheckpointRecord> { #Predicate { $0.id == id } }
+
+    func update(_ figure: Confirmation) {
+        (kind, targetID) = figure.checkpoint.target.stored
+        day = figure.checkpoint.day.stored
+        at = figure.checkpoint.at
+        amount = figure.checkpoint.amount.paise
+        correction = figure.correction?.paise
+    }
+
+    /// Nil for a kind of a newer version.
+    var value: Confirmation? {
         guard let target = Checkpoint.Target(kind: kind, id: targetID) else { return nil }
-        return Checkpoint(id: id, target: target, day: Day(stored: day), at: at, amount: Money(paise: amount))
+        return Confirmation(checkpoint: Checkpoint(id: id, target: target, day: Day(stored: day), at: at, amount: Money(paise: amount)), correction: correction.map { Money(paise: $0) })
     }
 }
 
-@Model final class EntryRecord {
+@Model final class EntryRecord: StoredRecord {
     var id = UUID()
     var kind = EntryKind.expense.rawValue
     var day = 0
@@ -115,6 +151,9 @@ import SwiftData
         update(entry)
     }
 
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<EntryRecord> { #Predicate { $0.id == id } }
+
     func update(_ entry: LedgerEntry) {
         kind = entry.kind.rawValue
         day = entry.day.stored
@@ -132,15 +171,8 @@ import SwiftData
         emiNumber = entry.emi?.number ?? 0
         repeatID = entry.repeatID
         isImported = entry.isImported
-        set(entry.fromChoice, side: .from)
-        set(entry.toChoice, side: .to)
-    }
-
-    func set(_ choice: InclusionChoice?, side: LedgerEntry.Side) {
-        switch side {
-        case .from: (fromCheckpointID, isInFromFigure) = (choice?.checkpointID, choice?.isIncluded ?? false)
-        case .to: (toCheckpointID, isInToFigure) = (choice?.checkpointID, choice?.isIncluded ?? false)
-        }
+        (fromCheckpointID, isInFromFigure) = (entry.fromChoice?.checkpointID, entry.fromChoice?.isIncluded ?? false)
+        (toCheckpointID, isInToFigure) = (entry.toChoice?.checkpointID, entry.toChoice?.isIncluded ?? false)
     }
 
     var value: LedgerEntry {
@@ -154,7 +186,7 @@ import SwiftData
 }
 
 /// Something bought on EMI. Its instalments are entries, added when they are due.
-@Model final class EMIPlanRecord {
+@Model final class EMIPlanRecord: StoredRecord {
     var id = UUID()
     var cardID = UUID()
     var price: Int64 = 0
@@ -178,6 +210,9 @@ import SwiftData
         update(plan)
     }
 
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<EMIPlanRecord> { #Predicate { $0.id == id } }
+
     func update(_ plan: EMIPlan) {
         cardID = plan.cardID
         price = plan.purchasePrice.paise
@@ -192,10 +227,8 @@ import SwiftData
         photos = PhotoRecord.text(of: plan.photoIDs)
         isImported = plan.isImported
         skipped = plan.skipped.sorted().map(String.init).joined(separator: ",")
-        set(plan.choice)
+        (checkpointID, isInFigure) = (plan.choice?.checkpointID, plan.choice?.isIncluded ?? false)
     }
-
-    func set(_ choice: InclusionChoice?) { (checkpointID, isInFigure) = (choice?.checkpointID, choice?.isIncluded ?? false) }
 
     var value: EMIPlan {
         var plan = EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
@@ -207,7 +240,7 @@ import SwiftData
 }
 
 /// An entry that is added again by itself.
-@Model final class RepeatRecord {
+@Model final class RepeatRecord: StoredRecord {
     var id = UUID()
     var createdAt = Date(timeIntervalSince1970: 0)
     var frequency = Frequency.monthly.rawValue
@@ -226,6 +259,9 @@ import SwiftData
         id = rule.id
         update(rule)
     }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<RepeatRecord> { #Predicate { $0.id == id } }
 
     func update(_ rule: RepeatRule) {
         createdAt = rule.createdAt
@@ -252,7 +288,7 @@ import SwiftData
 }
 
 /// Something the user starred, to add it again.
-@Model final class StarRecord {
+@Model final class StarRecord: StoredRecord {
     var id = UUID()
     var addedAt = Date(timeIntervalSince1970: 0)
     var kind = EntryKind.expense.rawValue
@@ -266,6 +302,13 @@ import SwiftData
 
     init(_ star: Star) {
         id = star.id
+        update(star)
+    }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<StarRecord> { #Predicate { $0.id == id } }
+
+    func update(_ star: Star) {
         addedAt = star.addedAt
         kind = star.entry.kind.rawValue
         amount = star.entry.amount.paise
@@ -283,7 +326,7 @@ import SwiftData
     }
 }
 
-@Model final class CategoryRecord {
+@Model final class CategoryRecord: OrderedRecord {
     var id = UUID()
     var name = ""
     var emoji = ""
@@ -292,11 +335,13 @@ import SwiftData
     var order = 0
     var breaksStreak = true
 
-    init(_ category: MoneyCategory, order: Int) {
+    init(_ category: MoneyCategory) {
         id = category.id
-        self.order = order
         update(category)
     }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<CategoryRecord> { #Predicate { $0.id == id } }
 
     func update(_ category: MoneyCategory) {
         name = category.name
@@ -312,7 +357,9 @@ import SwiftData
 }
 
 /// One budget per category and month, or per month for the total.
-@Model final class BudgetRecord {
+@Model final class BudgetRecord: StoredRecord {
+    struct Key: Hashable { let categoryID: UUID?, month: Int }
+
     var id = UUID()
     /// Nil for the total.
     var categoryID: UUID?
@@ -323,14 +370,23 @@ import SwiftData
     init(_ budget: Budget) {
         categoryID = budget.categoryID
         month = budget.from.stored
-        amount = budget.amount.paise
+        update(budget)
     }
+
+    var key: Key { Key(categoryID: categoryID, month: month) }
+    static func key(of budget: Budget) -> Key { Key(categoryID: budget.categoryID, month: budget.from.stored) }
+    static func matching(_ key: Key) -> Predicate<BudgetRecord> { 
+        let (categoryID, month) = (key.categoryID, key.month)
+        return #Predicate { $0.categoryID == categoryID && $0.month == month }
+    }
+
+    func update(_ budget: Budget) { amount = budget.amount.paise }
 
     var value: Budget { Budget(categoryID, from: Month(stored: month), amount: Money(paise: amount)) }
 }
 
 /// What the user said about one bill of a card.
-@Model final class BillRecord {
+@Model final class BillRecord: StoredRecord {
     var id = UUID()
     var cardID = UUID()
     /// The month of the statement, a number such as 202612.
@@ -347,6 +403,9 @@ import SwiftData
         update(answer)
     }
 
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<BillRecord> { #Predicate { $0.id == id } }
+
     func update(_ answer: BillAnswer) { (amount, dueDay, isPaid) = (answer.amount?.paise, answer.dueDay?.stored, answer.isPaid) }
 
     var value: BillAnswer {
@@ -355,24 +414,36 @@ import SwiftData
 }
 
 /// A day the user said nothing avoidable was spent on.
-@Model final class NoSpendRecord {
+@Model final class NoSpendRecord: StoredRecord {
     var id = UUID()
     var day = 0
 
     init(_ day: Day) { self.day = day.stored }
+
+    var key: Int { day }
+    static func key(of day: Day) -> Int { day.stored }
+    static func matching(_ day: Int) -> Predicate<NoSpendRecord> { #Predicate { $0.day == day } }
+
+    func update(_ day: Day) {}
 }
 
 /// A streak reward that was celebrated.
-@Model final class RewardRecord {
+@Model final class RewardRecord: StoredRecord {
     var id = UUID()
     var days = 0
     /// First day of the streak it was celebrated in, so the next streak can earn it again.
     var streakStart = 0
 
-    init(days: Int, streakStart: Day) {
-        self.days = days
-        self.streakStart = streakStart.stored
+    init(_ reward: MoneyState.Reward) {
+        days = reward.days
+        update(reward)
     }
+
+    var key: Int { days }
+    static func key(of reward: MoneyState.Reward) -> Int { reward.days }
+    static func matching(_ days: Int) -> Predicate<RewardRecord> { #Predicate { $0.days == days } }
+
+    func update(_ reward: MoneyState.Reward) { streakStart = reward.streakStart.stored }
 }
 
 extension Month {

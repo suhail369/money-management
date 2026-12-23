@@ -85,7 +85,7 @@ struct EMIPage: View {
         router.attempt {
             let undo = store.undo(of: plan.id)
             try store.delete(entryID: plan.id)
-            router.say("Deleted with its instalments") { [router] in router.attempt(undo) }
+            router.say("Deleted with its instalments") { [store, router] in router.attempt { try store.send(undo) } }
         }
     }
 }

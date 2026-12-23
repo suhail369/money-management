@@ -38,7 +38,7 @@ import Testing
         edited.original = nil
         try store.save(store.entry(from: edited))
         #expect(store.ledger.entries.first?.original == nil && store.ledger.entries.first?.amount == Money(rupees: 1_105))
-        try undo()
+        try store.send(undo)
         #expect(store.ledger.entries.first?.original == original)
     }
 

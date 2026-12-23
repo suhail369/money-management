@@ -536,11 +536,11 @@ struct EntryForm: View {
         if let rule {
             let undo = store.undo(ofRepeat: rule.id)
             try store.save(store.repeatRule(from: current))
-            return router.say("Changed") { [router] in router.attempt(undo) }
+            return router.say("Changed") { [store, router] in router.attempt { try store.send(undo) } }
         }
         let undo = store.undo(of: draft.id)
         if isOnEMI { try store.save(store.plan(from: current)) } else { try store.save(store.entry(from: current), repeating: draft.repeats) }
-        router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { [router] in router.attempt(undo) }
+        router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { [store, router] in router.attempt { try store.send(undo) } }
     }
 
     private func goOn() {

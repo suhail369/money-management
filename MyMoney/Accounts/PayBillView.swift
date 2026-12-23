@@ -152,14 +152,9 @@ struct PayBillView: View {
 
     private func save() throws {
         guard let payment else { return }
-        let closed = asksIfWhole && isWhole ? bill : nil, undo = closed.map(store.undo)
+        let closed = asksIfWhole && isWhole ? bill : nil, undo = store.undo(ofPaying: payment, closing: closed)
         try store.save(payment, closing: closed)
-        router.say("Payment saved") {
-            router.attempt {
-                try store.delete(entryID: payment.id)
-                try undo?()
-            }
-        }
+        router.say("Payment saved") { router.attempt { try store.send(undo) } }
         dismiss()
     }
 }

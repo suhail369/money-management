@@ -20,5 +20,6 @@ import Testing
         first.live(Self.steps)
         second.live(Self.steps)
         #expect(first.log == second.log)
+        #expect(first.contents == second.contents)
     }
 }

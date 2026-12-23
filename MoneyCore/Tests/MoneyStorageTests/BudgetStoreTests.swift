@@ -39,7 +39,7 @@ import Testing
             do {
                 let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self])
                 let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)))
-                context.insert(CategoryRecord(food, order: 0))
+                context.insert(CategoryRecord(food))
                 try context.save()
             }
             let store = try makeStore(url: url)

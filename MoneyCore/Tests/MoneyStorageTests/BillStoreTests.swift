@@ -79,7 +79,7 @@ import Testing
         try store.save(answer)
         #expect(try bill(store).status == .paid)
         #expect(store.ledger.balance(of: bank.id, on: today) == balance && store.ledger.creditLine(.account(card.id), on: today) == line)
-        try undo()
+        try store.send(undo)
         #expect(try bill(store).status == .due && store.ledger.billAnswers.isEmpty)
 
         // An answer from before comes back.
@@ -89,7 +89,7 @@ import Testing
         answer.isPaid = true
         try store.save(answer)
         #expect(store.ledger.billAnswers.count == 1)
-        try undo()
+        try store.send(undo)
         #expect(try bill(store).left == Money(rupees: 1_100))
     }
 

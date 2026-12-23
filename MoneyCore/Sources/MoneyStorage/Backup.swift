@@ -14,7 +14,8 @@ public enum BackupError: LocalizedError, Equatable {
     }
 }
 
-/// Everything the app stores, at one moment.
+/// Everything the app stores, and when it was read.
+@dynamicMemberLookup
 public struct Backup: Equatable, Sendable {
     public struct Summary: Equatable, Sendable {
         public let accounts, entries, categories: Int
@@ -22,33 +23,20 @@ public struct Backup: Equatable, Sendable {
         public let firstDay, lastDay: Day?
     }
 
-    struct Reward: Hashable, Sendable {
-        let days: Int
-        let streakStart: Day
-    }
-
     public internal(set) var madeAt: Date
-    /// In the user's order, like the categories.
-    var accounts: [Account] = []
-    var groups: [LimitGroup] = []
-    var checkpoints: [Checkpoint] = []
-    var corrections: [UUID: Money] = [:]
-    var entries: [LedgerEntry] = []
-    var categories: [MoneyCategory] = []
-    var plans: [EMIPlan] = []
-    var billAnswers: [BillAnswer] = []
-    var repeats: [RepeatRule] = []
-    var stars: [Star] = []
-    var budgets: [Budget] = []
-    var noSpendDays: [Day] = []
-    var rewards: [Reward] = []
+    var state = MoneyState()
+
+    public internal(set) subscript<Part>(dynamicMember part: WritableKeyPath<MoneyState, Part>) -> Part {
+        get { state[keyPath: part] }
+        set { state[keyPath: part] = newValue }
+    }
 
     public var summary: Summary {
-        let days = entries.map(\.day)
-        return Summary(accounts: accounts.count, entries: entries.count, categories: categories.count, firstDay: days.min(), lastDay: days.max())
+        let days = state.entries.map(\.day)
+        return Summary(accounts: state.accounts.count, entries: state.entries.count, categories: state.categories.count, firstDay: days.min(), lastDay: days.max())
     }
 
-    var photoIDs: Set<UUID> { Set(entries.flatMap(\.photoIDs) + plans.flatMap(\.photoIDs)) }
+    var photoIDs: Set<UUID> { state.photoIDs }
 }
 
 // MARK: - File
@@ -74,7 +62,7 @@ extension Backup {
         guard let header = try? JSONDecoder().decode(BackupFile.Header.self, from: data), header.format == BackupFile.format else { throw BackupError.notABackup }
         guard header.version <= BackupFile.version else { throw BackupError.tooNew }
         guard let content = try? JSONDecoder().decode(BackupFile.self, from: data) else { throw BackupError.damaged }
-        try self.init(content)
+        self.init(madeAt: content.madeAt, state: try MoneyState(content))
     }
 
     /// The file, already read back once. A backup that can't be restored must not look like one.
@@ -186,9 +174,9 @@ private struct BackupFile: Codable {
     }
 }
 
-private extension Backup {
+private extension MoneyState {
     init(_ file: BackupFile) throws {
-        madeAt = file.madeAt
+        self.init()
         accounts = try file.accounts.map {
             Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, isOffHome: $0.isOffHome ?? false, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID,
                     billDays: try billDays($0.statementDay, $0.dueDay, since: $0.billsSince))

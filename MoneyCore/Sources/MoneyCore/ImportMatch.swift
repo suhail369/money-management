@@ -143,7 +143,8 @@ public struct ImportMatch: Sendable {
     // MARK: Changes
 
     /// What importing with the chosen accounts does. `ledger` and `categories` are the ones this was made with.
-    public func changes(to ledger: Ledger, categories: CategoryTree, today: Day) -> ImportChanges {
+    /// New accounts and categories get their IDs from `newID`. Everything else has a fixed one.
+    public func changes(to ledger: Ledger, categories: CategoryTree, today: Day, newID: () -> UUID = { UUID() }) -> ImportChanges {
         var result = ImportChanges()
         let rows = file.rows, places = Dictionary(accounts.map { ($0.name, $0.place) }, uniquingKeysWith: { a, _ in a })
         let known = Set(ledger.entries.map(\.id) + ledger.plans.map(\.id))
@@ -184,8 +185,8 @@ public struct ImportMatch: Sendable {
         let used = newRows + newEMIs.joined()
         result.added = used.count
 
-        let accountIDs = addAccounts(for: Set(used.map { rows[$0].account }), ledger: ledger, to: &result)
-        let categoryIDs = addCategories(for: used.sorted(), categories: categories, to: &result)
+        let accountIDs = addAccounts(for: Set(used.map { rows[$0].account }), ledger: ledger, newID, to: &result)
+        let categoryIDs = addCategories(for: used.sorted(), categories: categories, newID, to: &result)
 
         for index in newRows {
             let row = rows[index]
@@ -248,7 +249,7 @@ public struct ImportMatch: Sendable {
         }
     }
 
-    private func addAccounts(for names: Set<String>, ledger: Ledger, to result: inout ImportChanges) -> [String: UUID] {
+    private func addAccounts(for names: Set<String>, ledger: Ledger, _ newID: () -> UUID, to result: inout ImportChanges) -> [String: UUID] {
         var ids: [String: UUID] = [:]
         for account in accounts where names.contains(account.name) {
             switch account.place {
@@ -256,7 +257,7 @@ public struct ImportMatch: Sendable {
             case .new(let group, let owner):
                 let taken = (ledger.accounts + result.accounts).map(\.name)
                 let free = (1...).lazy.map { $0 == 1 ? account.name : "\(account.name) \($0)" }.first { name in !taken.contains { $0.isSameName(as: name) } }!
-                let new = Account(name: free, group: group, owner: owner)
+                let new = Account(id: newID(), name: free, group: group, owner: owner)
                 result.accounts.append(new)
                 ids[account.name] = new.id
             }
@@ -264,13 +265,13 @@ public struct ImportMatch: Sendable {
         return ids
     }
 
-    private func addCategories(for used: [Int], categories: CategoryTree, to result: inout ImportChanges) -> [OldCategory: UUID] {
+    private func addCategories(for used: [Int], categories: CategoryTree, _ newID: () -> UUID, to result: inout ImportChanges) -> [OldCategory: UUID] {
         var ids: [OldCategory: UUID] = [:], added: [MoneyCategory] = []
         func find(_ old: OldCategory, name: String, parentID: UUID?) -> UUID? {
             knownCategories[old] ?? (categories.all + added).first { $0.kind == old.kind && $0.parentID == parentID && $0.name.isSameName(as: name) }?.id
         }
         func add(_ name: (emoji: String, name: String), _ kind: CategoryKind, inside parent: MoneyCategory?) -> UUID {
-            let new = MoneyCategory(name: name.name, emoji: name.emoji, kind: kind, parentID: parent?.id, breaksStreak: StreakDefault.breaksStreak(name.name, inside: parent))
+            let new = MoneyCategory(id: newID(), name: name.name, emoji: name.emoji, kind: kind, parentID: parent?.id, breaksStreak: StreakDefault.breaksStreak(name.name, inside: parent))
             added.append(new)
             return new.id
         }
@@ -279,7 +280,7 @@ public struct ImportMatch: Sendable {
             for (main, rows) in Self.byUse(rows, { file.rows[$0].category }) {
                 let old = OldCategory(kind: kind, main: main, sub: ""), name = Self.name(main)
                 // When only sub-categories were used before, one of them leads to the main one.
-                let sibling = knownCategories.first { $0.key.kind == kind && $0.key.main == main }.flatMap { categories[$0.value]?.parentID }
+                let sibling = knownCategories.filter { $0.key.kind == kind && $0.key.main == main }.min { $0.key.sub < $1.key.sub }.flatMap { categories[$0.value]?.parentID }
                 let mainID = find(old, name: name.name, parentID: nil) ?? sibling ?? add(name, kind, inside: nil)
                 ids[old] = mainID
                 let tree = CategoryTree(categories.all + added), found = tree[mainID], parent = found?.parentID.flatMap { tree[$0] } ?? found

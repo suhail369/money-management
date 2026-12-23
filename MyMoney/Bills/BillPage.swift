@@ -104,7 +104,7 @@ struct BillPage: View {
         let undo = store.undo(of: bill)
         router.attempt {
             try store.save(answer)
-            router.say(text) { router.attempt(undo) }
+            router.say(text) { router.attempt { try store.send(undo) } }
         }
     }
 

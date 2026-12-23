@@ -156,7 +156,7 @@ enum SamplePhoto {
         // It was needed when the app opened, so it can still be brought back.
         await secondBackups.removeUnusedPhotos()
         #expect(second.photos.data(deleted) != nil)
-        try undo()
+        try second.send(undo)
         #expect(second.ledger.entries.contains { $0.photoIDs == [deleted] })
         try second.delete(entryID: entry.id)
         // One that a form just added isn't on an entry yet.
@@ -229,7 +229,7 @@ enum SamplePhoto {
             let undo = store.undo(of: id)
             #expect(try store.removePhoto(a, from: id)?.photoIDs == [b])
             #expect(store.ledger.activity.first { $0.id == id }?.photoIDs == [b])
-            try undo()
+            try store.send(undo)
             #expect(store.ledger.activity.first { $0.id == id }?.photoIDs == [a, b])
         }
         #expect(try store.removePhoto(a, from: UUID()) == nil)

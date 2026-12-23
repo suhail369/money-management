@@ -125,7 +125,7 @@ struct DeleteAccountView: View {
         let undo = try store.delete(accountID: account.id, removal)
         close()
         // Also takes away an older Undo, which may need this account.
-        router.say("\(account.name) deleted") { [router] in router.attempt(undo) }
+        router.say("\(account.name) deleted") { [store, router] in router.attempt { try store.send(undo) } }
     }
 
     /// Closes every sheet, and the pages of this account.
