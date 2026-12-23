@@ -78,7 +78,7 @@ Colours go by size, as in the old app, so a category can have another colour nex
 
 ## Not in this part
 
-- **A Summary page:** its budget is on Home, its bank and card split is in Stats, its export is in Settings, and its repeating entries come with part 4.
+- **A Summary page like Money Manager's:** its budget is on Home, its bank and card split is in Stats, its export is in Settings, and its repeating entries come with part 4. A [month summary](2026-12-23-month-summary-design.md) with what changed and where to save came later the same day.
 - **A budget page inside Stats:** it stays one tap away on Home.
 - **Stats for family accounts:** their entries are on each account's page. Search, in part 3, adds them up for any dates.
 

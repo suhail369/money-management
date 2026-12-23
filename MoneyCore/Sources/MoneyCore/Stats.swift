@@ -34,13 +34,15 @@ public struct Stats: Sendable {
         public var id: Topic { topic }
     }
 
-    private struct Part: Sendable {
+    struct Part: Sendable {
         let entry: LedgerEntry
         let amount: Money
         /// Its main category, no category or fees.
         let main: Topic
         /// Nil when it is missing or was deleted.
         let categoryID: UUID?
+        /// Not a refund or a fee.
+        var isSpend: Bool { entry.kind == .expense }
     }
 
     public let kind: CategoryKind
@@ -70,6 +72,9 @@ public struct Stats: Sendable {
         }
     }
 
+    /// Of the first entry that counts here.
+    var firstDay: Day? { parts.map(\.entry.day).min() }
+
     /// Without everything else. Quicker for a page about one topic.
     public func only(_ topic: Topic) -> Stats {
         let keys = NoteKeys()
@@ -94,10 +99,7 @@ public struct Stats: Sendable {
         return Dictionary(grouping: parts(in: period)) { keys[$0.entry.note] }.compactMap { key, parts -> NoteLine? in
             let amount = parts.map(\.amount).sum()
             guard amount != .zero else { return nil }
-            var spellings: [String: Int] = [:]
-            for (note, parts) in Dictionary(grouping: parts, by: \.entry.note) { spellings[NoteIndex.clean(note), default: 0] += parts.count }
-            let name = spellings.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key
-            return NoteLine(name: name, topic: .note(key), count: parts.count { $0.entry.kind != .refund }, amount: amount)
+            return NoteLine(name: parts.map(\.entry).usualNote, topic: .note(key), count: parts.count { $0.entry.kind != .refund }, amount: amount)
         }
         .sorted { a, b in
             if mostOftenFirst, a.count != b.count { return a.count > b.count }
@@ -116,7 +118,7 @@ public struct Stats: Sendable {
         parts(in: period, of: topic).map(\.entry).newestFirst
     }
 
-    private func parts(in period: Period, of topic: Topic? = nil) -> [Part] {
+    func parts(in period: Period, of topic: Topic? = nil) -> [Part] {
         let first = period.firstDay, last = period.lastDay, keys = NoteKeys()
         return parts.filter { first <= $0.entry.day && $0.entry.day <= last && belongs($0, to: topic, keys) }
     }
@@ -149,7 +151,17 @@ public struct Stats: Sendable {
             .sorted { a, b in a.amount == b.amount ? place(a.topic) < place(b.topic) : a.amount > b.amount }
     }
 
-    private func place(_ topic: Topic) -> Int { order[topic] ?? (topic == .fees ? .max : .max - 1) }
+    /// Where it stands when amounts are the same.
+    func place(_ topic: Topic) -> Int { order[topic] ?? (topic == .fees ? .max : .max - 1) }
+}
+
+extension [LedgerEntry] {
+    /// As it is written most often.
+    var usualNote: String {
+        var spellings: [String: Int] = [:]
+        for (note, entries) in Dictionary(grouping: self, by: \.note) { spellings[NoteIndex.clean(note), default: 0] += entries.count }
+        return spellings.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? ""
+    }
 }
 
 /// One month of a year's list.

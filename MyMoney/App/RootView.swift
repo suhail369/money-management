@@ -200,6 +200,7 @@ struct RootView: View {
         case .category(let id): CategoryPage(categoryID: id)
         case .budget: BudgetView()
         case .topic(let topic, let kind, let period): TopicPage(topic: topic, kind: kind, period: period)
+        case .summary(let month): SummaryPage(month: month)
         case .streak: StreakView()
         case .streakSwitches: StreakSwitchesView()
         case .backup: BackupView()

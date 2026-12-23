@@ -42,10 +42,13 @@ extension Money {
         return "\(p.isNegative ? "-" : "")₹\(p.whole)\(tail)"
     }
 
-    /// `5,767` for ₹5,766.66, where there is no room for more. Halves go away from zero.
+    /// The nearest whole rupees. Halves go away from zero.
+    public var inWholeRupees: Money { Money(rupees: (paise + (isNegative ? -50 : 50)) / 100) }
+
+    /// `5,767` for ₹5,766.66, where there is no room for more.
     public var wholeRupees: String {
-        let rupees = (paise.magnitude + 50) / 100
-        return "\(isNegative && rupees > 0 ? "-" : "")\(Self.grouped(rupees))"
+        let whole = inWholeRupees
+        return "\(whole.isNegative ? "-" : "")\(whole.parts.whole)"
     }
 
     /// Last three digits, then groups of two.

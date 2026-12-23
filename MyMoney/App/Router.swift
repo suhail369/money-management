@@ -13,6 +13,8 @@ enum Page: Hashable {
     case budget
     /// A category or note in Stats, starting at a period.
     case topic(Stats.Topic, CategoryKind, Period)
+    /// What changed in a month, and where money could be saved.
+    case summary(Month)
     case streak
     case streakSwitches
     case backup

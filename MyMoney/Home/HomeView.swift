@@ -30,7 +30,7 @@ struct HomeView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if isEditing { editingHint } else { totals }
+                    if isEditing { editingHint } else { totals; NewSummary() }
                     ForEach(shownParts, id: \.self) { part($0) }
                 }
                 .padding(.horizontal, Metrics.margin)

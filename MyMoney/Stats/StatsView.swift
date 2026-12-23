@@ -84,6 +84,9 @@ struct StatsView: View {
 
     @ViewBuilder private func content(_ stats: Stats) -> some View {
         let total = stats.total(in: period)
+        if case .month(let month) = period, kind == .expense, total != .zero {
+            SummaryCard(summary: MonthSummary(stats, categories: store.categories, month: month, today: store.today)).card(padding: 14).padding(.bottom, 12)
+        }
         switch look {
         case .categories:
             categories(stats.lines(in: period), total)
