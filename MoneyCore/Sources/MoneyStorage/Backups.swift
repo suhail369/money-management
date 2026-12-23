@@ -24,6 +24,7 @@ public final class Backups {
     @ObservationIgnored private let store: MoneyStore
     @ObservationIgnored private let safetyFile: URL
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let disk: Disk
     /// The changes that were already saved by the last automatic backup.
     @ObservationIgnored private var savedChanges = 0
     /// Goes up when the folder changes, so a slow backup to the old one is ignored.
@@ -32,9 +33,12 @@ public final class Backups {
     @ObservationIgnored private let photosOnOpening: (ids: Set<UUID>, date: Date)
 
     /// `folder` is where the app keeps its own files.
-    public init(store: MoneyStore, folder: URL, defaults: UserDefaults = .standard) {
-        self.store = store
-        self.defaults = defaults
+    public convenience init(store: MoneyStore, folder: URL, defaults: UserDefaults = .standard) {
+        self.init(store: store, folder: folder, defaults: defaults, disk: Disk())
+    }
+
+    init(store: MoneyStore, folder: URL, defaults: UserDefaults, disk: Disk) {
+        (self.store, self.defaults, self.disk) = (store, defaults, disk)
         photosOnOpening = (store.photoIDs, store.date)
         safetyFile = folder.appending(path: "Before restore.\(Backup.fileExtension)")
         folderName = defaults.string(forKey: Key.folderName)
@@ -72,8 +76,8 @@ public final class Backups {
         guard !isRunning, isDue, let bookmark = defaults.data(forKey: Key.bookmark) else { return }
         isRunning = true
         let (turn, changes, today, last) = (turn, store.changes, store.today, defaults.string(forKey: Key.lastFile))
-        let (backup, photos) = (store.backup(), store.photos)
-        let result = await Task.detached(priority: .userInitiated) { Result { try Self.save(backup, photos, bookmark: bookmark, on: today, replacing: last) } }.value
+        let (backup, photos, disk) = (store.backup(), store.photos, disk)
+        let result = await Task.detached(priority: .userInitiated) { Result { try Self.save(backup, photos, bookmark: bookmark, on: today, replacing: last, disk) } }.value
         guard turn == self.turn else { return }
         isRunning = false
         switch result {
@@ -91,10 +95,10 @@ public final class Backups {
         return problem != nil || savedChanges != store.changes || lastDate.map { Day($0) } != store.today
     }
 
-    private nonisolated static func save(_ backup: Backup, _ photos: PhotoStore, bookmark: Data, on day: Day, replacing last: String?) throws -> Saved {
+    private nonisolated static func save(_ backup: Backup, _ photos: PhotoStore, bookmark: Data, on day: Day, replacing last: String?, _ disk: Disk) throws -> Saved {
         try inFolder(bookmark) { folder, isOld in
             // The entries first. They matter most, and a problem with a picture mustn't stop them.
-            let name = try BackupFolder(url: folder).save(backup.data(), on: day, replacing: last), pictures = PhotoFolder(nextToBackupsIn: folder)
+            let name = try BackupFolder(url: folder, disk: disk).save(backup.data(), on: day, replacing: last), pictures = PhotoFolder(nextToBackupsIn: folder)
             var photoProblem: String?
             do {
                 try pictures.add(backup.photoIDs, from: photos)
@@ -173,6 +177,12 @@ public final class Backups {
         // Today's file holds what was just replaced, so the next backup gets its own.
         defaults.removeObject(forKey: Key.lastFile)
     }
+}
+
+/// How a backup is written and read. Tests use one that is full, slow or stops halfway.
+struct Disk: Sendable {
+    var write: @Sendable (Data, URL) throws -> Void = { try PickedFile.write($0, to: $1) }
+    var read: @Sendable (URL) throws -> Data = { try PickedFile.contents(of: $0) }
 }
 
 /// A file in a folder of the user, such as one from the Files app. Waits for iCloud Drive or another app that is using it.

@@ -2,13 +2,14 @@ import Foundation
 import MoneyCore
 
 public enum BackupError: LocalizedError, Equatable {
-    case notABackup, tooNew, damaged
+    case notABackup, tooNew, damaged, notSaved
 
     public var errorDescription: String? {
         switch self {
         case .notABackup: "This isn't a MyMoney backup. Nothing was changed."
         case .tooNew: "This backup was made by a newer version of the app. Update the app, then try again. Nothing was changed."
         case .damaged: "This backup is damaged. Nothing was changed. Try an older one."
+        case .notSaved: "The backup didn't reach the folder in one piece. Check that there is room, then try again."
         }
     }
 }
@@ -278,8 +279,11 @@ private func day(_ stored: Int) throws -> Day {
 public struct BackupFolder: Sendable {
     static let kept = 30
     let url: URL
+    var disk = Disk()
 
     public init(url: URL) { self.url = url }
+
+    init(url: URL, disk: Disk) { (self.url, self.disk) = (url, disk) }
 
     /// The date comes first, because the Files app cuts long names in the middle.
     public static func fileName(_ day: Day, copy: Int = 1) -> String {
@@ -292,7 +296,13 @@ public struct BackupFolder: Sendable {
         let taken = Set(try FileManager.default.contentsOfDirectory(atPath: url.path))
         let names = (1...).lazy.map { Self.fileName(day, copy: $0) }
         let name = names.prefix(taken.count + 1).first { $0 == last } ?? names.first { !taken.contains($0) }!
-        try PickedFile.write(data, to: url.appending(path: name))
+        let file = url.appending(path: name), before = taken.contains(name) ? try? disk.read(file) : nil
+        try disk.write(data, file)
+        // `data` was read as a backup already, so the same bytes in the folder can be restored.
+        guard (try? disk.read(file)) == data else {
+            if let before { try? disk.write(before, file) } else { try? FileManager.default.removeItem(at: file) }
+            throw BackupError.notSaved
+        }
         // The backup is safe by now, so failing to clean up isn't worth a warning.
         for old in taken.union([name]).compactMap(Self.age).sorted(by: >).dropFirst(Self.kept) {
             try? FileManager.default.removeItem(at: url.appending(path: Self.fileName(old.day, copy: old.copy)))

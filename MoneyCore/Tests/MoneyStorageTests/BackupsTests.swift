@@ -1,5 +1,6 @@
 import Foundation
 import MoneyCore
+import Synchronization
 import Testing
 @testable import MoneyStorage
 
@@ -23,7 +24,7 @@ import Testing
         UserDefaults.standard.removePersistentDomain(forName: defaultsName)
     }
 
-    func makeBackups() -> Backups { Backups(store: store, folder: root.appending(path: "App"), defaults: defaults) }
+    func makeBackups(_ disk: Disk = Disk()) -> Backups { Backups(store: store, folder: root.appending(path: "App"), defaults: defaults, disk: disk) }
 
     func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
 
@@ -179,5 +180,67 @@ import Testing
         try backups.restore(other)
         #expect(store.ledger.accounts == [bank])
         #expect(backups.safetyCopy == nil)
+    }
+
+    // MARK: The file is read back
+
+    /// What the folder of a full iCloud Drive or a broken copy looks like: no error, but only half of the file.
+    nonisolated static var halfWritten: Disk {
+        let writes = Mutex(0)
+        return Disk(write: { data, file in
+            let isFirst = writes.withLock { count in count += 1; return count == 1 }
+            try data.prefix(isFirst ? data.count / 2 : data.count).write(to: file)
+        })
+    }
+
+    @Test func aFileThatWasNotWrittenWholeIsNoBackup() async throws {
+        try store.save(bank, figure: nil)
+        let backups = makeBackups(Self.halfWritten)
+        await backups.choose(folder)
+        #expect(backups.problem == BackupError.notSaved.errorDescription)
+        #expect(backups.lastDate == nil)
+        #expect(names(folder).isEmpty)
+    }
+
+    @Test func theGoodFileOfTodayStays() async throws {
+        try store.save(bank, figure: nil)
+        await makeBackups().choose(folder)
+        let saved = store.backup()
+        clock.now += 60
+        try store.save(Account(name: "Second", group: .bank), figure: nil)
+        let backups = makeBackups(Self.halfWritten)
+        await backups.run()
+        #expect(backups.problem == BackupError.notSaved.errorDescription)
+        #expect(backups.lastDate == saved.madeAt)
+        #expect(names(folder).count == 1)
+        #expect(try Backups.read(folder.appending(path: names(folder)[0])) == saved)
+        // The next try is a whole one.
+        let next = makeBackups()
+        await next.run()
+        #expect(next.problem == nil)
+        #expect(try accounts(in: names(folder)[0], of: folder) == ["Main Bank", "Second"])
+    }
+
+    @Test func anOldOneStaysUntilTheNewOneIsSafe() throws {
+        let day = Day(2026, 11, 1)
+        for number in 0..<BackupFolder.kept { _ = try BackupFolder(url: folder).save(Data("old".utf8), on: day.adding(days: number), replacing: nil) }
+        #expect(throws: BackupError.notSaved) { try BackupFolder(url: folder, disk: Self.halfWritten).save(Data("new".utf8), on: Day(2026, 12, 23), replacing: nil) }
+        #expect(names(folder).count == BackupFolder.kept && names(folder).first == BackupFolder.fileName(day))
+    }
+
+    @Test func aDailyFileBringsEverythingBack() async throws {
+        try store.save(bank, figure: Money(rupees: 100))
+        try store.save(MoneyCategory(name: "Food"))
+        var draft = EntryDraft(kind: .expense, day: store.today)
+        (draft.amount, draft.accountID, draft.categoryID, draft.note) = (Money(rupees: 50), bank.id, store.categories.all.first?.id, "Lunch")
+        try store.save(store.entry(from: draft), repeating: RepeatTerms(.monthly))
+        await makeBackups().choose(folder)
+
+        let empty = try MoneyStore(container: MoneyStore.container(at: nil), now: { [clock] in clock.now })
+        let other = try #require(UserDefaults(suiteName: "\(defaultsName)-new"))
+        defer { UserDefaults.standard.removePersistentDomain(forName: "\(defaultsName)-new") }
+        let newPhone = Backups(store: empty, folder: root.appending(path: "App"), defaults: other)
+        try newPhone.restore(await newPhone.open(folder.appending(path: names(folder)[0])).backup)
+        #expect(empty.backup() == store.backup())
     }
 }
