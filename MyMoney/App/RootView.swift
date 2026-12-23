@@ -3,7 +3,7 @@ import MoneyStorage
 import SwiftUI
 
 struct RootView: View {
-    private enum Tab { case home, settings }
+    private enum Tab { case home, entries, settings }
 
     @Environment(MoneyStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
@@ -17,14 +17,16 @@ struct RootView: View {
             Group {
                 switch tab {
                 case .home: HomeView()
+                case .entries: EntriesView(onAdd: add)
                 case .settings: SettingsView()
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 BottomBar(items: [
                     .init(page: .home, symbol: "house.fill", title: "Home"),
+                    .init(page: .entries, symbol: "list.bullet", title: "Entries"),
                     .init(page: .settings, symbol: "gearshape.fill", title: "Settings"),
-                ], selection: $tab, onAdd: add, onHoldAdd: add)
+                ], selection: $tab, onAdd: add, onHoldAdd: { choosesAdd = true })
                 .padding(.bottom, 4)
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
@@ -33,7 +35,11 @@ struct RootView: View {
         }
         .tint(.accentText)
         .floatingSheet(isPresented: $choosesAdd) {
-            AddChoices { choosesAdd = false; router.sheet = $0 }
+            AddChoices(canPayBill: canPayBill, canAddEntry: hasAccounts) { choosesAdd = false; router.sheet = $0 }
+        }
+        .sensoryFeedback(.impact, trigger: choosesAdd) { _, isShown in isShown }
+        .floatingSheet(isPresented: Binding { router.opened != nil } set: { if !$0 { router.opened = nil } }) {
+            if let entry = router.opened { EntryDetail(entry: entry) }
         }
         .sheet(item: $router.sheet) { sheet in
             Group {
@@ -43,21 +49,12 @@ struct RootView: View {
                 case .confirm(let target): ConfirmView(target: target)
                 case .payBill(let cardID): PayBillView(cardID: cardID)
                 case .category(let category, let isNew): CategoryForm(category, isNew: isNew)
+                case .entry(let draft, let isNew): EntryForm(draft, isNew: isNew)
                 }
             }
-            .presentationCornerRadius(Metrics.sheetRadius)
-            .presentationBackground(Color.appBackground)
+            .appSheet()
         }
-        .overlay(alignment: .top) {
-            if let message = router.message {
-                StatusPill(message: message.text, actionTitle: message.undo == nil ? nil : "Undo") {
-                    message.undo?()
-                    withAnimation(.snappy) { router.message = nil }
-                }
-                .padding(.top, 4)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
+        .showsMessages()
         .task(id: router.message?.id) {
             guard let message = router.message else { return }
             AccessibilityNotification.Announcement(message.text).post()
@@ -69,10 +66,12 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
     }
 
-    /// A menu with one choice is only an extra tap.
+    /// Goes straight to an expense, the thing added most. Without an account there is nowhere to add it yet.
     private func add() {
-        if canPayBill { choosesAdd = true } else { router.sheet = .account(nil) }
+        router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: store.today), isNew: true) : .account(nil)
     }
+
+    private var hasAccounts: Bool { store.ledger.accounts.contains { !$0.isHidden } }
 
     private var canPayBill: Bool {
         let accounts = store.ledger.accounts.filter { !$0.isHidden }
@@ -92,16 +91,32 @@ struct RootView: View {
 }
 
 private struct AddChoices: View {
+    @Environment(MoneyStore.self) private var store
+    let canPayBill: Bool
+    let canAddEntry: Bool
     let onPick: (SheetPage) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Add").textStyle(.title).foregroundStyle(Color.textPrimary).padding(.bottom, 8)
-            ChoiceRow(title: "Card bill payment", detail: "Money from your bank to a card", symbol: "arrow.left.arrow.right", color: .iconBlue) {
-                onPick(.payBill(cardID: nil))
-            }
-            ChoiceRow(title: "Account or card", detail: "Bank, cash, credit card and more", symbol: "building.columns.fill", color: .iconViolet) {
-                onPick(.account(nil))
+            FittedScroll(limit: 480) {
+                VStack(spacing: 4) {
+                    if canAddEntry {
+                        ForEach(EntryKind.offered, id: \.self) { kind in
+                            ChoiceRow(title: kind.title, detail: kind.detail, symbol: kind.symbol, color: kind.color) {
+                                onPick(.entry(store.ledger.draft(kind, on: store.today), isNew: true))
+                            }
+                        }
+                    }
+                    if canPayBill {
+                        ChoiceRow(title: "Card bill payment", detail: "Money from your bank to a card", symbol: "creditcard.fill", color: .iconBlack) {
+                            onPick(.payBill(cardID: nil))
+                        }
+                    }
+                    ChoiceRow(title: "Account or card", detail: "Bank, cash, credit card and more", symbol: "building.columns.fill", color: .iconBlue) {
+                        onPick(.account(nil))
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

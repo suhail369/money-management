@@ -13,22 +13,27 @@ public struct HomeTotals: Hashable, Sendable {
     public var unconfirmedLines: [CreditLine.ID] = []
 }
 
+extension LedgerEntry {
+    /// What it adds to spending. A refund takes some away, and a transfer only costs its fee.
+    var spent: Money {
+        switch kind {
+        case .expense: amount
+        case .refund: -amount
+        case .transfer: fee
+        case .income: .zero
+        }
+    }
+}
+
 extension Ledger {
-    private func owner(of entry: LedgerEntry) -> Owner { accountsByID[entry.accountID]?.owner ?? .mine }
+    func owner(of entry: LedgerEntry) -> Owner { accountsByID[entry.accountID]?.owner ?? .mine }
 
     public func spending(in month: Month, owner: Owner = .mine) -> Spending {
         var result = Spending()
         for entry in entries where entry.day.inMonth == month && self.owner(of: entry) == owner {
-            let amount: Money
-            switch entry.kind {
-            case .expense: amount = entry.amount
-            case .refund: amount = -entry.amount
-            case .transfer: amount = entry.fee
-            case .income: continue
-            }
-            result.total += amount
-            if entry.kind != .transfer, let category = entry.categoryID {
-                result.byCategory[category, default: .zero] += amount
+            result.total += entry.spent
+            if entry.kind.categoryKind == .expense, let category = entry.categoryID {
+                result.byCategory[category, default: .zero] += entry.spent
             }
         }
         return result

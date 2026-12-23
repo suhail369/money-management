@@ -114,13 +114,15 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public var toAccountID: UUID?
     public var categoryID: UUID?
     public var note: String
+    /// Longer text kept with the entry. Never suggested.
+    public var details: String
     public var fromChoice: InclusionChoice?
     public var toChoice: InclusionChoice?
     public var emi: EMILink?
     public var isImported: Bool
 
     public init(id: UUID = UUID(), kind: EntryKind, day: Day, createdAt: Date, amount: Money, fee: Money = .zero,
-                accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "",
+                accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "", details: String = "",
                 fromChoice: InclusionChoice? = nil, toChoice: InclusionChoice? = nil, emi: EMILink? = nil,
                 isImported: Bool = false) {
         self.id = id
@@ -133,6 +135,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
         self.toAccountID = toAccountID
         self.categoryID = categoryID
         self.note = note
+        self.details = details
         self.fromChoice = fromChoice
         self.toChoice = toChoice
         self.emi = emi
@@ -244,8 +247,8 @@ public struct Ledger: Sendable {
 
     public func account(_ id: UUID?) -> Account? { id.flatMap { accountsByID[$0] } }
 
-    /// The same ledger with one more entry, to show its effect before saving.
+    /// The same ledger with this entry added or changed, to show its effect before saving.
     public func adding(_ entry: LedgerEntry) -> Ledger {
-        Ledger(accounts: accounts, groups: groups, entries: entries + [entry], checkpoints: checkpoints, plans: plans)
+        Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != entry.id } + [entry], checkpoints: checkpoints, plans: plans)
     }
 }

@@ -153,6 +153,6 @@ struct CategoryIcon: View {
     var side = Metrics.rowIcon
 
     var body: some View {
-        EmojiTile(text: store.categories.emoji(for: category) ?? category.name.prefix(1).uppercased(), side: side)
+        EmojiTile(text: store.categories.icon(for: category), side: side)
     }
 }

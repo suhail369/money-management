@@ -5,6 +5,7 @@ import SwiftData
 
 public enum StoreError: LocalizedError, Equatable {
     case nameMissing, nameTaken, typeFixed, availableLimitNeeded, limitMissing, hasEntries, amountMissing, sameAccount
+    case accountMissing, categoryNotAllowed
     case categoryNameTaken, parentNotAllowed, categoryInUse
 
     public var errorDescription: String? {
@@ -17,6 +18,8 @@ public enum StoreError: LocalizedError, Equatable {
         case .hasEntries: "This account has entries. Hide it instead, so your history stays right."
         case .amountMissing: "Enter an amount."
         case .sameAccount: "Choose two different accounts."
+        case .accountMissing: "Choose an account."
+        case .categoryNotAllowed: "This category doesn't fit here. Choose another one."
         case .categoryNameTaken: "You already have a category with this name here."
         case .parentNotAllowed: "A sub-category can only go inside a main category."
         case .categoryInUse: "This category has entries, so it can't be deleted."
@@ -293,36 +296,73 @@ public final class MoneyStore {
 
     /// Moves money from an account to a card. It is never counted as spending.
     public func payCardBill(from accountID: UUID, to cardID: UUID, amount: Money, day: Day, isInFromFigure: Bool, isInCardFigure: Bool) throws {
-        try restore(billPayment(from: accountID, to: cardID, amount: amount, day: day, isInFromFigure: isInFromFigure, isInCardFigure: isInCardFigure))
+        try save(billPayment(from: accountID, to: cardID, amount: amount, day: day, isInFromFigure: isInFromFigure, isInCardFigure: isInCardFigure))
     }
 
     /// The entry a bill payment would create, also used to preview it.
     public func billPayment(from accountID: UUID, to cardID: UUID, amount: Money, day: Day, isInFromFigure: Bool, isInCardFigure: Bool) throws -> LedgerEntry {
-        guard amount > .zero else { throw StoreError.amountMissing }
-        guard accountID != cardID else { throw StoreError.sameAccount }
-        func choice(_ id: UUID, _ isIncluded: Bool) -> InclusionChoice? {
-            guard asksIfIncluded(accountID: id, day: day) else { return nil }
-            return ledger.decidingCheckpoint(for: id).map { InclusionChoice(checkpointID: $0.id, isIncluded: isIncluded) }
+        var draft = EntryDraft(kind: .transfer, day: day)
+        (draft.accountID, draft.toAccountID, draft.amount, draft.note) = (accountID, cardID, amount, "Card bill")
+        (draft.isInFromFigure, draft.isInToFigure) = (isInFromFigure, isInCardFigure)
+        return try entry(from: draft)
+    }
+
+    /// The entry this draft would save, also used to preview it. Changing an old one keeps when it was added.
+    public func entry(from draft: EntryDraft) throws -> LedgerEntry {
+        guard draft.amount > .zero else { throw StoreError.amountMissing }
+        guard let accountID = ledger.account(draft.accountID)?.id else { throw StoreError.accountMissing }
+        let isTransfer = draft.kind == .transfer
+        let toID = isTransfer ? ledger.account(draft.toAccountID)?.id : nil
+        if isTransfer {
+            guard let toID else { throw StoreError.accountMissing }
+            guard toID != accountID else { throw StoreError.sameAccount }
         }
-        return LedgerEntry(kind: .transfer, day: day, createdAt: now(), amount: amount, accountID: accountID, toAccountID: cardID,
-                           note: "Card bill", fromChoice: choice(accountID, isInFromFigure), toChoice: choice(cardID, isInCardFigure))
+        let categoryID = isTransfer ? nil : draft.categoryID
+        if let categoryID, categories[categoryID]?.kind != draft.kind.categoryKind { throw StoreError.categoryNotAllowed }
+
+        let old = ledger.entries.first { $0.id == draft.id }
+        func choice(_ id: UUID?, isIncluded: Bool, old oldChoice: InclusionChoice?, oldID: UUID?) -> InclusionChoice? {
+            guard let id else { return nil }
+            if asksIfIncluded(accountID: id, day: draft.day) {
+                return ledger.decidingCheckpoint(for: id).map { InclusionChoice(checkpointID: $0.id, isIncluded: isIncluded) }
+            }
+            // Not asked here, so an answer given while confirming stays.
+            return old?.day == draft.day && oldID == id ? oldChoice : nil
+        }
+        return LedgerEntry(id: draft.id, kind: draft.kind, day: draft.day, createdAt: old?.createdAt ?? now(), amount: draft.amount,
+                           fee: isTransfer ? draft.fee : .zero, accountID: accountID, toAccountID: toID, categoryID: categoryID,
+                           note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines),
+                           details: draft.details.trimmingCharacters(in: .whitespacesAndNewlines),
+                           fromChoice: choice(accountID, isIncluded: draft.isInFromFigure, old: old?.fromChoice, oldID: old?.accountID),
+                           toChoice: choice(toID, isIncluded: draft.isInToFigure, old: old?.toChoice, oldID: old?.toAccountID),
+                           emi: old?.emi, isImported: old?.isImported ?? false)
+    }
+
+    /// Adds the entry, or replaces the one it was made from. Also puts back one that was deleted or changed.
+    public func save(_ entry: LedgerEntry) throws { try save([entry]) }
+
+    func save(_ entries: [LedgerEntry]) throws {
+        let known = Set(ledger.entries.map(\.id))
+        try change(entries: .put(entries)) {
+            for entry in entries {
+                let id = entry.id
+                if known.contains(id), let record = try record(EntryRecord.self, where: #Predicate { $0.id == id }) {
+                    record.update(entry)
+                } else {
+                    context.insert(EntryRecord(entry))
+                }
+            }
+        }
     }
 
     public func delete(entryID: UUID) throws {
         try change(entries: .removed(entryID)) { try remove(EntryRecord.self, where: #Predicate { $0.id == entryID }) }
     }
 
-    /// Puts back an entry that was just deleted.
-    public func restore(_ entry: LedgerEntry) throws { try restore([entry]) }
-
-    func restore(_ entries: [LedgerEntry]) throws {
-        try change(entries: .added(entries)) { entries.forEach { context.insert(EntryRecord($0)) } }
-    }
-
     // MARK: Saving
 
     /// What a change does to the entries, so thousands of them aren't read again after every save.
-    private enum EntryChange { case same, reread, added([LedgerEntry]), removed(UUID) }
+    private enum EntryChange { case same, reread, put([LedgerEntry]), removed(UUID) }
 
     /// All of `work` is saved, or none of it.
     private func change(entries: EntryChange = .same, _ work: () throws -> Void) throws {
@@ -347,7 +387,7 @@ public final class MoneyStore {
         let entries = switch change {
         case .same: ledger.entries
         case .reread: try context.fetch(FetchDescriptor<EntryRecord>()).map(\.value)
-        case .added(let new): ledger.entries + new
+        case .put(let new): ledger.entries.filter { [ids = Set(new.map(\.id))] in !ids.contains($0.id) } + new
         case .removed(let id): ledger.entries.filter { $0.id != id }
         }
         return Ledger(accounts: try context.fetch(FetchDescriptor<AccountRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value),

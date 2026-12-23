@@ -60,6 +60,8 @@ public struct NoteIndex: Sendable {
         }
     }
 
+    public init(entries: [LedgerEntry]) { self.init(uses: entries.map { NoteUse(text: $0.note, day: $0.day) }) }
+
     /// Trims spaces and drops an instalment counter such as `(5/6)` from the end.
     public static func clean(_ note: String) -> String {
         note.replacing(/\s*\(\d{1,3}\/\d{1,3}\)\s*$/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)

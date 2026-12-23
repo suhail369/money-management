@@ -131,6 +131,7 @@ struct ChoiceRow: View {
     let detail: String
     let symbol: String
     let color: Color
+    var isSelected = false
     let action: () -> Void
 
     var body: some View {
@@ -142,10 +143,12 @@ struct ChoiceRow: View {
                     Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary)
                 }
                 Spacer(minLength: 0)
+                if isSelected { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.accentText).accessibilityHidden(true) }
             }
             .frame(minHeight: 60)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

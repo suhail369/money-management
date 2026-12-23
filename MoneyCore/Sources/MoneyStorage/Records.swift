@@ -85,6 +85,7 @@ import SwiftData
     var toAccountID: UUID?
     var categoryID: UUID?
     var note = ""
+    var details = ""
     var fromCheckpointID: UUID?
     var isInFromFigure = false
     var toCheckpointID: UUID?
@@ -95,6 +96,10 @@ import SwiftData
 
     init(_ entry: LedgerEntry) {
         id = entry.id
+        update(entry)
+    }
+
+    func update(_ entry: LedgerEntry) {
         kind = entry.kind.rawValue
         day = entry.day.stored
         createdAt = entry.createdAt
@@ -104,6 +109,7 @@ import SwiftData
         toAccountID = entry.toAccountID
         categoryID = entry.categoryID
         note = entry.note
+        details = entry.details
         emiPlanID = entry.emi?.planID
         emiNumber = entry.emi?.number ?? 0
         isImported = entry.isImported
@@ -121,7 +127,7 @@ import SwiftData
     var value: LedgerEntry {
         LedgerEntry(id: id, kind: EntryKind(rawValue: kind) ?? .expense, day: Day(stored: day), createdAt: createdAt,
                     amount: Money(paise: amount), fee: Money(paise: fee), accountID: accountID, toAccountID: toAccountID,
-                    categoryID: categoryID, note: note,
+                    categoryID: categoryID, note: note, details: details,
                     fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
                     toChoice: toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInToFigure) },
                     emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, isImported: isImported)

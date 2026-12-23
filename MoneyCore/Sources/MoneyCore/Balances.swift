@@ -21,8 +21,7 @@ extension Ledger {
 
     /// The checkpoint that decides one side of an entry: the account's own, or its limit group's.
     public func decidingCheckpoint(for accountID: UUID) -> Checkpoint? {
-        if let group = accountsByID[accountID]?.limitGroupID { return latest[.limitGroup(group)] }
-        return latest[.account(accountID)]
+        latest[target(for: accountID)]
     }
 
     /// True when the entry is dated the day the figure was confirmed but added later, and nobody has said which it is.
@@ -32,6 +31,13 @@ extension Ledger {
         let choice = side == .from ? entry.fromChoice : entry.toChoice
         return choice?.checkpointID != checkpoint.id && !entry.isImported
             && entry.day == checkpoint.day && entry.createdAt > checkpoint.at
+    }
+
+    /// True when the figure confirmed last already has this side of the entry in it.
+    public func isIncluded(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Bool {
+        guard let accountID = side == .from ? entry.accountID : entry.toAccountID, let checkpoint = decidingCheckpoint(for: accountID) else { return false }
+        return isIncluded(day: entry.day, createdAt: entry.createdAt, isImported: entry.isImported,
+                          choice: side == .from ? entry.fromChoice : entry.toChoice, in: checkpoint)
     }
 
     private func isIncluded(day: Day, createdAt: Date, isImported: Bool, choice: InclusionChoice?, in checkpoint: Checkpoint) -> Bool {

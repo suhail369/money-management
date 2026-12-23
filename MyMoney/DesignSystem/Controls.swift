@@ -46,6 +46,19 @@ extension ButtonStyle where Self == PillButtonStyle {
     static func pill(_ kind: PillButtonStyle.Kind = .primary) -> PillButtonStyle { PillButtonStyle(kind: kind) }
 }
 
+/// Chips that scroll sideways to the screen's edges, inside a page with the usual side margin.
+/// The row itself is that wide, so a chip half off the edge can still be tapped.
+struct ChipRow<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView(.horizontal) { HStack(spacing: 8) { content } }
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, Metrics.margin, for: .scrollContent)
+            .padding(.horizontal, -Metrics.margin)
+    }
+}
+
 /// Small outlined capsule used to pick a category, account or date.
 struct ChipButton: View {
     let icon: String?
@@ -104,6 +117,27 @@ struct SegmentedPill<Option: Hashable>: View {
         }
         .padding(3)
         .background(Color.track, in: Capsule())
+    }
+}
+
+/// What was typed on the keypad, and the result when it is a sum.
+struct KeypadAmount: View {
+    let calculator: Calculator
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("₹\(calculator.display)")
+                .textStyle(.bigNumber)
+                .foregroundStyle(calculator.isEmpty ? Color.textLargeMuted : .textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            if calculator.value == nil {
+                Text("Can't divide by zero").textStyle(.label).foregroundStyle(Color.danger)
+            } else if calculator.hasOperator, let amount = calculator.value {
+                Text("= \(amount.formatted())").textStyle(.row).foregroundStyle(Color.accentText)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

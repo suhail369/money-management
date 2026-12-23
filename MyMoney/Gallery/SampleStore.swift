@@ -28,7 +28,6 @@ final class SampleStore {
     private var checkpoints: [Checkpoint] = []
     private var plan: EMIPlan
     private var noSpendTaps: Set<Day> = []
-    private var lastSaved: UUID?
 
     init() {
         let morning = Day(2026, 12, 1).date()
@@ -68,11 +67,6 @@ final class SampleStore {
         return StreakReport(breakingDays: days.breaking, answeredDays: days.answered.union(noSpendTaps), startDay: Day(2026, 12, 1), today: today)
     }
 
-    var notes: NoteIndex {
-        let past = ["Chicken", "Chicken", "Chicken Burger", "Chips", "Chai", "Milk", "Medicine", "Movie tickets", "Petrol", "Pizza", "Haircut"]
-        return NoteIndex(uses: past.map { NoteUse(text: $0, day: Day(2026, 11, 20)) } + entries.map { NoteUse(text: $0.note, day: $0.day) })
-    }
-
     /// Newest day first.
     var recentDays: [(day: Day, entries: [LedgerEntry])] {
         Dictionary(grouping: entries.filter { $0.day.inMonth == today.inMonth }, by: \.day)
@@ -81,21 +75,6 @@ final class SampleStore {
 
     func account(_ id: UUID?) -> Account? { accounts.first { $0.id == id } }
     func category(_ id: UUID?) -> MoneyCategory? { categories.first { $0.id == id } }
-
-    func addExpense(_ amount: Money, category: MoneyCategory, note: String) {
-        // One minute after the balance was confirmed, and marked as not in it yet.
-        let checkpoint = ledger.latestCheckpoint(for: .account(mainBank.id))
-        let entry = LedgerEntry(kind: .expense, day: today, createdAt: today.date().addingTimeInterval(60), amount: amount, accountID: mainBank.id,
-                                categoryID: category.id, note: note,
-                                fromChoice: checkpoint.map { InclusionChoice(checkpointID: $0.id, isIncluded: false) })
-        entries.append(entry)
-        lastSaved = entry.id
-    }
-
-    func undoLastSave() {
-        entries.removeAll { $0.id == lastSaved }
-        lastSaved = nil
-    }
 }
 
 extension Day {

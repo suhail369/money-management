@@ -60,6 +60,8 @@ struct EntryRow: View {
             Spacer(minLength: 8)
             Text(amountText).textStyle(.row).foregroundStyle(amountColor).lineLimit(1).layoutPriority(1)
         }
+        // Keeps rows apart when large text makes them taller than the usual height.
+        .padding(.vertical, 6)
         .frame(minHeight: Metrics.rowHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

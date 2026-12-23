@@ -187,7 +187,7 @@ final class Clock: @unchecked Sendable {
         let entry = try #require(store.ledger.entries.first)
         try store.delete(entryID: entry.id)
         #expect(store.ledger.balance(of: bank.id, on: today) == Money(rupees: 10_000))
-        try store.restore(entry)
+        try store.save(entry)
         #expect(store.ledger.entries == [entry])
         #expect(throws: StoreError.amountMissing) {
             try store.payCardBill(from: bank.id, to: card.id, amount: .zero, day: today, isInFromFigure: false, isInCardFigure: false)
@@ -222,7 +222,7 @@ final class Clock: @unchecked Sendable {
         let entry = try #require(store.ledger.entries.first)
         try store.delete(entryID: entry.id)
         try check("delete")
-        try store.restore(entry)
+        try store.save(entry)
         try check("undo")
     }
 
@@ -237,12 +237,12 @@ final class Clock: @unchecked Sendable {
     @Test func staysFastWithYearsOfEntries() throws {
         let store = try makeStore()
         try store.save(bank, figure: Money(rupees: 10_000))
-        try store.restore((0..<10_000).map { number in
+        try store.save((0..<10_000).map { number in
             LedgerEntry(kind: .expense, day: today.adding(days: -number / 8), createdAt: clock.now, amount: Money(rupees: 1), accountID: bank.id, note: "Note \(number % 300)")
         })
         let confirming = try ContinuousClock().measure { try store.confirm(.account(bank.id), amount: Money(rupees: 9_000), pending: []) }
         let adding = try ContinuousClock().measure {
-            try store.restore(LedgerEntry(kind: .expense, day: today, createdAt: clock.now + 9, amount: Money(rupees: 5), accountID: bank.id))
+            try store.save(LedgerEntry(kind: .expense, day: today, createdAt: clock.now + 9, amount: Money(rupees: 5), accountID: bank.id))
         }
         print("10,000 entries: confirming took \(confirming), adding one took \(adding)")
         #expect(store.ledger.balance(of: bank.id, on: today) == Money(rupees: 8_995))

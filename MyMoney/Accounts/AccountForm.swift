@@ -47,15 +47,11 @@ struct AccountForm: View {
                     .accessibilityLabel("Name")
             }
             if kinds.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(kinds, id: \.self) { kind in
-                            ChoiceChip(symbol: kind.symbol, title: kind.title, isSelected: draft.group == kind) { draft.group = kind }
-                        }
+                ChipRow {
+                    ForEach(kinds, id: \.self) { kind in
+                        ChoiceChip(symbol: kind.symbol, title: kind.title, isSelected: draft.group == kind) { draft.group = kind }
                     }
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
             }
             VStack(alignment: .leading, spacing: 6) {
                 SegmentedPill(options: [Owner.mine, .family], selection: $draft.owner) { $0 == .mine ? "Mine" : "Family" }
@@ -89,16 +85,12 @@ struct AccountForm: View {
         case .shared:
             let groups = store.ledger.groups
             if !groups.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(groups) { group in
-                            ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { groupID = group.id }
-                        }
-                        ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { groupID = nil }
+                ChipRow {
+                    ForEach(groups) { group in
+                        ChoiceChip(title: "\(group.name), \(group.limit.formatted())", isSelected: groupID == group.id) { groupID = group.id }
                     }
+                    ChoiceChip(symbol: "plus", title: "New shared limit", isSelected: chosenGroup == nil) { groupID = nil }
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
             }
             if let group = chosenGroup {
                 let others = store.ledger.cards(in: .limitGroup(group.id)).filter { $0.id != draft.id }.map(\.name)

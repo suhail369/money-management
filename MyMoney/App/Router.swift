@@ -17,6 +17,7 @@ enum SheetPage: Identifiable, Hashable {
     case confirm(Checkpoint.Target)
     case payBill(cardID: UUID?)
     case category(MoneyCategory, isNew: Bool)
+    case entry(EntryDraft, isNew: Bool)
 
     var id: Self { self }
 }
@@ -32,6 +33,8 @@ final class Router {
 
     var path: [Page] = []
     var sheet: SheetPage?
+    /// The entry whose details float over the screen.
+    var opened: LedgerEntry?
     var message: Message?
 
     func say(_ text: String, undo: (() -> Void)? = nil) {
@@ -41,5 +44,31 @@ final class Router {
     /// Runs a change that has no form to show a problem in, and says what went wrong.
     func attempt(_ work: () throws -> Void) {
         do { try work() } catch { say(error.localizedDescription) }
+    }
+}
+
+extension View {
+    func appSheet() -> some View {
+        presentationCornerRadius(Metrics.sheetRadius).presentationBackground(Color.appBackground)
+    }
+
+    /// Shows the router's message on top, also inside a sheet that stays open after saving.
+    func showsMessages() -> some View { modifier(Messages()) }
+}
+
+private struct Messages: ViewModifier {
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            if let message = router.message {
+                StatusPill(message: message.text, actionTitle: message.undo == nil ? nil : "Undo") {
+                    message.undo?()
+                    withAnimation(.snappy) { router.message = nil }
+                }
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
     }
 }

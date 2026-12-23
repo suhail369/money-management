@@ -1,0 +1,171 @@
+import MoneyCore
+import MoneyStorage
+import SwiftUI
+
+/// The user's own categories. One with sub-categories opens to show them.
+struct CategoryPicker: View {
+    @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let kind: CategoryKind
+    let selected: UUID?
+    /// Nil means without a category.
+    let onPick: (UUID?) -> Void
+    let onCreate: (MoneyCategory) -> Void
+    @State private var opened: MoneyCategory?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            if store.categories.all.isEmpty {
+                empty
+            } else {
+                FittedScroll {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 132 : 88), spacing: 8, alignment: .top)], spacing: 16) {
+                        if let opened {
+                            tile(opened, title: "Just \(opened.name)") { onPick(opened.id) }
+                            ForEach(store.categories.subcategories(of: opened.id)) { item in tile(item, title: item.name) { onPick(item.id) } }
+                        } else {
+                            ForEach(store.categories.main(kind)) { item in
+                                let hasMore = !store.categories.subcategories(of: item.id).isEmpty
+                                tile(item, title: item.name, hasMore: hasMore) { if hasMore { opened = item } else { onPick(item.id) } }
+                            }
+                        }
+                        newTile
+                    }
+                }
+            }
+            if opened == nil {
+                Button("No category") { onPick(nil) }
+                    .textStyle(.label).fontWeight(.medium).foregroundStyle(Color.textSecondary).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy(duration: 0.2), value: opened)
+    }
+
+    @ViewBuilder private var header: some View {
+        if let opened {
+            Button { self.opened = nil } label: {
+                Label(opened.name, systemImage: "chevron.left").textStyle(.title).foregroundStyle(Color.textPrimary).frame(minHeight: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 40)
+            .accessibilityLabel("\(opened.name), back to all categories")
+        } else {
+            Text("Category").textStyle(.title).foregroundStyle(Color.textPrimary).frame(minHeight: 24).accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Make your own, or begin with a starter set and change anything in it.").textStyle(.body).foregroundStyle(Color.textSecondary)
+            Button("Make a category") { onCreate(MoneyCategory(name: "", kind: kind)) }.buttonStyle(.pill())
+            Button("Use the starter set") { router.attempt { try store.addStarterCategories() } }.buttonStyle(.pill(.secondary))
+        }
+    }
+
+    private func tile(_ category: MoneyCategory, title: String, hasMore: Bool = false, action: @escaping () -> Void) -> some View {
+        let isSelected = category.id == selected || hasMore && selected.flatMap { store.categories[$0]?.parentID } == category.id
+        return Button(action: action) {
+            VStack(spacing: 6) {
+                CategoryIcon(category: category, side: 52)
+                    .overlay { if isSelected { Circle().strokeBorder(Color.accentText, lineWidth: 2) } }
+                label(hasMore ? Text("\(title) \(Image(systemName: "chevron.right"))") : Text(title))
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(hasMore ? "Shows its sub-categories" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var newTile: some View {
+        Button { onCreate(MoneyCategory(name: "", kind: kind, parentID: opened?.id)) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.accentText)
+                    .frame(width: 52, height: 52)
+                    .overlay(Circle().strokeBorder(Color.tick, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                label(Text("New"))
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(opened == nil ? "New category" : "New sub-category")
+    }
+
+    private func label(_ text: Text) -> some View {
+        text.textStyle(.label).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+    }
+}
+
+struct AccountPicker: View {
+    @Environment(MoneyStore.self) private var store
+    let title: String
+    let selected: UUID?
+    let excluded: UUID?
+    let onPick: (UUID) -> Void
+
+    var body: some View {
+        // A hidden account stays choosable on an old entry that uses it.
+        let accounts = store.ledger.accounts.filter { (!$0.isHidden || $0.id == selected) && $0.id != excluded }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).frame(minHeight: 24).accessibilityAddTraits(.isHeader)
+            if accounts.isEmpty {
+                Text("A transfer needs a second account. Add one in Settings, Accounts and cards.").textStyle(.body).foregroundStyle(Color.textSecondary)
+            }
+            FittedScroll {
+                VStack(spacing: 0) {
+                    ForEach(accounts) { account in
+                        ChoiceRow(title: account.name, detail: detail(account), symbol: account.group.symbol, color: account.group.color,
+                                  isSelected: account.id == selected) { onPick(account.id) }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func detail(_ account: Account) -> String {
+        [account.owner == .family ? "Family" : nil, store.figureText(for: account) ?? "Not set yet"].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+struct DayPicker: View {
+    @Environment(MoneyStore.self) private var store
+    let day: Day
+    let onPick: (Day) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Date").textStyle(.title).foregroundStyle(Color.textPrimary).frame(minHeight: 24).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                ForEach([store.today, store.today.adding(days: -1)], id: \.self) { choice in
+                    ChoiceChip(title: choice.title(today: store.today), isSelected: choice == day) { onPick(choice) }
+                }
+            }
+            DatePicker("Date", selection: Binding { day.date() } set: { onPick(Day($0)) }, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// As tall as its content, up to a limit. Then it scrolls.
+struct FittedScroll<Content: View>: View {
+    var limit: CGFloat = 420
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, limit))
+    }
+}

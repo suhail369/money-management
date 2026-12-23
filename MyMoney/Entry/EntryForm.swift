@@ -1,0 +1,337 @@
+import MoneyCore
+import MoneyStorage
+import SwiftUI
+
+/// Adds or changes an expense, income, transfer or refund.
+struct EntryForm: View {
+    private enum Picker { case category, from, to, day }
+    private enum Extra: String, Identifiable { case details, fee; var id: Self { self } }
+
+    @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    let isNew: Bool
+    private let original: EntryDraft
+    @State private var draft: EntryDraft
+    @State private var calculator: Calculator
+    @State private var choseAccount: Bool
+    /// The user chose to save without a category.
+    @State private var skipsCategory: Bool
+    @State private var picker: Picker?
+    @State private var extra: Extra?
+    @State private var newCategory: MoneyCategory?
+    @State private var newCategoryID: UUID?
+    @State private var notes = NoteIndex(uses: [])
+    @State private var problem: String?
+    @State private var height: CGFloat = 0
+    @FocusState private var editsNote: Bool
+
+    init(_ draft: EntryDraft, isNew: Bool) {
+        self.isNew = isNew
+        original = draft
+        _draft = State(initialValue: draft)
+        _calculator = State(initialValue: Calculator(draft.amount))
+        _choseAccount = State(initialValue: !isNew)
+        _skipsCategory = State(initialValue: !isNew && draft.categoryID == nil)
+    }
+
+    private var current: EntryDraft {
+        var current = draft
+        current.amount = calculator.value ?? .zero
+        return current
+    }
+    private var entry: LedgerEntry? { try? store.entry(from: current) }
+    private var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: isNew ? "New entry" : "Edit entry")
+            ScrollView {
+                VStack(spacing: 14) {
+                    // Hidden while typing a note, to leave room for suggestions.
+                    if !editsNote {
+                        SegmentedPill(options: EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title }
+                        Spacer(minLength: 0)
+                    }
+                    VStack(spacing: 6) {
+                        KeypadAmount(calculator: calculator)
+                        Text(outcome).textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+                    }
+                    if !editsNote { Spacer(minLength: 0) }
+                    chips
+                    noteField
+                    if editsNote {
+                        suggestions
+                    } else {
+                        AlreadyInCard(day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
+                                      isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure)
+                    }
+                }
+                .padding(.horizontal, Metrics.margin)
+                .padding(.vertical, 4)
+                .frame(minHeight: height, alignment: .top)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            if !editsNote {
+                Keypad(calculator: $calculator).padding(.horizontal, Metrics.margin)
+                saveButtons
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: editsNote)
+        .floatingSheet(isPresented: Binding { picker != nil } set: { if !$0 { picker = nil } }) { pickerContent }
+        .sheet(item: $extra) { extra in
+            Group {
+                switch extra {
+                case .details: DetailsForm(text: $draft.details)
+                case .fee: FeeForm(fee: $draft.fee)
+                }
+            }
+            .appSheet()
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
+        .showsMessages()
+        .interactiveDismissDisabled(current != original)
+        .task(id: store.ledger.entries.count) {
+            let entries = store.ledger.entries
+            notes = await Task.detached { NoteIndex(entries: entries) }.value
+        }
+        .onChange(of: draft) { problem = nil }
+        .onChange(of: calculator) { problem = nil }
+        .onChange(of: draft.day) { resetTicks() }
+        .onChange(of: draft.accountID) { resetTicks() }
+        .onChange(of: draft.toAccountID) { resetTicks() }
+    }
+
+    // MARK: Amount
+
+    private var outcome: String {
+        if let entry {
+            let sides: [LedgerEntry.Side] = entry.kind == .transfer ? [.from, .to] : [.from]
+            return sides.compactMap { store.outcomeText(of: entry, $0) }.joined(separator: "\n")
+        }
+        guard calculator.isEmpty, let account = store.ledger.account(draft.accountID) else { return " " }
+        return store.figureText(for: account).map { "\(account.name): \($0)" } ?? " "
+    }
+
+    private func change(to kind: EntryKind) {
+        draft.kind = kind
+        if category?.kind != kind.categoryKind { draft.categoryID = nil }
+        skipsCategory = false
+        if !choseAccount { draft.accountID = store.ledger.draft(kind, on: draft.day).accountID }
+        if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
+    }
+
+    /// An answer belongs to one account and day. Going back to the saved ones brings the saved answer back.
+    private func resetTicks() {
+        let isSameDay = draft.day == original.day
+        draft.isInFromFigure = isSameDay && draft.accountID == original.accountID && original.isInFromFigure
+        draft.isInToFigure = isSameDay && draft.toAccountID == original.toAccountID && original.isInToFigure
+    }
+
+    // MARK: Category, account, day and more
+
+    private var chips: some View {
+        ChipRow {
+            if draft.kind != .transfer {
+                ChipButton(icon: category == nil ? "square.grid.2x2" : nil,
+                           title: category.map { "\(store.categories.emoji(for: $0) ?? "") \($0.name)".trimmingCharacters(in: .whitespaces) }
+                               ?? (skipsCategory ? "No category" : "Category"),
+                           isChosen: category != nil) { pick(.category) }
+                    .accessibilityLabel(category.map { "Category, \(store.categories.fullName(of: $0))" } ?? (skipsCategory ? "No category" : "Category"))
+            }
+            accountChip(draft.accountID, side: .from)
+            if draft.kind == .transfer { accountChip(draft.toAccountID, side: .to) }
+            ChipButton(icon: "calendar", title: draft.day.title(today: store.today)) { pick(.day) }
+                .accessibilityLabel("Date, \(draft.day.title(today: store.today))")
+            if draft.kind == .transfer {
+                ChipButton(icon: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
+            }
+            ChipButton(icon: "text.alignleft", title: draft.details.isEmpty ? "Description" : "Description added", isChosen: !draft.details.isEmpty) { extra = .details }
+        }
+    }
+
+    private func accountChip(_ id: UUID?, side: LedgerEntry.Side) -> some View {
+        let account = store.ledger.account(id)
+        let prefix = draft.kind != .transfer ? "" : side == .from ? "From " : "To "
+        return ChipButton(icon: account?.group.symbol ?? "building.columns", title: account.map { prefix + $0.name } ?? (side == .from ? "Account" : "To"),
+                          isChosen: account != nil) { pick(side == .from ? .from : .to) }
+            .accessibilityLabel("\(prefix.isEmpty ? "Account" : prefix.trimmingCharacters(in: .whitespaces)), \(account?.name ?? "not chosen")")
+    }
+
+    private func pick(_ next: Picker) {
+        editsNote = false
+        picker = next
+    }
+
+    @ViewBuilder private var pickerContent: some View {
+        switch picker {
+        case .category:
+            CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID) { id in
+                (draft.categoryID, skipsCategory) = (id, id == nil)
+                picker = nil
+            } onCreate: { category in
+                picker = nil
+                (newCategoryID, newCategory) = (category.id, category)
+            }
+        case .from:
+            AccountPicker(title: draft.kind == .transfer ? "From" : "Account", selected: draft.accountID, excluded: nil) { id in
+                (draft.accountID, choseAccount) = (id, true)
+                if draft.toAccountID == id { draft.toAccountID = nil }
+                picker = nil
+            }
+        case .to:
+            AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID) { draft.toAccountID = $0; picker = nil }
+        case .day: DayPicker(day: draft.day) { draft.day = $0; picker = nil }
+        case nil: EmptyView()
+        }
+    }
+
+    /// A category made from here is chosen right away.
+    private func pickNewCategory() {
+        guard let id = newCategoryID else { return }
+        newCategoryID = nil
+        if store.categories[id]?.kind == draft.kind.categoryKind { draft.categoryID = id } else { picker = .category }
+    }
+
+    // MARK: Note
+
+    private var noteField: some View {
+        HStack {
+            TextField("Note", text: $draft.note, prompt: Text("Note").foregroundStyle(Color.textSecondary))
+                .textStyle(.body)
+                .foregroundStyle(Color.textPrimary)
+                .focused($editsNote)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+            if !draft.note.isEmpty {
+                Button { draft.note = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textLargeMuted).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Clear note")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, draft.note.isEmpty ? 16 : 4)
+        .frame(minHeight: Metrics.buttonHeight)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(editsNote ? Color.accentText : .cardBorder))
+    }
+
+    /// Fills the note only, never the category, account or amount.
+    @ViewBuilder private var suggestions: some View {
+        let found = notes.suggestions(for: draft.note)
+        if !found.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("From your notes").textStyle(.label).foregroundStyle(Color.textSecondary)
+                NoteSuggestionList(suggestions: found) { draft.note = $0; editsNote = false }
+            }
+        }
+    }
+
+    // MARK: Saving
+
+    /// The next thing to fill in, or nil when the entry can be saved.
+    private var missing: (title: String, picker: Picker?)? {
+        if current.amount <= .zero { return ("Enter an amount", nil) }
+        if draft.accountID == nil { return ("Choose an account", .from) }
+        if draft.kind == .transfer { return draft.toAccountID == nil ? ("Choose where it goes", .to) : nil }
+        return draft.categoryID == nil && !skipsCategory ? ("Choose a category", .category) : nil
+    }
+
+    @ViewBuilder private var saveButtons: some View {
+        if let missing {
+            SaveButton(title: missing.title, isEnabled: missing.picker != nil, problem: $problem) { picker = missing.picker }
+        } else {
+            SaveButton(title: "Save", problem: $problem, other: isNew ? ("Save, add more", { try save(); startAgain() }) : nil) {
+                try save()
+                dismiss()
+            }
+        }
+    }
+
+    private func save() throws {
+        let entry = try store.entry(from: current)
+        let old = store.ledger.entries.first { $0.id == entry.id }
+        try store.save(entry)
+        router.say(isNew ? "\(entry.amount.formatted()) saved" : "Changed") { [store] in
+            if let old { try? store.save(old) } else { try? store.delete(entryID: entry.id) }
+        }
+    }
+
+    /// The same kind, account and day, because several spends are often added in one go.
+    private func startAgain() {
+        var next = EntryDraft(kind: draft.kind, day: draft.day)
+        (next.accountID, next.toAccountID) = (draft.accountID, draft.toAccountID)
+        (draft, calculator, skipsCategory) = (next, Calculator(), false)
+    }
+}
+
+private struct DetailsForm: View {
+    @Binding var text: String
+    @FocusState private var isEditing: Bool
+
+    var body: some View {
+        FormSheet(title: "Description", buttonTitle: "Done", edited: [], save: {}) {
+            FormField(label: "Anything you want to remember") {
+                TextField("", text: $text, prompt: Text("Such as who was there").foregroundStyle(Color.textSecondary), axis: .vertical)
+                    .textStyle(.body)
+                    .lineLimit(3...10)
+                    .focused($isEditing)
+                    .accessibilityLabel("Description")
+            }
+        }
+        .onAppear { isEditing = true }
+    }
+}
+
+private struct FeeForm: View {
+    @Binding var fee: Money
+
+    var body: some View {
+        FormSheet(title: "Transfer fee", buttonTitle: "Done", edited: [], save: {}) {
+            MoneyField(label: "Fee", hint: "Taken from the account you send from. It counts as spending.",
+                       startsEditing: true, amount: Binding { fee > .zero ? fee : nil } set: { fee = $0 ?? .zero })
+        }
+    }
+}
+
+/// Asked only when an entry is dated the day a figure was confirmed.
+struct AlreadyInCard: View {
+    @Environment(MoneyStore.self) private var store
+    let day: Day
+    let fromID: UUID?
+    var toID: UUID?
+    @Binding var isInFrom: Bool
+    @Binding var isInTo: Bool
+
+    var body: some View {
+        let sides = [(fromID, $isInFrom), (toID, $isInTo)].compactMap { id, isIn in question(id).map { (text: $0, isIn: isIn) } }
+        if !sides.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(sides, id: \.text.title) { side in
+                    CheckRow(title: side.text.title, detail: side.text.detail, isOn: side.isIn.wrappedValue) { side.isIn.wrappedValue.toggle() }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .card(padding: 0)
+        }
+    }
+
+    private func question(_ id: UUID?) -> (title: String, detail: String)? {
+        guard let account = store.ledger.account(id), store.asksIfIncluded(accountID: account.id, day: day),
+              let checkpoint = store.ledger.decidingCheckpoint(for: account.id) else { return nil }
+        let when = switch day.days(until: store.today) {
+        case 0: "today"
+        case 1: "yesterday"
+        default: "on \(day.title(today: store.today))"
+        }
+        let amount = account.group.isDebt ? -checkpoint.amount : checkpoint.amount
+        return ("Already in \(store.title(for: checkpoint.target))'s \(account.group == .creditCard ? "limit" : "balance")",
+                "Tick if the \(amount.formatted()) you set \(when) had it")
+    }
+}

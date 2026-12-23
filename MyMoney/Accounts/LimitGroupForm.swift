@@ -87,8 +87,8 @@ struct CheckRow: View {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22)).foregroundStyle(isOn ? Color.accentText : .textLargeMuted).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1)
-                    if let detail { Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1) }
+                    Text(title).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(2)
+                    if let detail { Text(detail).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(2) }
                 }
                 Spacer(minLength: 8)
                 if let trailing { Text(trailing).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1).layoutPriority(1) }

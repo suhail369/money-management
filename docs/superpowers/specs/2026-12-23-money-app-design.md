@@ -78,6 +78,23 @@ Asked for on 23 Dec 2026: the user makes their own categories and sub-categories
 - A sub-category can move to another category or become a main one. A category that has sub-categories can't go inside another.
 - Deleting a category deletes its sub-categories, after a warning that names them. One used by any entry can't be deleted, so past spending keeps its name.
 
+## Adding entries
+
+Built on 23 Dec 2026.
+
+- Tapping + opens a new expense at once. Holding it offers expense, income, transfer, refund, card bill payment, and account or card. With no account yet, + asks for one first.
+- It starts with today and the account last used for that kind of entry. The main button names the next missing thing: an amount, where it goes, a category. A category can be skipped.
+- "Save, add more" keeps the kind, account and day, and clears the rest.
+- A line under the amount says what the account or card will have after saving, or that the entry is already counted in the confirmed figure.
+- An entry dated the day a balance was confirmed asks whether that figure already had it. A transfer asks for each side.
+- A new category or sub-category can be made while choosing one, and is picked right away.
+- A description is separate from the note and is never suggested.
+- A transfer's fee comes from the sending account and counts as spending.
+- Editing keeps when the entry was added and the earlier "already in" answers, so fixing a note never moves a balance. Changing the account or day asks again.
+- Saving, editing and deleting can each be undone from the message at the top.
+- Family entries are listed but stay out of the month's totals.
+- Buying on EMI is not built yet. It needs plans that post each month's instalment.
+
 ## No-spend streaks
 
 Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the way Duolingo rewards daily practice, with a streak view that is easy to see.
@@ -192,8 +209,8 @@ Money-manager/
    - undo removes imported entries only; accounts, categories and confirmed balances stay
    - then one screen to enter each account's real balance, each card's limit and available limit, group shared limits, and mark family accounts
 5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
-6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another.
-7. **Entries**: daily list by month, open, edit, delete, undo.
+6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026 except EMI; see "Adding entries".
+7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026.
 8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
 9. **Budget**: monthly total and per category, with status.
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries.

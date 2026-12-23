@@ -128,7 +128,7 @@ import Testing
         try store.save(bank, figure: Money(rupees: 1_000))
         for category in [food, home, groceries, rent] { try store.save(category) }
         let entry = LedgerEntry(kind: .expense, day: today, createdAt: today.date(), amount: Money(rupees: 5), accountID: bank.id, categoryID: groceries.id)
-        try store.restore(entry)
+        try store.save(entry)
 
         #expect(!store.canDelete(categoryID: food.id) && !store.canDelete(categoryID: groceries.id))
         #expect(throws: StoreError.categoryInUse) { try store.delete(categoryID: food.id) }

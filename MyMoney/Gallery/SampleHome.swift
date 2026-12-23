@@ -3,12 +3,10 @@ import SwiftUI
 
 struct SampleHome: View {
     let store: SampleStore
-    let onAdd: () -> Void
     let onStreak: () -> Void
 
     private enum Tab { case home, entries, stats, settings }
     @State private var tab = Tab.home
-    @State private var choosesKind = false
 
     var body: some View {
         let ledger = store.ledger
@@ -67,13 +65,9 @@ struct SampleHome: View {
                 .init(page: .entries, symbol: "list.bullet", title: "Entries"),
                 .init(page: .stats, symbol: "chart.pie.fill", title: "Stats"),
                 .init(page: .settings, symbol: "gearshape.fill", title: "Settings"),
-            ], selection: $tab, onAdd: onAdd, onHoldAdd: { choosesKind = true })
+            ], selection: $tab, onAdd: {}, onHoldAdd: {})
             .padding(.bottom, 4)
         }
-        .floatingSheet(isPresented: $choosesKind) {
-            KindChoices { choosesKind = false; onAdd() }
-        }
-        .sensoryFeedback(.impact, trigger: choosesKind) { _, isShown in isShown }
     }
 }
 
@@ -93,24 +87,5 @@ struct SampleEntryRow: View {
         if let to = store.account(entry.toAccountID)?.name { return "\(account) to \(to)" }
         if let emi = entry.emi { return "\(category ?? "EMI"), EMI \(emi.number) of 6" }
         return [category, account].compactMap(\.self).joined(separator: ", ")
-    }
-}
-
-private struct KindChoices: View {
-    let onPick: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Add").textStyle(.title).foregroundStyle(Color.textPrimary).padding(.bottom, 8)
-            row("Expense", "Money you spent", "arrow.up.right", .iconOrange)
-            row("Income", "Salary, interest, cashback", "arrow.down.left", .iconGreen)
-            row("Transfer", "Between accounts, or a card bill", "arrow.left.arrow.right", .iconBlue)
-            row("Refund", "Money back from a shop", "arrow.uturn.backward", .iconViolet)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func row(_ title: String, _ detail: String, _ symbol: String, _ color: Color) -> some View {
-        ChoiceRow(title: title, detail: detail, symbol: symbol, color: color, action: onPick)
     }
 }

@@ -126,13 +126,11 @@ private struct DetailPage<Top: View>: View {
     }
 
     @Environment(MoneyStore.self) private var store
-    @Environment(Router.self) private var router
     let title: String
     let target: Checkpoint.Target
     let accountIDs: Set<UUID>
     let onEdit: () -> Void
     @ViewBuilder let top: Top
-    @State private var opened: LedgerEntry?
 
     var body: some View {
         ScrollView {
@@ -148,9 +146,6 @@ private struct DetailPage<Top: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Edit", action: onEdit) }
-        .floatingSheet(isPresented: Binding { opened != nil } set: { if !$0 { opened = nil } }) {
-            if let entry = opened { EntryDetail(entry: entry) { delete(entry) } }
-        }
     }
 
     private var events: [Event] {
@@ -169,13 +164,7 @@ private struct DetailPage<Top: View>: View {
                 LazyVStack(spacing: 0) {
                     ForEach(events) { event in
                         switch event {
-                        case .entry(let entry, let effect):
-                            Button { opened = entry } label: {
-                                EntryRow(icon: .symbol("arrow.left.arrow.right", .iconBlack), title: entry.note.isEmpty ? "Entry" : entry.note,
-                                         subtitle: entry.day.title(today: store.today), amount: effect.isNegative ? -effect : effect,
-                                         kind: effect.isNegative ? .expense : .income)
-                            }
-                            .buttonStyle(.plain)
+                        case .entry(let entry, let effect): EntryLine(entry: entry, effect: effect)
                         case .confirmation(let confirmation): confirmationRow(confirmation)
                         }
                     }
@@ -201,36 +190,5 @@ private struct DetailPage<Top: View>: View {
         }
         .frame(minHeight: Metrics.rowHeight)
         .accessibilityElement(children: .combine)
-    }
-
-    private func delete(_ entry: LedgerEntry) {
-        opened = nil
-        do {
-            try store.delete(entryID: entry.id)
-            router.say("Deleted") { try? store.restore(entry) }
-        } catch {
-            router.say(error.localizedDescription)
-        }
-    }
-}
-
-private struct EntryDetail: View {
-    @Environment(MoneyStore.self) private var store
-    let entry: LedgerEntry
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(entry.note.isEmpty ? "Entry" : entry.note).textStyle(.title).foregroundStyle(Color.textPrimary)
-            AmountText(amount: entry.amount)
-            VStack(alignment: .leading, spacing: 4) {
-                Text([entry.accountID, entry.toAccountID].compactMap { store.ledger.account($0)?.name }.joined(separator: " to "))
-                Text(entry.day.title(today: store.today))
-            }
-            .textStyle(.body)
-            .foregroundStyle(Color.textSecondary)
-            Button("Delete", action: onDelete).buttonStyle(.pill(.blocked)).padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

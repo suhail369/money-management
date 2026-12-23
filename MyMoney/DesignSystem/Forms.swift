@@ -24,13 +24,15 @@ struct FormField<Content: View>: View {
 struct MoneyField: View {
     let label: String
     var hint: String?
+    /// Opens the keyboard at once. For forms that ask only for this.
+    var startsEditing = false
     @Binding var amount: Money?
 
     var body: some View {
         FormField(label: label, hint: hint) {
             HStack(spacing: 2) {
                 Text("₹").foregroundStyle(amount == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true)
-                AmountTextField(label: label, amount: $amount)
+                AmountTextField(label: label, startsEditing: startsEditing, amount: $amount)
             }
         }
     }
@@ -39,6 +41,7 @@ struct MoneyField: View {
 /// UIKit field, because it can regroup digits within the key press. Doing it a moment later loses fast typing.
 private struct AmountTextField: UIViewRepresentable {
     let label: String
+    let startsEditing: Bool
     @Binding var amount: Money?
 
     func makeUIView(context: Context) -> UITextField {
@@ -52,6 +55,8 @@ private struct AmountTextField: UIViewRepresentable {
         field.accessibilityLabel = label
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // It can take the keyboard only once it is on screen.
+        if startsEditing { Task { field.becomeFirstResponder() } }
         return field
     }
 
@@ -134,6 +139,8 @@ struct SaveButton: View {
     let title: String
     var isEnabled = true
     @Binding var problem: String?
+    /// A quieter second way to save.
+    var other: (title: String, action: () throws -> Void)?
     let action: () throws -> Void
     @State private var failures = 0
 
@@ -142,23 +149,28 @@ struct SaveButton: View {
             if let problem {
                 Text(problem).textStyle(.label).foregroundStyle(Color.danger).multilineTextAlignment(.center)
             }
-            Button(title) {
-                do {
-                    try action()
-                    problem = nil
-                } catch {
-                    problem = error.localizedDescription
-                    failures += 1
-                    AccessibilityNotification.Announcement(error.localizedDescription).post()
-                }
+            HStack(spacing: 10) {
+                if let other { Button(other.title) { run(other.action) }.buttonStyle(.pill(.secondary)) }
+                Button(title) { run(action) }
+                    .buttonStyle(.pill(isEnabled ? .primary : .blocked))
+                    .disabled(!isEnabled)
             }
-            .buttonStyle(.pill(isEnabled ? .primary : .blocked))
-            .disabled(!isEnabled)
         }
         .padding(.horizontal, Metrics.margin)
         .padding(.top, 8)
         .padding(.bottom, 6)
         .sensoryFeedback(.error, trigger: failures)
+    }
+
+    private func run(_ action: () throws -> Void) {
+        do {
+            try action()
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+            failures += 1
+            AccessibilityNotification.Announcement(error.localizedDescription).post()
+        }
     }
 }
 
