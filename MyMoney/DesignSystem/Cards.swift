@@ -63,6 +63,8 @@ struct CreditCardCard: View {
 struct BudgetCard: View {
     let title: String
     let report: BudgetReport
+    /// Something else that needs attention, such as a category that is nearly used up.
+    var warning: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -83,19 +85,27 @@ struct BudgetCard: View {
             }
             .textStyle(.label)
             .foregroundStyle(Color.textSecondary)
+            if let warning { Text(warning).textStyle(.label).foregroundStyle(Color.danger) }
         }
         .card()
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var amounts: some View {
         let isOver = report.left.isNegative
-        AmountText(amount: isOver ? -report.left : report.left, style: .number, showsPaise: false)
+        AmountText(amount: isOver ? -report.left : report.left, style: .number, showsPaise: report.left.paise % 100 != 0)
         Text("\(isOver ? "over" : "left of") \(report.budget.formatted())").textStyle(.label).foregroundStyle(Color.textSecondary)
     }
 
     private var spent: some View { Text("\(report.percent)% spent") }
-    private var pace: some View { Text("\(report.safePerDay.formatted()) a day, \(report.daysLeft) days") }
+
+    private var pace: some View {
+        let days = report.daysLeft == 1 ? "1 day" : "\(report.daysLeft) days"
+        // Whole rupees, rounded down, so it never promises more than there is.
+        let perDay = Money(rupees: report.safePerDay.paise / 100)
+        return Text(report.daysLeft == 0 ? "Last day" : perDay > .zero ? "\(perDay.formatted()) a day for \(days)" : "\(days) to go")
+    }
 }
 
 extension CreditLine {

@@ -162,6 +162,29 @@ import SwiftData
     }
 }
 
+/// One budget per category and month, or per month for the total.
+@Model final class BudgetRecord {
+    var id = UUID()
+    /// Nil for the total.
+    var categoryID: UUID?
+    /// A number such as 202612.
+    var month = 0
+    var amount: Int64 = 0
+
+    init(_ budget: Budget) {
+        categoryID = budget.categoryID
+        month = budget.from.stored
+        amount = budget.amount.paise
+    }
+
+    var value: Budget { Budget(categoryID, from: Month(stored: month), amount: Money(paise: amount)) }
+}
+
+extension Month {
+    var stored: Int { year * 100 + month }
+    init(stored: Int) { self.init(stored / 100, stored % 100) }
+}
+
 extension Day {
     var stored: Int { year * 10_000 + month * 100 + day }
     init(stored: Int) { self.init(stored / 10_000, stored / 100 % 100, stored % 100) }

@@ -50,6 +50,7 @@ struct RootView: View {
                 case .payBill(let cardID): PayBillView(cardID: cardID)
                 case .category(let category, let isNew): CategoryForm(category, isNew: isNew)
                 case .entry(let draft, let isNew): EntryForm(draft, isNew: isNew)
+                case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
                 }
             }
             .appSheet()
@@ -85,6 +86,7 @@ struct RootView: View {
         case .arrange: ArrangeAccountsView()
         case .categories: CategoriesView()
         case .category(let id): CategoryPage(categoryID: id)
+        case .budget: BudgetView()
         case .gallery: GalleryView()
         }
     }

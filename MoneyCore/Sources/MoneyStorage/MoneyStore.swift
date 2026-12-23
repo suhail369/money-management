@@ -46,6 +46,7 @@ public struct Confirmation: Identifiable, Hashable, Sendable {
 public final class MoneyStore {
     public private(set) var ledger = Ledger(accounts: [])
     public private(set) var categories = CategoryTree()
+    public private(set) var budgets = BudgetPlan()
     public private(set) var today: Day
 
     private var corrections: [UUID: Money] = [:]
@@ -62,7 +63,7 @@ public final class MoneyStore {
 
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
-        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self])
+        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -254,12 +255,40 @@ public final class MoneyStore {
     /// Deletes a category and everything inside it. One with entries stays, so past spending keeps its name.
     public func delete(categoryID: UUID) throws {
         guard canDelete(categoryID: categoryID) else { throw StoreError.categoryInUse }
-        try change { try remove(CategoryRecord.self, where: #Predicate { $0.id == categoryID || $0.parentID == categoryID }) }
+        let ids = categories.subcategories(of: categoryID).map(\.id) + [categoryID]
+        try change {
+            for id in ids {
+                try remove(CategoryRecord.self, where: #Predicate { $0.id == id })
+                try remove(BudgetRecord.self, where: #Predicate { $0.categoryID == id })
+            }
+        }
     }
 
     public func addStarterCategories() throws {
         guard categories.all.isEmpty else { return }
         try change { for (order, category) in MoneyCategory.starters.enumerated() { context.insert(CategoryRecord(category, order: order)) } }
+    }
+
+    // MARK: Budgets
+
+    /// Sets the monthly budget of each category given, or of the total when nil, from this month on.
+    /// No amount removes it. Earlier months keep the budget they had.
+    public func setBudgets(_ amounts: [UUID?: Money?]) throws {
+        for (categoryID, amount) in amounts {
+            if let categoryID, categories[categoryID]?.kind != .expense { throw StoreError.categoryNotAllowed }
+            if let amount, amount <= .zero { throw StoreError.amountMissing }
+        }
+        try change {
+            for (categoryID, amount) in amounts {
+                let budget = Budget(categoryID, from: today.inMonth, amount: amount ?? .zero)
+                let month = budget.from.stored
+                if let record = try record(BudgetRecord.self, where: #Predicate { $0.categoryID == categoryID && $0.month == month }) {
+                    record.amount = budget.amount.paise
+                } else {
+                    context.insert(BudgetRecord(budget))
+                }
+            }
+        }
     }
 
     // MARK: Confirming
@@ -381,6 +410,7 @@ public final class MoneyStore {
         corrections = Dictionary(checkpoints.compactMap { record in record.correction.map { (record.id, Money(paise: $0)) } }, uniquingKeysWith: { a, _ in a })
         ledger = try readLedger(entries: entries)
         categories = CategoryTree(try context.fetch(FetchDescriptor<CategoryRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value))
+        budgets = BudgetPlan(try context.fetch(FetchDescriptor<BudgetRecord>()).map(\.value))
     }
 
     private func readLedger(entries change: EntryChange) throws -> Ledger {

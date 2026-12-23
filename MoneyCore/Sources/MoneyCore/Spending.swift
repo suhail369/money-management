@@ -43,9 +43,10 @@ extension Ledger {
         entries.filter { $0.kind == .income && $0.day.inMonth == month && self.owner(of: $0) == owner }.map(\.amount).sum()
     }
 
-    /// Instalments due later in the same month as `day`.
-    public func emiStillDue(after day: Day) -> Money {
+    /// Instalments due later in the same month as `day`, in all categories or only these.
+    public func emiStillDue(after day: Day, in categoryIDs: Set<UUID>? = nil) -> Money {
         plans.filter { (accountsByID[$0.cardID]?.owner ?? .mine) == .mine }
+            .filter { plan in categoryIDs.map { ids in plan.categoryID.map(ids.contains) ?? false } ?? true }
             .flatMap(\.instalments)
             .filter { $0.day > day && $0.day.inMonth == day.inMonth }
             .map(\.amount).sum()

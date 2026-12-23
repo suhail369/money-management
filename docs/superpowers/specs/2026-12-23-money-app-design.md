@@ -95,6 +95,20 @@ Built on 23 Dec 2026.
 - Family entries are listed but stay out of the month's totals.
 - Buying on EMI is not built yet. It needs plans that post each month's instalment.
 
+## Budget
+
+Built on 23 Dec 2026. The levels (On track, Watch, High alert) are in the money rules above.
+
+- There is one monthly total, and an optional budget for each expense category and sub-category.
+- A budget repeats every month until it is changed. A change counts from the current month, and earlier months keep the budget they had. Removing it works the same way, and both can be undone.
+- A category's budget covers everything inside it. A sub-category's own budget is only for watching it more closely. The form warns when the sub-categories add up to more than the category.
+- The budget page says how much of the total the category budgets add up to, and warns when it is more.
+- Spending without a category, and transfer fees, count only in the total. The page says how much that is.
+- Home shows the total under the bank balance: what is left or over, the level, and a safe amount a day in whole rupees, rounded down. It also names categories on High alert, even when the total is fine. Without a budget it offers to set one.
+- The form shows last month's spending as something to go by.
+- Deleting a category deletes its budgets.
+- Looking back at earlier months comes with the statistics in stage 2.
+
 ## No-spend streaks
 
 Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the way Duolingo rewards daily practice, with a streak view that is easy to see.
@@ -212,8 +226,8 @@ Money-manager/
 6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026 except EMI; see "Adding entries".
 7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026.
 8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
-9. **Budget**: monthly total and per category, with status.
-10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries.
+9. **Budget**: monthly total and per category, with status. Built on 23 Dec 2026; see "Budget".
+10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries. Built on 23 Dec 2026 except recent entries.
 11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration.
 12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync.
 13. **Face ID lock.**

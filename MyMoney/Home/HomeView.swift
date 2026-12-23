@@ -18,6 +18,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     totals
+                    HomeBudget()
                     accounts("Accounts", shown.filter { $0.owner == .mine && $0.group.isSpendable })
                     cards("Cards", owner: .mine)
                     accounts("Other", shown.filter { $0.owner == .mine && !$0.group.isSpendable && $0.group != .creditCard })

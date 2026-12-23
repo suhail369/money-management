@@ -1,3 +1,5 @@
+import Foundation
+
 /// How this month's budget is going.
 public struct BudgetReport: Hashable, Sendable {
     public enum Level: Sendable { case onTrack, watch, highAlert }
@@ -34,7 +36,90 @@ public struct BudgetReport: Hashable, Sendable {
     /// Negative when over budget.
     public var left: Money { budget - spent - emiStillDue }
 
-    public var percent: Int { Int(spent.paise * 100 / budget.paise) }
+    /// More money back than spent still shows as nothing spent.
+    public var percent: Int { max(0, Int(spent.paise * 100 / budget.paise)) }
 
     public var safePerDay: Money { Money(paise: max(0, left.paise) / Int64(max(1, daysLeft))) }
+}
+
+/// What the user plans to spend each month, in total or on one category.
+/// It holds until a later one replaces it, so earlier months keep the budget they had.
+public struct Budget: Hashable, Sendable {
+    /// Nil for the total.
+    public var categoryID: UUID?
+    public var from: Month
+    /// Zero means no budget from this month on.
+    public var amount: Money
+
+    public init(_ categoryID: UUID? = nil, from: Month, amount: Money) {
+        self.categoryID = categoryID
+        self.from = from
+        self.amount = amount
+    }
+}
+
+/// Every budget the user has set, for all months.
+public struct BudgetPlan: Equatable, Sendable {
+    /// Oldest first.
+    private let steps: [UUID?: [Budget]]
+
+    public init(_ budgets: [Budget] = []) {
+        steps = Dictionary(grouping: budgets, by: \.categoryID).mapValues { $0.sorted { $0.from < $1.from } }
+    }
+
+    /// The budget of a category, or the total when nil. Nil when that month has none.
+    public func amount(_ categoryID: UUID? = nil, in month: Month) -> Money? {
+        steps[categoryID]?.last { $0.from <= month }.flatMap { $0.amount > .zero ? $0.amount : nil }
+    }
+}
+
+/// How the month of `today` is going, in total and for every expense category.
+public struct BudgetOverview: Hashable, Sendable {
+    public struct Line: Identifiable, Hashable, Sendable {
+        /// The category.
+        public let id: UUID
+        /// A main category's includes everything inside it.
+        public let spent: Money
+        /// Nil without a budget.
+        public let report: BudgetReport?
+        /// Its sub-categories.
+        public let inside: [Line]
+    }
+
+    /// Nil without a monthly total.
+    public let total: BudgetReport?
+    /// In the user's order.
+    public let lines: [Line]
+    /// Spent without a category, and transfer fees. It only counts in the total.
+    public let withoutCategory: Money
+
+    public init(ledger: Ledger, categories: CategoryTree, plan: BudgetPlan, today: Day) {
+        let month = today.inMonth
+        let spending = ledger.spending(in: month)
+        func line(_ category: MoneyCategory, inside: [Line]) -> Line {
+            let ids = Set(inside.map(\.id)).union([category.id])
+            let spent = ids.compactMap { spending.byCategory[$0] }.sum()
+            let report = plan.amount(category.id, in: month).flatMap {
+                BudgetReport(budget: $0, spent: spent, emiStillDue: ledger.emiStillDue(after: today, in: ids), today: today)
+            }
+            return Line(id: category.id, spent: spent, report: report, inside: inside)
+        }
+        lines = categories.main(.expense).map { main in
+            line(main, inside: categories.subcategories(of: main.id).map { line($0, inside: []) })
+        }
+        total = plan.amount(in: month).flatMap {
+            BudgetReport(budget: $0, spent: spending.total, emiStillDue: ledger.emiStillDue(after: today), today: today)
+        }
+        withoutCategory = spending.total - lines.map(\.spent).sum()
+    }
+
+    /// All category budgets together. One set for a main category already covers what is inside it.
+    public var planned: Money {
+        lines.map { $0.report?.budget ?? $0.inside.compactMap(\.report?.budget).sum() }.sum()
+    }
+
+    /// Categories and sub-categories that have used nearly all of their budget, or more.
+    public var onHighAlert: [UUID] {
+        lines.flatMap { [$0] + $0.inside }.filter { $0.report?.level == .highAlert }.map(\.id)
+    }
 }

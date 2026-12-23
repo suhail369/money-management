@@ -8,6 +8,7 @@ enum Page: Hashable {
     case arrange
     case categories
     case category(UUID)
+    case budget
     case gallery
 }
 
@@ -18,6 +19,8 @@ enum SheetPage: Identifiable, Hashable {
     case payBill(cardID: UUID?)
     case category(MoneyCategory, isNew: Bool)
     case entry(EntryDraft, isNew: Bool)
+    /// Nil for the monthly total.
+    case budget(categoryID: UUID?)
 
     var id: Self { self }
 }
