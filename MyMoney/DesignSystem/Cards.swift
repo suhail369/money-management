@@ -138,6 +138,17 @@ struct TitledSection<Content: View>: View {
     }
 }
 
+/// The text above a list. As a header, because the round corners of a row would cut into it.
+struct ListIntro: View {
+    let text: String
+
+    var body: some View {
+        Section {} header: {
+            Text(text).textStyle(.body).foregroundStyle(Color.textSecondary).textCase(nil)
+        }
+    }
+}
+
 /// Tappable row with a round icon, used in floating sheets.
 struct ChoiceRow: View {
     let title: String

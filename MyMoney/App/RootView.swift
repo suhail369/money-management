@@ -154,7 +154,10 @@ struct RootView: View {
         case .category(let id): CategoryPage(categoryID: id)
         case .budget: BudgetView()
         case .streak: StreakView()
+        case .streakSwitches: StreakSwitchesView()
         case .backup: BackupView()
+        case .importing: ImportView()
+        case .balances: BalancesView()
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }

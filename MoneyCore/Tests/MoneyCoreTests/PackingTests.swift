@@ -33,6 +33,24 @@ import Testing
         }
     }
 
+    @Test func filesComeBackOutOfAZip() throws {
+        let zip = try Packing.zip([("one.txt", text), ("folder/two 🍛.txt", Data("two".utf8)), ("empty.txt", Data())])
+        let files = try Packing.unzip(zip)
+        #expect(files == ["one.txt": text, "folder/two 🍛.txt": Data("two".utf8), "empty.txt": Data()])
+        #expect(try Packing.unzip((Data([1, 2, 3]) + zip).dropFirst(3)) == files)
+    }
+
+    @Test func aDamagedOrCutZipIsNoticed() throws {
+        let zip = try Packing.zip([("one.txt", text)])
+        var damaged = zip
+        damaged[60] ^= 0x10
+        #expect(throws: PackingError.self) { try Packing.unzip(damaged) }
+        for length in [0, 3, 40, zip.count / 2, zip.count - 1] {
+            #expect(throws: PackingError.self) { try Packing.unzip(zip.prefix(length)) }
+        }
+        #expect(throws: PackingError.self) { try Packing.unzip(text) }
+    }
+
     #if os(macOS)
     func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data) {
         let process = Process(), pipe = Pipe()
@@ -58,6 +76,21 @@ import Testing
         #expect(try run("/usr/bin/unzip", ["-t", zip.path]).status == 0)
         #expect(try run("/usr/bin/unzip", ["-p", zip.path, "one.txt"]).output == text)
         #expect(try run("/usr/bin/unzip", ["-p", zip.path, "folder/two.txt"]).output == Data("two".utf8))
+    }
+
+    @Test func zipsFromOtherProgramsOpen() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let big = folder.appending(path: "big.txt"), small = folder.appending(path: "small.txt")
+        try text.write(to: big)
+        try Data("s".utf8).write(to: small)
+        // One is packed and one is stored as it is.
+        for level in ["-9", "-0"] {
+            let zip = folder.appending(path: "a\(level).zip")
+            #expect(try run("/usr/bin/zip", ["-q", "-j", level, zip.path, big.path, small.path]).status == 0)
+            #expect(try Packing.unzip(Data(contentsOf: zip)) == ["big.txt": text, "small.txt": Data("s".utf8)])
+        }
     }
     #endif
 }

@@ -101,16 +101,8 @@ public final class Backups {
 
     // MARK: Restoring
 
-    /// Reads and checks a backup file, also one that iCloud Drive still has to download.
-    public nonisolated static func read(_ file: URL) throws -> Backup {
-        let isOpen = file.startAccessingSecurityScopedResource()
-        defer { if isOpen { file.stopAccessingSecurityScopedResource() } }
-        var coordination: NSError?
-        var result = Result<Data, any Error>.success(Data())
-        NSFileCoordinator().coordinate(readingItemAt: file, error: &coordination) { file in result = Result { try Data(contentsOf: file) } }
-        if let coordination { throw coordination }
-        return try Backup(data: result.get())
-    }
+    /// Reads and checks a backup file.
+    public nonisolated static func read(_ file: URL) throws -> Backup { try Backup(data: PickedFile.contents(of: file)) }
 
     /// Replaces everything in the app. What was there is kept as `safetyCopy`.
     public func restore(_ backup: Backup) throws {
@@ -121,5 +113,19 @@ public final class Backups {
         try store.restore(backup)
         // Today's file holds what was just replaced, so the next backup gets its own.
         defaults.removeObject(forKey: Key.lastFile)
+    }
+}
+
+/// A file the user picked in the Files app.
+public enum PickedFile {
+    /// Also reads one that iCloud Drive still has to download.
+    public static func contents(of file: URL) throws -> Data {
+        let isOpen = file.startAccessingSecurityScopedResource()
+        defer { if isOpen { file.stopAccessingSecurityScopedResource() } }
+        var coordination: NSError?
+        var result = Result<Data, any Error>.success(Data())
+        NSFileCoordinator().coordinate(readingItemAt: file, error: &coordination) { file in result = Result { try Data(contentsOf: file) } }
+        if let coordination { throw coordination }
+        return try result.get()
     }
 }

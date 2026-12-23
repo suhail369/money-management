@@ -20,6 +20,9 @@ struct SettingsView: View {
                 ChoiceRow(title: "Budget", detail: "What you plan to spend each month", symbol: "chart.pie.fill", color: .iconGreen) {
                     router.path.append(.budget)
                 }
+                ChoiceRow(title: "Import", detail: "Your entries from Money Manager", symbol: "square.and.arrow.down.fill", color: .iconBlue) {
+                    router.path.append(.importing)
+                }
                 ChoiceRow(title: "Backup and export", detail: backupDetail, symbol: "externaldrive.fill", color: .iconViolet) {
                     router.path.append(.backup)
                 }

@@ -135,7 +135,7 @@ Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the
 - A day is a **no-spend day** when nothing streak-breaking was spent on it. EMI instalments, card bill payments, transfers, refunds and family accounts never break a streak. Buying something on EMI counts on the day it was bought.
 - Each category and subcategory has a "breaks my streak" switch. Home, bills, EMI, loan, insurance, health, food, transport, pets, education, work, grooming and investment start switched off, because otherwise a month or a year could never be reached.
 - Avoidable names start switched on even inside those, such as Junk Food inside Food. A category the app doesn't recognise also starts on, so a reward is never given too easily.
-- The import screen shows these switches once, so they can be checked before the first streak starts.
+- The page that opens after an import leads to these switches, so they can be checked before the first streak starts.
 - **A day must be answered.** Logging any entry answers it, and so does tapping "No spend today". An unanswered past day pauses the streak and the app asks about it, so a forgotten entry can't earn a reward.
 - Adding a forgotten spend later corrects the streak.
 - Today counts only after "No spend today" is tapped, even when something needed was logged, because more can still be spent. Until then the streak shows the days completed so far.
@@ -151,8 +151,22 @@ Built on 23 Dec 2026:
 - The streak screen lists the days that need an answer since the last spend, newest first, each with "No spend" and "Spent". "Spent" opens a new expense on that day. All of them can be answered at once, with Undo.
 - When today's streak ended, the screen shows the spend that ended it, so its category can be corrected.
 - The calendar goes back to the month counting began.
-- The screen names the categories that end a streak and leads to them.
-- The import screen's check of these switches comes with the import.
+- The screen names the categories that end a streak and leads to one page with all the switches.
+
+## Import from Money Manager
+
+Built on 23 Dec 2026 against a real export.
+
+- **The file** is what Money Manager's "Export data to Excel" makes: one sheet, one row per entry, with date and time, account, category, subcategory, note, amount, kind and description. The app reads it itself, without outside code. Any other file is refused with the reason, and nothing changes.
+- **Preview first.** It shows the period, how many entries are new, already here or gone, new categories, EMIs still running, what is left out, and every row that can't be read with its row number.
+- **Accounts.** The type is guessed from the name and can be changed before importing, because a card can't become a bank account later. Each one is marked as mine or family, or put into an account that already exists.
+- **Balance corrections are left out.** They are neither income nor spending. Imported accounts have no balance until the real one is entered, so old entries can't make a wrong one.
+- **Kinds.** A negative expense becomes a refund. For an amount in another currency, the rupee value counts and the original is kept in the description. Transfers aren't supported yet and are listed as rows left out, because the real file has none to check against.
+- **EMI.** Notes ending in "(1/6)", "(2/6)" and so on become one EMI when all instalments are there, a month apart, equal within ₹1, and on a credit card. Past instalments keep their exact amounts, and later ones are added when they are due. Anything else stays a normal entry with its note unchanged.
+- **Importing again** adds only what is new. Each row has a fixed ID made from its content, so entries changed in this app stay changed. Imported entries that Money Manager no longer has are removed, but only within the period of the file, so a partial export can't delete the rest. A row edited in Money Manager counts as one gone and one new. An imported entry that was deleted only in this app comes back.
+- Accounts and categories renamed in this app are still found, by where their earlier entries went.
+- **Undo** right after an import puts everything back. "Remove imported entries" does it later: accounts, categories, confirmed balances and entries added here stay.
+- **Real balances** opens after an import and from the warning on Home. It lists every account and card that still needs its figure. One that is no longer used can be hidden with a swipe. It also leads to the switches for what ends a streak.
 
 ## Backup and export
 
@@ -274,11 +288,12 @@ Money-manager/
 2. **Money rules**: balances, checkpoints, cards, shared limits, EMI, budget status, note suggestions. Tests written first.
 3. **Design system**: colours, type, buttons, cards, tick bar, sheet, keypad, rows, pill bar, in light and dark, on one gallery screen for you to check.
 4. **Import** from Money Manager:
-   - pick the Excel file, see a preview (entries, dates, accounts, categories, problem rows), confirm
+   - pick the Excel file, see a preview (entries, dates, accounts, categories, problem rows), choose each account's type and mark family accounts, confirm
    - rebuilds EMI plans from "(5/6)" style notes
-   - you can keep using Money Manager and import again later: a new import replaces the earlier imported entries, and keeps everything you added in the new app. It warns if you had edited imported entries
-   - undo removes imported entries only; accounts, categories and confirmed balances stay
-   - then one screen to enter each account's real balance, each card's limit and available limit, group shared limits, and mark family accounts
+   - you can keep using Money Manager and import again later: only what changed there is added or removed, and everything you added or edited in the new app stays
+   - imported entries can be removed again; accounts, categories and confirmed balances stay
+   - then one screen to enter each account's real balance, and each card's limit and available limit, also for shared limits
+   - built on 23 Dec 2026; see "Import from Money Manager"
 5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
 6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026; see "Adding entries" and "Buying on EMI".
 7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026.
@@ -314,7 +329,7 @@ Reading bank SMS (iPhone doesn't allow it), direct bank connection, PC manager, 
 
 ## Main risks
 
-- **Excel file layout is unknown until I see it.** The importer is written against your real file, not a guess.
+- **Money Manager can change its Excel file.** The importer is written against a real export from December 2026. A file with other columns is refused, never half imported.
 - **Free Apple ID:** the app stops opening after 7 days until reinstalled from this Mac. Data stays as long as the app isn't deleted; automatic backup covers the rest.
 - **Banks block EMI differently** (with or without interest). Confirming the available limit fixes any gap in one step.
 
@@ -323,7 +338,7 @@ Reading bank SMS (iPhone doesn't allow it), direct bank connection, PC manager, 
 - **Money rules:** `swift test` in `MoneyCore`, including: back-dated and same-day entries after a checkpoint, transfer processed by the bank but not yet by the card, shared limit across 4 cards, EMI at 5 of 6, purchase turned into EMI, card bill not counted as spend, refund, family spending left out, EMI due later in the month, over-budget month, second import after edits.
 - **Import, against your screenshots** (all accounts, as the old app counts):
 
-  The expected totals (three full months, December to the 23rd, three accounts, one category) are in `Private/import-checks.md`, which is not committed.
+  The expected totals (three full months, December to the 23rd, three accounts, one category) are in `Private/import-checks.md`, which is not committed. All of them matched on 23 Dec 2026.
 - **Backup:** export, wipe, restore, and compare every total.
 - **Screens:** run in the iPhone simulator in light, dark and large text; compare with the four approved sketches and the design tables above.
 - **Speed:** a repeat spend takes no more taps than in Money Manager.

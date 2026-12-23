@@ -96,7 +96,7 @@ struct StreakView: View {
                 Text("Today counts once you tap \"No spend today\". A past day also counts when all you logged was needed. Transfers, card bills, refunds and family accounts never end a streak.")
                     .textStyle(.label).foregroundStyle(Color.textSecondary)
                 ChoiceRow(title: "What ends your streak", detail: breakers, symbol: "square.grid.2x2.fill", color: .iconOrange) {
-                    router.path.append(.categories)
+                    router.path.append(.streakSwitches)
                 }
             }
         }

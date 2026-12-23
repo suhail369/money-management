@@ -11,7 +11,10 @@ enum Page: Hashable {
     case category(UUID)
     case budget
     case streak
+    case streakSwitches
     case backup
+    case importing
+    case balances
     case lock
     case gallery
 }

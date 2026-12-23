@@ -92,6 +92,38 @@ package enum Packing {
         archive += Data(count: 2)
         return archive
     }
+
+    /// Everything inside a zip by name, also one made by another program.
+    package static func unzip(_ archive: Data) throws -> [String: Data] {
+        let archive = Data(archive), endSize = 22, longestComment = 65_535
+        let end = stride(from: archive.count - endSize, through: max(0, archive.count - endSize - longestComment), by: -1)
+            .first { (try? archive.number(4, at: $0)) == 0x0605_4B50 }
+        guard let end else { throw PackingError.damaged }
+
+        var files: [String: Data] = [:], place = try archive.number(4, at: end + 16)
+        for _ in 0..<(try archive.number(2, at: end + 10)) {
+            guard try archive.number(4, at: place) == 0x0201_4B50 else { throw PackingError.damaged }
+            let method = try archive.number(2, at: place + 10), sum = try archive.number(4, at: place + 16)
+            let packedSize = try archive.number(4, at: place + 20), size = try archive.number(4, at: place + 24)
+            let nameSize = try archive.number(2, at: place + 28), start = try archive.number(4, at: place + 42)
+            let name = String(decoding: try archive.part(nameSize, at: place + 46), as: UTF8.self)
+            place += 46 + nameSize + (try archive.number(2, at: place + 30)) + (try archive.number(2, at: place + 32))
+
+            guard try archive.number(4, at: start) == 0x0403_4B50, size <= largest else { throw PackingError.damaged }
+            let packed = try archive.part(packedSize, at: start + 30 + archive.number(2, at: start + 26) + archive.number(2, at: start + 28))
+            let content: Data? = switch method {
+            case 0: packed
+            case 8: size == 0 ? Data() : try? inflate(packed)
+            default: nil
+            }
+            guard let content, content.count == size, checksum(content) == sum else { throw PackingError.damaged }
+            files[name] = content
+        }
+        return files
+    }
+
+    /// Far more than years of entries. Anything bigger isn't one of these files.
+    private static let largest = 200_000_000
 }
 
 private extension Data {
@@ -99,4 +131,11 @@ private extension Data {
     mutating func append(number: some FixedWidthInteger) {
         Swift.withUnsafeBytes(of: number.littleEndian) { append(contentsOf: $0) }
     }
+
+    func part(_ size: Int, at place: Int) throws -> Data {
+        guard place >= 0, size >= 0, place + size <= count else { throw PackingError.damaged }
+        return Data(self[place..<place + size])
+    }
+
+    func number(_ size: Int, at place: Int) throws -> Int { try part(size, at: place).reversed().reduce(0) { $0 << 8 | Int($1) } }
 }

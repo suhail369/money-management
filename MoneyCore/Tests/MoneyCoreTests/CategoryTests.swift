@@ -17,6 +17,8 @@ import Testing
     @Test(arguments: [
         ("🏠 Home", "🏠", "Home"), ("🏠Home", "🏠", "Home"), ("  Home ", "", "Home"), ("Home 🏠", "", "Home 🏠"),
         ("🏠", "🏠", ""), ("7 Eleven", "", "7 Eleven"),
+        // Other apps leave out the invisible mark that asks for a picture.
+        ("\u{1F5BC} Culture", "\u{1F5BC}\u{FE0F}", "Culture"),
     ])
     func splitsOneTypedBeforeTheName(text: String, emoji: String, name: String) {
         let parts = Emoji.split(text)

@@ -7,8 +7,12 @@ public enum Emoji {
     /// Takes an emoji typed in front of a name apart from it, such as "🏠 Home".
     public static func split(_ text: String) -> (emoji: String, name: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = text.first, isEmoji(first) else { return ("", text) }
-        return (String(first), text.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let first = text.first else { return ("", text) }
+        let name = text.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+        if isEmoji(first) { return (String(first), name) }
+        // Other apps leave out the invisible mark that asks for a picture. Everything from here on in Unicode is a picture anyway.
+        guard let scalar = first.unicodeScalars.first, scalar.value >= 0x1F000, scalar.properties.isEmoji else { return ("", text) }
+        return ("\(first)\u{FE0F}", name)
     }
 
     /// Unicode counts plain digits and signs as emoji too, so one part must also ask to be drawn as a picture.

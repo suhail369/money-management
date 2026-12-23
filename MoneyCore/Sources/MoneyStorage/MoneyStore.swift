@@ -490,6 +490,42 @@ public final class MoneyStore {
         return { try self.delete(entryID: id) }
     }
 
+    // MARK: Import
+
+    /// Entries that came from Money Manager, with the instalments the app added to an imported EMI since.
+    private var importedIDs: Set<UUID> {
+        let plans = Set(ledger.plans.filter(\.isImported).map(\.id))
+        return Set(ledger.entries.filter { $0.isImported || $0.emi.map { plans.contains($0.planID) } ?? false }.map(\.id))
+    }
+
+    public var importedCount: Int { importedIDs.count }
+
+    /// Saves an import. All of it, or nothing.
+    public func apply(_ changes: ImportChanges) throws {
+        try change(entries: .edited(put: changes.entries, removed: changes.removed)) {
+            let nextAccount = try nextOrder(), nextCategory = (try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.order).max() ?? -1) + 1
+            for (order, account) in changes.accounts.enumerated() { context.insert(AccountRecord(account, order: nextAccount + order)) }
+            for (order, category) in changes.categories.enumerated() { context.insert(CategoryRecord(category, order: nextCategory + order)) }
+            for plan in changes.plans { context.insert(EMIPlanRecord(plan)) }
+            for entry in changes.entries { context.insert(EntryRecord(entry)) }
+            try removeActivity(changes.removed)
+        }
+        postInstalments()
+    }
+
+    /// Takes out what was imported. Accounts, categories, confirmed balances and everything added in the app stay.
+    public func removeImported() throws {
+        let gone = importedIDs.union(ledger.plans.filter(\.isImported).map(\.id))
+        try change(entries: .edited(put: [], removed: gone)) { try removeActivity(gone) }
+    }
+
+    /// Looks through them once, because asking for thousands one by one is slow.
+    private func removeActivity(_ ids: Set<UUID>) throws {
+        guard !ids.isEmpty else { return }
+        for record in try context.fetch(FetchDescriptor<EntryRecord>()) where ids.contains(record.id) { context.delete(record) }
+        for record in try context.fetch(FetchDescriptor<EMIPlanRecord>()) where ids.contains(record.id) { context.delete(record) }
+    }
+
     // MARK: Backup
 
     /// Nothing worth a backup.

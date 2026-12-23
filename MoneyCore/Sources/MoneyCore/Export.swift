@@ -86,7 +86,7 @@ private struct Sheet: Sendable {
     }
 }
 
-private extension Money {
+extension Money {
     /// Such as `-1250.50`, for programs.
     var plainText: String {
         let size = paise.magnitude, fraction = size % 100

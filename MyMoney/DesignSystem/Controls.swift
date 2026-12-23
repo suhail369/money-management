@@ -67,20 +67,30 @@ struct ChipButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).foregroundStyle(isChosen ? Color.accentText : .textSecondary) }
-                Text(title).foregroundStyle(isChosen ? Color.textPrimary : .textSecondary).lineLimit(1)
-            }
-            .textStyle(.label)
-            .fontWeight(.medium)
-            .padding(.horizontal, 13)
-            .frame(minHeight: 44)
-            .background(Color.card, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.cardBorder))
-            .contentShape(Capsule())
+        Button(action: action) { ChipLabel(icon: icon, title: title, isChosen: isChosen) }.buttonStyle(.plain)
+    }
+}
+
+/// How such a capsule looks, also for one that opens a menu.
+struct ChipLabel: View {
+    var icon: String?
+    let title: String
+    var isChosen = true
+    var trailing: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icon { Image(systemName: icon).foregroundStyle(isChosen ? Color.accentText : .textSecondary) }
+            Text(title).foregroundStyle(isChosen ? Color.textPrimary : .textSecondary).lineLimit(1)
+            if let trailing { Image(systemName: trailing).imageScale(.small).foregroundStyle(Color.textSecondary) }
         }
-        .buttonStyle(.plain)
+        .textStyle(.label)
+        .fontWeight(.medium)
+        .padding(.horizontal, 13)
+        .frame(minHeight: 44)
+        .background(Color.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.cardBorder))
+        .contentShape(Capsule())
     }
 }
 

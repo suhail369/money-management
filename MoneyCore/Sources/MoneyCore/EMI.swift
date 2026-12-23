@@ -129,9 +129,14 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
         }
     }
 
-    private func entryID(_ number: Int) -> UUID {
-        let hash = Array(SHA256.hash(data: Data("\(id.uuidString)#\(number)".utf8)))
-        return UUID(uuid: (hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], hash[6] & 0x0F | 0x80, hash[7],
-                           hash[8] & 0x3F | 0x80, hash[9], hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]))
+    func entryID(_ number: Int) -> UUID { UUID(hashing: "\(id.uuidString)#\(number)") }
+}
+
+extension UUID {
+    /// The same ID for the same text, every time.
+    init(hashing text: String) {
+        let hash = Array(SHA256.hash(data: Data(text.utf8)))
+        self.init(uuid: (hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], hash[6] & 0x0F | 0x80, hash[7],
+                         hash[8] & 0x3F | 0x80, hash[9], hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]))
     }
 }

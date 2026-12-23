@@ -14,6 +14,8 @@ struct HomeView: View {
                            message: "Start with the bank account you use most, then add your cards.",
                            buttonTitle: "Add an account") { router.sheet = .account(nil) }
                 if store.isEmpty {
+                    Button("Import from Money Manager") { router.path.append(.importing) }
+                        .textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44)
                     Button("Restore a backup") { router.path.append(.backup) }
                         .textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44)
                 }
@@ -53,8 +55,12 @@ struct HomeView: View {
                     .textStyle(.body).foregroundStyle(Color.textSecondary)
             }
             if missing > 0 {
-                Text("Doesn't include \(missing) \(missing == 1 ? "account" : "accounts") you haven't set yet")
-                    .textStyle(.label).foregroundStyle(Color.warning).padding(.top, 4)
+                Button { router.path.append(.balances) } label: {
+                    let text = "Doesn't include \(missing) \(missing == 1 ? "account" : "accounts") you haven't set yet"
+                    Text("\(text) \(Image(systemName: "chevron.right"))").accessibilityLabel(text)
+                        .textStyle(.label).foregroundStyle(Color.warning).multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -88,24 +94,15 @@ struct HomeView: View {
                 CardGrid {
                     ForEach(ids, id: \.self) { id in
                         let line = store.ledger.creditLine(id, on: store.today)
-                        Button { open(id, isSet: line != nil) } label: {
+                        Button {
+                            if line == nil { router.sheet = store.sheetToSet(id) } else { router.path.append(.creditLine(id)) }
+                        } label: {
                             CreditCardCard(name: store.title(of: id), line: line, footnote: footnote(id))
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
-        }
-    }
-
-    /// A card without a limit needs its form first. One with a limit only needs the available figure.
-    private func open(_ id: CreditLine.ID, isSet: Bool) {
-        if isSet {
-            router.path.append(.creditLine(id))
-        } else if case .account(let accountID) = id, let card = store.ledger.account(accountID), card.creditLimit <= .zero {
-            router.sheet = .account(card)
-        } else {
-            router.sheet = .confirm(id.target)
         }
     }
 
