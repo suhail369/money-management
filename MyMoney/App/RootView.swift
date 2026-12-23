@@ -3,7 +3,7 @@ import MoneyStorage
 import SwiftUI
 
 struct RootView: View {
-    private enum Tab { case home, entries, settings }
+    private enum Tab { case home, entries, stats, settings }
 
     @Environment(MoneyStore.self) private var store
     @Environment(Backups.self) private var backups
@@ -25,6 +25,7 @@ struct RootView: View {
                 switch tab {
                 case .home: HomeView()
                 case .entries: EntriesView(onAdd: add)
+                case .stats: StatsView(onAdd: add)
                 case .settings: SettingsView()
                 }
             }
@@ -32,6 +33,7 @@ struct RootView: View {
                 BottomBar(items: [
                     .init(page: .home, symbol: "house.fill", title: "Home"),
                     .init(page: .entries, symbol: "list.bullet", title: "Entries"),
+                    .init(page: .stats, symbol: "chart.pie.fill", title: "Stats"),
                     .init(page: .settings, symbol: "gearshape.fill", title: "Settings"),
                 ], selection: $tab, onAdd: add, onHoldAdd: { choosesAdd = true })
                 .padding(.bottom, 4)
@@ -153,6 +155,7 @@ struct RootView: View {
         case .categories: CategoriesView()
         case .category(let id): CategoryPage(categoryID: id)
         case .budget: BudgetView()
+        case .topic(let topic, let kind, let period): TopicPage(topic: topic, kind: kind, period: period)
         case .streak: StreakView()
         case .streakSwitches: StreakSwitchesView()
         case .backup: BackupView()

@@ -10,6 +10,8 @@ enum Page: Hashable {
     case categories
     case category(UUID)
     case budget
+    /// A category or note in Stats, starting at a period.
+    case topic(Stats.Topic, CategoryKind, Period)
     case streak
     case streakSwitches
     case backup

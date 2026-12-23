@@ -24,7 +24,7 @@ struct MonthsView: View {
                 if isOpen {
                     ForEach(line.weeks) { week in
                         Button { onPick(line.month, week.days) } label: {
-                            PeriodRow(title: week.days.title, received: week.received, spent: week.spent, isCurrent: week.days.contains(store.today))
+                            PeriodRow(title: week.days.title(), received: week.received, spent: week.spent, isCurrent: week.days.contains(store.today))
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the days")
@@ -87,9 +87,13 @@ private struct PeriodRow: View {
 }
 
 extension ClosedRange<Day> {
-    /// Such as `21–27 Dec`.
-    var title: String {
-        lowerBound == upperBound ? lowerBound.date().formatted(.dateTime.day().month(.abbreviated))
-            : (lowerBound.date()..<upperBound.date()).formatted(.interval.day().month(.abbreviated))
+    /// Such as `21 – 27 Dec`.
+    func title(showsYear: Bool = false) -> String {
+        guard lowerBound < upperBound else {
+            let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+            return lowerBound.date().formatted(showsYear ? day.year() : day)
+        }
+        let days = Date.IntervalFormatStyle.interval.day().month(.abbreviated)
+        return (lowerBound.date()..<upperBound.date()).formatted(showsYear ? days.year() : days)
     }
 }

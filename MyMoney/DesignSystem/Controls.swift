@@ -94,6 +94,29 @@ struct ChipLabel: View {
     }
 }
 
+/// A stretch of time between two round arrows that go back and forward.
+struct StepBar: View {
+    let title: String
+    /// Such as `month`, for VoiceOver.
+    let unit: String
+    let hasEarlier: Bool
+    let hasLater: Bool
+    /// One step back is -1.
+    let onStep: (Int) -> Void
+
+    var body: some View {
+        HStack {
+            ArrowButton(symbol: "chevron.left", label: "Previous \(unit)", isEnabled: hasEarlier) { onStep(-1) }
+            Spacer()
+            Text(title).textStyle(.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            Spacer()
+            ArrowButton(symbol: "chevron.right", label: "Next \(unit)", isEnabled: hasLater) { onStep(1) }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+}
+
 /// Round arrow that steps through months.
 struct ArrowButton: View {
     let symbol: String

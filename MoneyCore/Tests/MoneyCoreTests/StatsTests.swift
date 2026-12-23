@@ -39,6 +39,14 @@ import Testing
         #expect(abs(lines.compactMap(\.share).reduce(0, +) - 1) < 0.000_001)
     }
 
+    @Test func sharesAreWholePercentagesAndNeverHideASmallOne() {
+        let shares = { (entries: [LedgerEntry]) in stats(entries).lines(in: december).map(\.percent) }
+        #expect(shares([entry(9_960, Self.home), entry(30, Self.food), entry(10, Self.shoes)]) == [">99%", "<1%", "<1%"])
+        #expect(shares([entry(985, Self.home), entry(15, Self.food)]) == ["99%", "2%"])
+        #expect(shares([entry(500, Self.home)]) == ["100%"])
+        #expect(shares([entry(500, Self.home), entry(.refund, 80, Self.food)]) == ["100%", nil])
+    }
+
     @Test func everyScreenShowsTheSameTotals() throws {
         let ledger = Sample.ledger(mixed), stats = stats(mixed)
         let month = try #require(ledger.months(in: 2026, today: Sample.today).first), days = ledger.days(in: Month(2026, 12))
@@ -107,6 +115,16 @@ import Testing
         #expect(stats.notes(in: december, mostOftenFirst: true).map(\.name) == ["Butter Chicken", "Phone", "Shoes", ""])
         #expect(stats.entries(in: december, of: notes[1].topic).count == 4)
         #expect(stats.total(in: .week(Day(2026, 11, 30)), of: notes[1].topic) == Money(rupees: 200))
+    }
+
+    @Test func onlyOneTopicGivesTheSameAmounts() {
+        let all = stats(mixed + [entry(90, Self.snacks, note: "rice (1/3)")])
+        for topic in [.category(Self.food.id), .category(Self.groceries.id), .noCategory, .fees, all.notes(in: december)[0].topic, .note("rice")] {
+            let only = all.only(topic)
+            #expect(only.total(in: december) == all.total(in: december, of: topic))
+            #expect(only.total(in: december) != .zero)
+            #expect(only.entries(in: december, of: topic) == all.entries(in: december, of: topic))
+        }
     }
 
     @Test func entriesOfATopicAreNewestFirst() {

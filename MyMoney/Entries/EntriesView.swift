@@ -93,17 +93,9 @@ struct EntriesView: View {
         let unit = look == .months ? "year" : "month"
         let hasEarlier = look == .months ? month.year > range.lowerBound.year : month > range.lowerBound.inMonth
         let hasLater = look == .months ? month.year < range.upperBound.year : month < range.upperBound.inMonth
-        func move(_ steps: Int) { chosen = min(max(month.adding(steps), range.lowerBound.inMonth), range.upperBound.inMonth) }
-        return HStack {
-            ArrowButton(symbol: "chevron.left", label: "Previous \(unit)", isEnabled: hasEarlier) { move(-step) }
-            Spacer()
-            Text(look == .months ? String(month.year) : month.title).textStyle(.title).foregroundStyle(Color.textPrimary)
-                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            Spacer()
-            ArrowButton(symbol: "chevron.right", label: "Next \(unit)", isEnabled: hasLater) { move(step) }
+        return StepBar(title: look == .months ? String(month.year) : month.title, unit: unit, hasEarlier: hasEarlier, hasLater: hasLater) {
+            chosen = min(max(month.adding($0 * step), range.lowerBound.inMonth), range.upperBound.inMonth)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
     }
 
     /// Goes to a week's days, or the nearest ones before it.
@@ -149,13 +141,15 @@ struct EntryLine: View {
     let entry: LedgerEntry
     /// On an account's page: what it did to that account. The day is shown there too.
     var effect: Money?
+    /// On a page about one category or note: which one, so that it isn't repeated. The day is shown there too.
+    var topic: Stats.Topic?
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
         Button { router.open(entry, in: store.ledger) } label: {
             EntryRow(icon: category.map { .emoji(store.categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color),
                      title: entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note,
-                     subtitle: subtitle(entry.note.isEmpty ? nil : category?.name), amount: shown.amount, kind: shown.kind)
+                     subtitle: subtitle(entry.note.isEmpty || category.map { .category($0.id) } == topic ? nil : category?.name), amount: shown.amount, kind: shown.kind)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the details")
@@ -171,7 +165,7 @@ struct EntryLine: View {
         let refund = entry.kind == .refund ? "Refund" : nil, emi = store.emiText(of: entry)
         if effect != nil { return [entry.day.title(today: store.today), refund, emi, entry.isInstalment ? "interest" : category].compactMap(\.self).joined(separator: ", ") }
         let fee = entry.fee > .zero ? "Fee \(entry.fee.formatted())" : nil
-        return [refund, emi, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
+        return [topic == nil ? nil : entry.day.title(today: store.today), refund, emi, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
     }
 }
 

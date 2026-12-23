@@ -19,6 +19,14 @@ public struct Stats: Sendable {
         /// Its part of everything above zero in the same list, from 0 to 1. Nil when more came back than was spent.
         public let share: Double?
         public var id: Topic { topic }
+
+        /// The share as a whole percentage. A small one never reads as nothing, and a big one never as everything.
+        public var percent: String? {
+            share.map { share in
+                let percent = Int((share * 100).rounded())
+                return share < 0.01 ? "<1%" : share < 1 && percent == 100 ? ">99%" : "\(percent)%"
+            }
+        }
     }
 
     public struct NoteLine: Identifiable, Hashable, Sendable {
@@ -46,6 +54,10 @@ public struct Stats: Sendable {
     /// The user's own order, for categories with the same amount.
     private let order: [Topic: Int]
 
+    private init(kind: CategoryKind, parts: [Part], ledger: Ledger, order: [Topic: Int]) {
+        (self.kind, self.parts, self.ledger, self.order) = (kind, parts, ledger, order)
+    }
+
     public init(ledger: Ledger, categories: CategoryTree, kind: CategoryKind) {
         self.ledger = ledger
         self.kind = kind
@@ -63,6 +75,12 @@ public struct Stats: Sendable {
         }
     }
 
+    /// Without everything else. Quicker for a page about one topic.
+    public func only(_ topic: Topic) -> Stats {
+        let keys = NoteKeys()
+        return Stats(kind: kind, parts: parts.filter { belongs($0, to: topic, keys) }, ledger: ledger, order: order)
+    }
+
     /// Everything in the period, or only what belongs to one topic.
     public func total(in period: Period, of topic: Topic? = nil) -> Money { parts(in: period, of: topic).map(\.amount).sum() }
 
@@ -77,10 +95,12 @@ public struct Stats: Sendable {
 
     /// The same amounts by note: biggest first, or the most frequent.
     public func notes(in period: Period, mostOftenFirst: Bool = false) -> [NoteLine] {
-        Dictionary(grouping: parts(in: period)) { NoteIndex.key($0.entry.note) }.compactMap { key, parts -> NoteLine? in
+        let keys = NoteKeys()
+        return Dictionary(grouping: parts(in: period)) { keys[$0.entry.note] }.compactMap { key, parts -> NoteLine? in
             let amount = parts.map(\.amount).sum()
             guard amount != .zero else { return nil }
-            let spellings = Dictionary(grouping: parts) { NoteIndex.clean($0.entry.note) }.mapValues(\.count)
+            var spellings: [String: Int] = [:]
+            for (note, parts) in Dictionary(grouping: parts, by: \.entry.note) { spellings[NoteIndex.clean(note), default: 0] += parts.count }
             let name = spellings.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key
             return NoteLine(name: name, topic: .note(key), count: parts.count { $0.entry.kind != .refund }, amount: amount)
         }
@@ -102,15 +122,28 @@ public struct Stats: Sendable {
     }
 
     private func parts(in period: Period, of topic: Topic? = nil) -> [Part] {
-        let first = period.firstDay, last = period.lastDay
-        return parts.filter { part in
-            guard first <= part.entry.day, part.entry.day <= last else { return false }
-            return switch topic {
-            case nil: true
-            case .category(let id): part.main == topic || part.categoryID == id
-            case .noCategory, .fees: part.main == topic
-            case .note(let key): NoteIndex.key(part.entry.note) == key
-            }
+        let first = period.firstDay, last = period.lastDay, keys = NoteKeys()
+        return parts.filter { first <= $0.entry.day && $0.entry.day <= last && belongs($0, to: topic, keys) }
+    }
+
+    private func belongs(_ part: Part, to topic: Topic?, _ keys: NoteKeys) -> Bool {
+        switch topic {
+        case nil: true
+        case .category(let id): part.main == topic || part.categoryID == id
+        case .noCategory, .fees: part.main == topic
+        case .note(let key): keys[part.entry.note] == key
+        }
+    }
+
+    /// Remembers what it worked out, because the same few notes come back in thousands of entries.
+    private final class NoteKeys {
+        private var known: [String: String] = [:]
+
+        subscript(note: String) -> String {
+            if let key = known[note] { return key }
+            let key = NoteIndex.key(note)
+            known[note] = key
+            return key
         }
     }
 

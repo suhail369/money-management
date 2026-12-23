@@ -65,7 +65,10 @@ public struct NoteIndex: Sendable {
 
     /// Trims spaces and drops an instalment counter such as `(5/6)` from the end.
     public static func clean(_ note: String) -> String {
-        note.replacing(/\s*\(\d{1,3}\/\d{1,3}\)\s*$/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Few notes end like that, and looking for it is slow.
+        guard note.hasSuffix(")") else { return note }
+        return note.replacing(/\s*\(\d{1,3}\/\d{1,3}\)$/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The same for notes that only differ in capitals, accents or an instalment counter.

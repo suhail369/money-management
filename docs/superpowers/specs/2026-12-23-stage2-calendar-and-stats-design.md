@@ -61,7 +61,7 @@ Tapping a category opens its page: the total, the 12 columns for that category, 
 1. **Same numbers everywhere.** A month in Stats, in Months, in Calendar and on Home is the same amount: family accounts stay out, a refund lowers its category in the period it arrives, an EMI counts one instalment at a time, and a transfer only counts its fee.
 2. **The list adds up to the total.** Spending without a category and transfer fees get their own rows.
 3. **More refunded than spent** in a category shows as a minus amount at the end of the list. It is left out of the ring, and the shares are those of the other categories.
-4. Shares are whole percentages, and less than one shows as "<1%".
+4. Shares are whole percentages. Less than one shows as "<1%", and nearly everything as ">99%".
 5. A sub-category counts in its main category.
 6. Weeks run from Monday to Sunday.
 
@@ -84,7 +84,7 @@ Colours go by size, as in the old app, so a category can have another colour nex
 
 ## Build order
 
-Each step is tested, pushed and installed on the iPhone before the next one.
+All four steps were built on 23 Dec 2026. Steps 3 and 4 went in together, because the lists in Stats open the pages of step 4.
 
 1. **Totals for any dates** in `MoneyCore`: periods, per category, note and account type. Tests first, including a refund bigger than the spending, fees, no category, EMI, family, weeks across two months, a leap year and a year without entries.
 2. **Calendar and Months** in Entries.
