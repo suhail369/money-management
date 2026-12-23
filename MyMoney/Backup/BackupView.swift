@@ -89,7 +89,8 @@ private struct Files: View {
     @State private var making: Kind?
     @State private var shared: Shared?
     @State private var picksBackup = false
-    @State private var isReading = false
+    /// Its card is shown once the file was read.
+    @State private var opening: Restorer?
 
     var body: some View {
         let entries = store.ledger.entries.count
@@ -98,13 +99,13 @@ private struct Files: View {
                 VStack(spacing: 12) {
                     row("Save a backup file", store.isEmpty ? "Nothing to back up yet" : "Everything in the app, to restore here or on a new iPhone",
                         "square.and.arrow.up", .iconViolet, .backup, isEmpty: store.isEmpty)
-                    ChoiceRow(title: "Restore a backup", detail: isReading ? "Reading the file…" : "You see what's inside before anything changes",
+                    ChoiceRow(title: "Restore a backup", detail: opening != nil ? "Reading the file…" : "You see what's inside before anything changes",
                               symbol: "clock.arrow.circlepath", color: .iconOrange) { picksBackup = true }
-                        .disabled(isReading)
+                        .disabled(opening != nil)
                     if let copy = backups.safetyCopy {
                         ChoiceRow(title: "Go back to before the restore", detail: "The app still has a copy of what was replaced",
                                   symbol: "arrow.uturn.backward", color: .iconBlack) { open(copy) }
-                            .disabled(isReading)
+                            .disabled(opening != nil)
                     }
                 }
             }
@@ -160,10 +161,11 @@ private struct Files: View {
     }
 
     private func open(_ file: URL) {
-        isReading = true
+        let restorer = Restorer(backups: backups)
+        opening = restorer
         Task {
-            do { router.found = FoundBackup(try await backups.open(file)) } catch { router.found = FoundBackup(problem: error.localizedDescription) }
-            isReading = false
+            await restorer.send(.fileChosen(file))
+            (router.found, opening) = (restorer, nil)
         }
     }
 }

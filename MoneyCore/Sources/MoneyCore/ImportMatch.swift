@@ -21,7 +21,7 @@ public struct ImportChanges: Equatable, Sendable {
 /// Fits a Money Manager file to what is already in the app.
 ///
 /// Every row has a fixed ID, so importing a newer file only adds what is new. What was changed in the app stays as it was changed there.
-public struct ImportMatch: Sendable {
+public struct ImportMatch: Equatable, Sendable {
     public enum Place: Hashable, Sendable {
         case existing(UUID)
         case new(AccountGroup, Owner)

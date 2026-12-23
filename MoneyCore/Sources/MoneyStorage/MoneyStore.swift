@@ -129,9 +129,12 @@ public final class MoneyStore {
     /// Deletes an account. One with entries needs to be told what happens to them.
     /// The result brings everything back, as long as nothing else was changed since.
     @discardableResult
-    public func delete(accountID: UUID, _ removal: AccountRemoval? = nil) throws -> Undo {
+    public func delete(accountID: UUID, _ removal: AccountRemoval? = nil) throws -> Undo { try sendWithWayBack(.accountDeleted(accountID, removal)) }
+
+    /// For a change so big that taking it back means putting everything back.
+    private func sendWithWayBack(_ event: StoreEvent) throws -> Undo {
         let before = state
-        try send(.accountDeleted(accountID, removal))
+        try send(event)
         return Undo(.restored(before), onlyAfter: changes)
     }
 
@@ -336,11 +339,13 @@ public final class MoneyStore {
 
     public var importedCount: Int { state.importedIDs.count }
 
-    /// Saves an import.
-    public func apply(_ changes: ImportChanges) throws { try send(.imported(changes)) }
+    /// Saves an import. The result takes it back, as long as nothing else was changed since.
+    @discardableResult
+    public func apply(_ changes: ImportChanges) throws -> Undo { try sendWithWayBack(.imported(changes)) }
 
     /// Takes out what was imported. Accounts, categories, confirmed balances and everything added in the app stay.
-    public func removeImported() throws { try send(.importRemoved) }
+    @discardableResult
+    public func removeImported() throws -> Undo { try sendWithWayBack(.importRemoved) }
 
     // MARK: Backup
 
@@ -351,5 +356,6 @@ public final class MoneyStore {
     public func backup() -> Backup { Backup(madeAt: now(), state: state) }
 
     /// Replaces everything with what is in the backup.
-    public func restore(_ backup: Backup) throws { try send(.restored(backup.state)) }
+    @discardableResult
+    public func restore(_ backup: Backup) throws -> Undo { try sendWithWayBack(.restored(backup.state)) }
 }

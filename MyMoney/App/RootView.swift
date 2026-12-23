@@ -63,7 +63,7 @@ struct RootView: View {
             if let rule = router.openedRepeat { RepeatDetail(rule: rule) }
         }
         .floatingSheet(isPresented: Binding { router.found != nil } set: { if !$0 { router.found = nil } }) {
-            if let found = router.found { RestoreSheet(found: found) }
+            if let found = router.found { RestoreSheet(restorer: found) }
         }
         .sheet(item: $router.sheet) { sheet in
             Group {
@@ -203,7 +203,7 @@ struct RootView: View {
         case .streak: StreakView()
         case .streakSwitches: StreakSwitchesView()
         case .backup: BackupView()
-        case .importing: ImportView()
+        case .importing: ImportView(store: store)
         case .statement(let accountIDs): StatementView(accountIDs: accountIDs)
         case .balances: BalancesView()
         case .search(let accountIDs): SearchView(accountIDs: accountIDs)

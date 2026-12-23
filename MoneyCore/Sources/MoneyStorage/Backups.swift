@@ -167,15 +167,21 @@ public final class Backups {
     /// Reads and checks a backup file.
     public nonisolated static func read(_ file: URL) throws -> Backup { try Backup(data: PickedFile.contents(of: file)) }
 
-    /// Replaces everything in the app. What was there is kept as `safetyCopy`.
-    public func restore(_ backup: Backup) throws {
-        if !store.isEmpty {
-            try store.backup().data().write(to: safetyFile, options: .atomic)
-            safetyCopy = safetyFile
+    /// Replaces everything in the app. What was there is kept as `safetyCopy`, also after the result took it back.
+    @discardableResult
+    public func restore(_ backup: Backup) throws -> Undo {
+        let isEmpty = store.isEmpty, earlier = isEmpty ? nil : try? Data(contentsOf: safetyFile)
+        if !isEmpty { try store.backup().data().write(to: safetyFile, options: .atomic) }
+        let undo: Undo
+        do { undo = try store.restore(backup) } catch {
+            // Nothing was replaced, so the copy of an earlier restore is still the one to keep.
+            if let earlier { try? earlier.write(to: safetyFile, options: .atomic) } else if !isEmpty { try? FileManager.default.removeItem(at: safetyFile) }
+            throw error
         }
-        try store.restore(backup)
+        if !isEmpty { safetyCopy = safetyFile }
         // Today's file holds what was just replaced, so the next backup gets its own.
         defaults.removeObject(forKey: Key.lastFile)
+        return undo
     }
 }
 

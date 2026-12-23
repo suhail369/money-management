@@ -5,19 +5,18 @@ import UniformTypeIdentifiers
 
 /// Brings in entries from Money Manager: choose its Excel file, check what is inside, then import.
 struct ImportView: View {
-    private struct Preview { var match: ImportMatch, changes: ImportChanges }
-
     @Environment(MoneyStore.self) private var store
-    @Environment(Backups.self) private var backups
     @Environment(Router.self) private var router
-    @State private var preview: Preview?
-    @State private var problem: String?
+    @State private var importer: Importer
     @State private var picksFile = false
-    @State private var isReading = false
-    @State private var isSaving = false
     @State private var asksRemove = false
 
+    init(store: MoneyStore) { _importer = State(initialValue: Importer(store: store)) }
+
+    private var isWaiting: Bool { if case .preview = importer.flow { true } else { false } }
+
     var body: some View {
+        let preview = importer.flow.preview
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 if let preview { contents(preview) } else { start }
@@ -29,8 +28,8 @@ struct ImportView: View {
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom) {
             if let preview {
-                Button(buttonTitle(preview.changes)) { save(preview.changes) }
-                    .buttonStyle(.pill()).disabled(isSaving)
+                Button(buttonTitle(preview.changes)) { Task { await save() } }
+                    .buttonStyle(.pill()).disabled(!isWaiting)
                     .padding(.horizontal, Metrics.margin).padding(.vertical, 8)
                     .background(Color.appBackground)
             }
@@ -39,10 +38,11 @@ struct ImportView: View {
         .navigationTitle("Import")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picksFile, allowedContentTypes: [.spreadsheet]) { result in
-            switch result {
-            case .success(let file): read(file)
-            case .failure(let error): problem = error.localizedDescription
+            let event: ImportFlow.Event = switch result {
+            case .success(let file): .fileChosen(file)
+            case .failure(let error): .fileRefused(error.localizedDescription)
             }
+            Task { await importer.send(event) }
         }
     }
 
@@ -56,8 +56,8 @@ struct ImportView: View {
             }
             Text("In Money Manager, use “Export data to Excel” and save the file in Files. Then choose it here. You see what's inside before anything changes.")
                 .textStyle(.body).foregroundStyle(Color.textSecondary)
-            if let problem { Text(problem).textStyle(.label).foregroundStyle(Color.danger) }
-            Button(isReading ? "Reading the file…" : "Choose the Excel file") { picksFile = true }.buttonStyle(.pill()).disabled(isReading)
+            if case .choosing(let problem?) = importer.flow { Text(problem).textStyle(.label).foregroundStyle(Color.danger) }
+            Button(importer.flow == .reading ? "Reading the file…" : "Choose the Excel file") { picksFile = true }.buttonStyle(.pill()).disabled(importer.flow == .reading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -88,7 +88,7 @@ struct ImportView: View {
 
     // MARK: What is inside
 
-    @ViewBuilder private func contents(_ preview: Preview) -> some View {
+    @ViewBuilder private func contents(_ preview: ImportFlow.Preview) -> some View {
         let changes = preview.changes, file = preview.match.file
         TitledSection(title: "In this file") {
             VStack(spacing: 8) {
@@ -109,18 +109,9 @@ struct ImportView: View {
                     Text(changes.accounts.isEmpty ? "Check that each one goes into the right account."
                          : "Check the type of each one, because a card can't become a bank account later. Family money stays out of your totals and budget.")
                         .textStyle(.body).foregroundStyle(Color.textSecondary)
-                    ForEach(accounts) { OldAccountCard(account: $0) }
+                    ForEach(Bindable(importer).places) { OldAccountCard(account: $0) }
                 }
             }
-        }
-    }
-
-    /// Every change of an account decides again what the import does.
-    private var accounts: Binding<[ImportMatch.OldAccount]> {
-        Binding { preview?.match.accounts ?? [] } set: { accounts in
-            guard var match = preview?.match else { return }
-            match.accounts = accounts
-            preview = Preview(match: match, changes: match.changes(to: store.ledger, categories: store.categories, today: store.today))
         }
     }
 
@@ -143,58 +134,35 @@ struct ImportView: View {
     private func full(_ day: Day) -> String { day.date().formatted(.dateTime.day().month(.abbreviated).year()) }
 
     private func buttonTitle(_ changes: ImportChanges) -> String {
-        if isSaving { return "Importing…" }
         if changes.isEmpty { return "Nothing new, done" }
+        if !isWaiting { return "Importing…" }
         return changes.added > 0 ? "Import \(counted(changes.added, "entry", "entries"))" : "Update"
     }
 
     // MARK: Work
 
-    /// Thousands of entries take a moment, so the file is read in the background.
-    private func read(_ file: URL) {
-        (isReading, problem) = (true, nil)
-        let ledger = store.ledger, categories = store.categories, today = store.today
-        Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                Result {
-                    let match = ImportMatch(file: try MoneyManagerFile(data: PickedFile.contents(of: file)), ledger: ledger, categories: categories)
-                    return Preview(match: match, changes: match.changes(to: ledger, categories: categories, today: today))
-                }
-            }.value
-            isReading = false
-            switch result {
-            case .success(let found): preview = found
-            case .failure(let error): problem = error.localizedDescription
-            }
-        }
-    }
-
-    private func save(_ changes: ImportChanges) {
-        guard !changes.isEmpty else { return router.path = [] }
-        isSaving = true
-        Task {
-            // Lets the button change before the work starts.
-            try? await Task.sleep(for: .seconds(0.05))
-            isSaving = false
-            let old = store.backup()
-            router.attempt {
-                try store.apply(changes)
-                router.path = store.toSet.isEmpty ? [] : [.balances]
-                router.say(changes.added > 0 ? "\(counted(changes.added, "entry", "entries")) imported" : "Updated") { [backups, router] in
-                    router.attempt {
-                        try backups.restore(old)
-                        router.path = []
-                    }
+    private func save() async {
+        await importer.send(.confirmed)
+        switch importer.flow {
+        case .done(let preview, let undo):
+            router.path = undo == nil || store.toSet.isEmpty ? [] : [.balances]
+            guard let undo else { return }
+            let added = preview.changes.added
+            router.say(added > 0 ? "\(counted(added, "entry", "entries")) imported" : "Updated") { [store, router] in
+                router.attempt {
+                    try store.send(undo)
+                    router.path = []
                 }
             }
+        case .preview(_, let problem?): router.say(problem, isProblem: true)
+        default: break
         }
     }
 
     private func removeImported() {
-        let old = store.backup()
         router.attempt {
-            try store.removeImported()
-            router.say("Imported entries removed") { [backups, router] in router.attempt { try backups.restore(old) } }
+            let undo = try store.removeImported()
+            router.say("Imported entries removed") { [store, router] in router.attempt { try store.send(undo) } }
         }
     }
 }

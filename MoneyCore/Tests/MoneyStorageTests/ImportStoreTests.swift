@@ -11,13 +11,15 @@ import Testing
     let today = Day(2026, 12, 23)
 
     /// 46379 is 23 Dec 2026 in Excel.
-    static let rows: [Row] = [
+    nonisolated static let rows: [Row] = [
         (46379.5, "Main Bank", "🍜 Food", "Lunch", "250.5", "Exp."), (46379.75, "Main Bank", "🍜 Food", "Tea", "10", "Exp."), (46350.5, "Main Bank", "💰 Salary", "Pay", "9000", "Income"),
         (46338.5, "Blue Card CC", "🏠 Home", "Fridge (1/3)", "1000", "Exp."), (46368.5, "Blue Card CC", "🏠 Home", "Fridge (2/3)", "1000", "Exp."),
         (46399.5, "Blue Card CC", "🏠 Home", "Fridge (3/3)", "1000", "Exp."),
     ]
 
-    static func file(_ rows: [Row] = rows) throws -> MoneyManagerFile {
+    static func file(_ rows: [Row] = rows) throws -> MoneyManagerFile { try MoneyManagerFile(data: data(rows)) }
+
+    nonisolated static func data(_ rows: [Row] = rows) throws -> Data {
         let titles = ["Period", "Accounts", "Category", "Note", "INR", "Income/Expense"]
         func text(_ value: String, _ cell: String) -> String { "<c r=\"\(cell)\" t=\"inlineStr\"><is><t>\(value)</t></is></c>" }
         let lines = rows.enumerated().map { index, row in
@@ -26,7 +28,7 @@ import Testing
                 + "<c r=\"E\(r)\"><v>\(row.amount)</v></c>\(text(row.kind, "F\(r)"))</row>"
         }
         let header = "<row r=\"1\">\(zip(titles, "ABCDEF").map { text($0, "\($1)1") }.joined())</row>"
-        return try MoneyManagerFile(data: Packing.zip([("xl/worksheets/sheet1.xml", Data("<worksheet><sheetData>\(header)\(lines.joined())</sheetData></worksheet>".utf8))]))
+        return try Packing.zip([("xl/worksheets/sheet1.xml", Data("<worksheet><sheetData>\(header)\(lines.joined())</sheetData></worksheet>".utf8))])
     }
 
     func open(_ container: ModelContainer) throws -> MoneyStore { try MoneyStore(container: container, now: { [clock] in clock.now }) }

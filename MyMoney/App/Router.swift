@@ -1,4 +1,5 @@
 import MoneyCore
+import MoneyStorage
 import Observation
 import SwiftUI
 
@@ -77,9 +78,9 @@ final class Router {
     /// The same for a repeating entry.
     var openedRepeat: RepeatRule?
     /// The backup file that was picked, shown over the screen.
-    var found: FoundBackup? {
+    var found: Restorer? {
         // Closing it before anything was replaced stops the restore.
-        didSet { if found !== oldValue { oldValue?.restoring?.cancel() } }
+        didSet { if found !== oldValue { oldValue?.close() } }
     }
     var message: Message?
     /// Home's cards are being moved and hidden.
