@@ -10,6 +10,8 @@ public struct CreditLine: Hashable, Sendable {
     public let used: Money
     public let emiToCome: Money
     public var left: Money { limit - used }
+    /// How much of the limit is used, as a whole percentage. Nil without a limit.
+    public var percentUsed: String? { limit > .zero ? (Double(max(.zero, used).paise) / Double(limit.paise)).asPercent : nil }
     /// What is owed so far, without future EMI instalments.
     public var dues: Money { max(min(used, .zero), used - emiToCome) }
     /// False when less is used than the EMI still to come. Then the bank doesn't block all of it, and `dues` may be too low.

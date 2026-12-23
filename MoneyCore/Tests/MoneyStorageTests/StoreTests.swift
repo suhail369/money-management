@@ -178,6 +178,22 @@ final class Clock: @unchecked Sendable {
         #expect(store.ledger.accounts.last?.name == "Newest")
     }
 
+    @Test func takesCardsOffHome() throws {
+        let store = try makeStore()
+        try store.save(bank, figure: Money(rupees: 10_000))
+        try store.save(card, figure: Money(rupees: 70_000))
+        try store.setOffHome(true, accountIDs: [bank.id, card.id])
+        #expect(store.ledger.accounts.map(\.isOffHome) == [true, true])
+        #expect(store.ledger.homeTotals(on: today).inBank == Money(rupees: 10_000))
+        try store.setOffHome(false, accountIDs: [card.id])
+        #expect(store.ledger.accounts.map(\.isOffHome) == [true, false])
+        // Changing something else about it leaves this alone.
+        var renamed = try #require(store.ledger.account(bank.id))
+        renamed.name = "First Bank"
+        try store.save(renamed, figure: nil)
+        #expect(store.ledger.account(bank.id)?.isOffHome == true)
+    }
+
     @Test func deletingAPaymentAndUndoing() throws {
         let store = try makeStore()
         try store.save(bank, figure: Money(rupees: 10_000))

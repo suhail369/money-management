@@ -35,20 +35,24 @@ public struct Account: Identifiable, Hashable, Sendable {
     public var name: String
     public var group: AccountGroup
     public var owner: Owner
+    /// No longer used, so left out everywhere: Home, the lists to choose from and the totals.
     public var isHidden: Bool
+    /// Only its card on Home is left out. It still counts in the totals.
+    public var isOffHome: Bool
     /// A card's own limit. Unused when the card belongs to a limit group.
     public var creditLimit: Money
     public var limitGroupID: UUID?
     /// When a card's bills come and are due. Nil until the user enters them.
     public var billDays: BillDays?
 
-    public init(id: UUID = UUID(), name: String, group: AccountGroup, owner: Owner = .mine, isHidden: Bool = false,
+    public init(id: UUID = UUID(), name: String, group: AccountGroup, owner: Owner = .mine, isHidden: Bool = false, isOffHome: Bool = false,
                 creditLimit: Money = .zero, limitGroupID: UUID? = nil, billDays: BillDays? = nil) {
         self.id = id
         self.name = name
         self.group = group
         self.owner = owner
         self.isHidden = isHidden
+        self.isOffHome = isOffHome
         self.creditLimit = creditLimit
         self.limitGroupID = limitGroupID
         self.billDays = billDays

@@ -11,6 +11,7 @@ import SwiftData
     var group = AccountGroup.bank.rawValue
     var owner = Owner.mine.rawValue
     var isHidden = false
+    var isOffHome = false
     var order = 0
     var creditLimit: Int64 = 0
     var limitGroupID: UUID?
@@ -31,6 +32,7 @@ import SwiftData
         group = account.group.rawValue
         owner = account.owner.rawValue
         isHidden = account.isHidden
+        isOffHome = account.isOffHome
         creditLimit = account.creditLimit.paise
         set(account.billDays)
     }
@@ -39,7 +41,7 @@ import SwiftData
 
     var value: Account {
         Account(id: id, name: name, group: AccountGroup(rawValue: group) ?? .other, owner: Owner(rawValue: owner) ?? .mine,
-                isHidden: isHidden, creditLimit: Money(paise: creditLimit), limitGroupID: limitGroupID,
+                isHidden: isHidden, isOffHome: isOffHome, creditLimit: Money(paise: creditLimit), limitGroupID: limitGroupID,
                 billDays: statementDay > 0 && dueDay > 0 ? BillDays(statement: statementDay, due: dueDay, since: Day(stored: billsSince)) : nil)
     }
 }

@@ -187,6 +187,13 @@ public final class MoneyStore {
         try change { try record(AccountRecord.self, where: #Predicate { $0.id == accountID })?.isHidden = isHidden }
     }
 
+    /// Takes cards off Home, or puts them back. Unlike hiding, they still count in the totals.
+    public func setOffHome(_ isOffHome: Bool, accountIDs: [UUID]) throws {
+        try change {
+            for record in try context.fetch(FetchDescriptor<AccountRecord>()) where accountIDs.contains(record.id) { record.isOffHome = isOffHome }
+        }
+    }
+
     public func reorder(_ accountIDs: [UUID]) throws {
         try change {
             let position = Dictionary(accountIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })

@@ -143,10 +143,10 @@ struct AccountForm: View {
 
     @ViewBuilder private var removal: some View {
         VStack(spacing: 10) {
-            Toggle(isOn: Binding { !draft.isHidden } set: { draft.isHidden = !$0 }) {
+            Toggle(isOn: $draft.isHidden) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Show on Home").textStyle(.row).foregroundStyle(Color.textPrimary)
-                    if draft.isHidden { Text(isCard ? "Left out of your totals, bills and reminders too" : "Left out of your totals too").textStyle(.label).foregroundStyle(Color.textSecondary) }
+                    Text(isCard ? "Hide this card" : "Hide this account").textStyle(.row).foregroundStyle(Color.textPrimary)
+                    Text(isCard ? "Leaves it out of Home, lists, totals, bills and reminders" : "Leaves it out of Home, lists and totals").textStyle(.label).foregroundStyle(Color.textSecondary)
                 }
             }
             .tint(.accent)

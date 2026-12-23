@@ -26,9 +26,18 @@ struct DueSoon: View {
                     BillRow(due: bills, today: store.today) { router.path.append(.bill(bills.id)) }
                 }
             }
-        } else if !hidesTip, !store.cardsInUse.isEmpty, store.cardsInUse.allSatisfy({ $0.billDays == nil }) {
+        } else if Self.hasTip(in: store, hidesTip: hidesTip) {
             tip
         }
+    }
+
+    static func hasSomething(in store: MoneyStore, hidesTip: Bool) -> Bool {
+        !store.ledger.bills(on: store.today).toPay.isEmpty || hasTip(in: store, hidesTip: hidesTip)
+    }
+
+    /// Until one card has its days.
+    private static func hasTip(in store: MoneyStore, hidesTip: Bool) -> Bool {
+        !hidesTip && !store.cardsInUse.isEmpty && store.cardsInUse.allSatisfy { $0.billDays == nil }
     }
 
     private var tip: some View {

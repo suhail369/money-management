@@ -103,7 +103,7 @@ struct CreditLinePage: View {
     private func figures(_ line: CreditLine) -> some View {
         VStack(spacing: 6) {
             figure("Limit", line.limit)
-            figure("Used", line.used)
+            figure(line.percentUsed.map { "\($0) used" } ?? "Used", line.used)
             if line.emiToCome > .zero { figure("EMI still to come", line.emiToCome) }
             figure("Dues", line.dues)
             if !line.holdsEMI {

@@ -101,6 +101,7 @@ private struct BackupFile: Codable {
         let id: UUID, name: String, group: AccountGroup, owner: Owner, isHidden: Bool, creditLimit: Int64, limitGroupID: UUID?
         /// All three or none.
         let statementDay: Int?, dueDay: Int?, billsSince: Int?
+        let isOffHome: Bool?
     }
     struct LimitGroupRow: Codable { let id: UUID, name: String, limit: Int64 }
     struct CheckpointRow: Codable {
@@ -146,7 +147,8 @@ private struct BackupFile: Codable {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
         accounts = backup.accounts.map {
             AccountRow(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: $0.creditLimit.paise, limitGroupID: $0.limitGroupID,
-                       statementDay: $0.billDays?.statement, dueDay: $0.billDays?.due, billsSince: $0.billDays?.since.stored)
+                       statementDay: $0.billDays?.statement, dueDay: $0.billDays?.due, billsSince: $0.billDays?.since.stored,
+                       isOffHome: $0.isOffHome ? true : nil)
         }
         limitGroups = backup.groups.map { LimitGroupRow(id: $0.id, name: $0.name, limit: $0.limit.paise) }
         checkpoints = backup.checkpoints.map {
@@ -186,7 +188,7 @@ private extension Backup {
     init(_ file: BackupFile) throws {
         madeAt = file.madeAt
         accounts = try file.accounts.map {
-            Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID,
+            Account(id: $0.id, name: $0.name, group: $0.group, owner: $0.owner, isHidden: $0.isHidden, isOffHome: $0.isOffHome ?? false, creditLimit: try money($0.creditLimit), limitGroupID: $0.limitGroupID,
                     billDays: try billDays($0.statementDay, $0.dueDay, since: $0.billsSince))
         }
         groups = try file.limitGroups.map { LimitGroup(id: $0.id, name: $0.name, limit: try money($0.limit)) }
