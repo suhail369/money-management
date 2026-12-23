@@ -2,7 +2,7 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// Every account in one list: drag to reorder, tap to edit, swipe to hide.
+/// Every account in one list: drag to reorder, tap to edit, swipe to hide or delete.
 struct ArrangeAccountsView: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -15,7 +15,7 @@ struct ArrangeAccountsView: View {
             Section {
                 ForEach(shown) { row($0) }.onMove(perform: move)
             } footer: {
-                Text(shown.isEmpty ? "No accounts yet. Tap + to add one." : "Hold and drag to change the order on Home. Swipe left to hide one from Home and its totals.")
+                Text(shown.isEmpty ? "No accounts yet. Tap + to add one." : "Tap one to rename it. Hold and drag to change the order on Home. Swipe left to hide or delete one.")
             }
             if !store.ledger.groups.isEmpty {
                 Section("Shared limits") {
@@ -62,6 +62,7 @@ struct ArrangeAccountsView: View {
         .swipeActions {
             Button(account.isHidden ? "Show" : "Hide") { router.attempt { try store.setHidden(!account.isHidden, accountID: account.id) } }
                 .tint(account.isHidden ? .accent : .gray)
+            Button("Delete") { router.sheet = .deleteAccount(account) }.tint(Color.dangerFill)
         }
     }
 

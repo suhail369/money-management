@@ -13,7 +13,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Settings").textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
-                ChoiceRow(title: "Accounts and cards", detail: "Edit, reorder, hide, share limits", symbol: "building.columns.fill", color: .iconBlue) {
+                ChoiceRow(title: "Accounts and cards", detail: "Add, rename, reorder, hide or delete", symbol: "building.columns.fill", color: .iconBlue) {
                     router.path.append(.arrange)
                 }
                 if !store.figures.isEmpty {

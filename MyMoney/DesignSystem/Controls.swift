@@ -36,7 +36,7 @@ struct PillButtonStyle: ButtonStyle {
         switch kind {
         case .primary: .accent
         case .secondary: .appBackground
-        case .danger: Color(light: 0xC93A3A, dark: 0xC93A3A)
+        case .danger: .dangerFill
         case .blocked: .dangerBackground
         }
     }

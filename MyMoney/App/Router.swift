@@ -35,6 +35,9 @@ enum Page: Hashable {
 
 enum SheetPage: Identifiable, Hashable {
     case account(Account?)
+    /// Starts with this kind chosen.
+    case addAccount(AccountGroup)
+    case deleteAccount(Account)
     case limitGroup(LimitGroup)
     /// `shown` is the figure to start with, such as from a statement.
     case confirm(Checkpoint.Target, shown: Money? = nil)

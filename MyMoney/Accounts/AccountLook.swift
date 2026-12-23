@@ -63,15 +63,6 @@ extension MoneyStore {
     }
 }
 
-extension CreditLine.ID {
-    var target: Checkpoint.Target {
-        switch self {
-        case .account(let id): .account(id)
-        case .limitGroup(let id): .limitGroup(id)
-        }
-    }
-}
-
 extension Day {
     /// Such as `Today`, `Yesterday` or `Sun, 20 Dec`.
     func title(today: Day) -> String {

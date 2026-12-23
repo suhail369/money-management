@@ -133,10 +133,8 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(part.title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
-                    if isEditing {
-                        Spacer(minLength: 8)
-                        handle
-                    }
+                    Spacer(minLength: 8)
+                    if isEditing { handle } else if let group = part.groupToAdd { addButton(group) }
                 }
                 .modifier(MoveActions(isOn: isEditing, up: move(part, by: -1), down: move(part, by: 1)))
                 CardGrid { ForEach(cards(in: part)) { card($0, in: part) } }
@@ -158,6 +156,17 @@ struct HomeView: View {
     /// Bills and the budget, which are one card each.
     @ViewBuilder private func look(of part: HomeLayout.Part) -> some View {
         if part == .budget { HomeBudget() } else if isEditing { BillsPlace() } else { DueSoon() }
+    }
+
+    private func addButton(_ group: AccountGroup) -> some View {
+        Button { router.sheet = .addAccount(group) } label: {
+            Label("Add", systemImage: "plus").labelStyle(.titleAndIcon).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.accentText)
+                .padding(.leading, 12).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Easy to tap, without pushing the cards down.
+        .padding(.vertical, -12)
+        .accessibilityLabel(group == .creditCard ? "Add card" : "Add account")
     }
 
     private var handle: some View {
@@ -296,6 +305,15 @@ extension HomeLayout.Part {
         case .others: "Other"
         case .family: "Family"
         case .familyCards: "Family cards"
+        }
+    }
+
+    /// What the button next to the title adds.
+    var groupToAdd: AccountGroup? {
+        switch self {
+        case .accounts: .bank
+        case .cards: .creditCard
+        default: nil
         }
     }
 }

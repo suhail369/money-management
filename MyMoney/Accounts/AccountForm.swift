@@ -22,12 +22,15 @@ struct AccountForm: View {
     /// Zero until chosen.
     @State private var statementDay: Int
     @State private var dueDay: Int
-    @State private var asksDelete = false
-    @State private var problem: String?
+    @State private var isDeleting = false
 
-    init(editing account: Account?) {
+    init(adding group: AccountGroup) { self.init(nil, group) }
+
+    init(editing account: Account?) { self.init(account, .bank) }
+
+    private init(_ account: Account?, _ group: AccountGroup) {
         isNew = account == nil
-        let draft = account ?? Account(name: "", group: .bank)
+        let draft = account ?? Account(name: "", group: group)
         _draft = State(initialValue: draft)
         _limit = State(initialValue: draft.creditLimit > .zero ? draft.creditLimit : nil)
         _sharing = State(initialValue: draft.limitGroupID == nil ? .own : .shared)
@@ -43,7 +46,7 @@ struct AccountForm: View {
     }
 
     var body: some View {
-        FormSheet(title: isNew ? "Add account" : isCard ? "Edit card" : "Edit account", buttonTitle: "Save",
+        FormSheet(title: "\(isNew ? "Add" : "Edit") \(isCard ? "card" : "account")", buttonTitle: "Save",
                   edited: [draft, limit, figure, sharing, groupID, newGroup, newGroupLimit, statementDay, dueDay], save: save) {
             FormField(label: "Name") {
                 TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
@@ -75,10 +78,8 @@ struct AccountForm: View {
             }
             if !isNew { removal }
         }
-        .confirmationDialog("Delete \(draft.name)?", isPresented: $asksDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive, action: delete)
-        } message: {
-            Text("This can't be undone.")
+        .sheet(isPresented: $isDeleting) {
+            if let account = store.ledger.account(draft.id) { DeleteAccountView(account: account).appSheet() }
         }
     }
 
@@ -151,22 +152,7 @@ struct AccountForm: View {
             }
             .tint(.accent)
             .card(padding: 14)
-            if store.canDelete(draft.id) {
-                Button("Delete account") { asksDelete = true }.buttonStyle(.pill(.blocked))
-            }
-            if let problem { Text(problem).textStyle(.label).foregroundStyle(Color.danger) }
-        }
-    }
-
-    private func delete() {
-        do {
-            try store.delete(accountID: draft.id)
-            router.path = router.path.filter { $0 != .account(draft.id) && $0 != .creditLine(.account(draft.id)) }
-            dismiss()
-            // Also takes away an older Undo, which may need this account.
-            router.say("\(draft.name) deleted")
-        } catch {
-            problem = error.localizedDescription
+            Button("Delete \(isCard ? "card" : "account")") { isDeleting = true }.buttonStyle(.pill(.blocked))
         }
     }
 

@@ -69,6 +69,8 @@ struct RootView: View {
             Group {
                 switch sheet {
                 case .account(let account): AccountForm(editing: account)
+                case .addAccount(let group): AccountForm(adding: group)
+                case .deleteAccount(let account): DeleteAccountView(account: account)
                 case .limitGroup(let group): LimitGroupForm(group: group)
                 case .confirm(let target, let shown): ConfirmView(target: target, shown: shown)
                 case .payBill(let cardID, let isForBill): PayBillView(cardID: cardID, isForBill: isForBill)

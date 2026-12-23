@@ -21,6 +21,15 @@ public struct ReviewItem: Identifiable, Hashable, Sendable {
     public var id: ID { ID(entryID: entry.id, side: side) }
 }
 
+extension CreditLine.ID {
+    public var target: Checkpoint.Target {
+        switch self {
+        case .account(let id): .account(id)
+        case .limitGroup(let id): .limitGroup(id)
+        }
+    }
+}
+
 extension Ledger {
     /// The figure the app expects the bank to show, or nil when it was never confirmed.
     public func figure(for target: Checkpoint.Target, on day: Day) -> Money? {

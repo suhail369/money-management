@@ -24,6 +24,8 @@ extension Color {
     static let danger = Color(light: 0xA32D2D, dark: 0xF09595)
     static let dangerBackground = Color(light: 0xFAE4E3, dark: 0x3A1616)
     static let dangerMark = Color(light: 0xD64545, dark: 0xE86A6A)
+    /// Behind white text.
+    static let dangerFill = Color(light: 0xC93A3A, dark: 0xC93A3A)
     static let warning = Color(light: 0x854F0B, dark: 0xEFB65A)
     static let warningBackground = Color(light: 0xFBF1DC, dark: 0x33240A)
     static let successBackground = Color(light: 0xE9F5EA, dark: 0x14301A)

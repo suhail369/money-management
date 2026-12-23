@@ -22,7 +22,7 @@ struct FigureField: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $isUpdating) { ConfirmView(target: target).appSheet() }
+        .sheet(isPresented: $isUpdating) { ConfirmView(target: target, canEdit: false).appSheet() }
     }
 
     private var account: Account? {

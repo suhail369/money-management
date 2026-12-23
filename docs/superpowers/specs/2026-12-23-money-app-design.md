@@ -67,6 +67,19 @@ This was my recommendation. Approving this plan approves it.
 
 **Keeping balances right in daily life:** you don't record card bill payments today, and the app can't see your bank. So a balance stays correct only if salary and bill payments are logged, or the balance is confirmed now and then. The app helps with a "Pay card bill" button, a "confirmed 12 days ago" label on every account, and a monthly confirm reminder that takes one screen.
 
+## Accounts and cards
+
+Asked for on 23 Dec 2026: add a bank or card under any name, and delete one even after it was used. No bank names are built in; the first ones come from the Money Manager file.
+
+- **Add** sits beside "Accounts" and "Cards" on Home, and in Settings. Only a name is needed. The balance or limit can wait.
+- **Rename** with Edit on the account's page, or the pencil on the balance pad. Entries keep pointing at the same account, and a later Money Manager import still finds it.
+- **Delete** is in the same place, and by swiping in Settings. An account with no entries just goes. One with entries, EMIs or repeating entries asks what happens to them:
+  - *Keep them under this name*: hides the account instead.
+  - *Move them*: a card's entries go to another card, others to another account that isn't a card. A transfer between the two disappears, and only its fee stays, as spending.
+  - *Delete them too*: asks once more, because past months change.
+- If another account's balance would change, the screen says from what to what before anything happens.
+- Undo puts everything back for a few seconds. It refuses once something else has changed.
+
 ## Categories
 
 Asked for on 23 Dec 2026: the user makes their own categories and sub-categories, each with an emoji.

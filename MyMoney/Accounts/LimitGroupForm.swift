@@ -101,6 +101,7 @@ struct CheckRow: View {
                 Spacer(minLength: 8)
                 if let trailing { Text(trailing).textStyle(.row).foregroundStyle(Color.textPrimary).lineLimit(1).layoutPriority(1) }
             }
+            .padding(.vertical, 5)
             .frame(minHeight: 52)
             .contentShape(Rectangle())
         }

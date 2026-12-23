@@ -195,6 +195,8 @@ struct SearchField: View {
 struct SaveButton: View {
     let title: String
     var isEnabled = true
+    /// Red, for something that takes a lot away.
+    var isDanger = false
     @Binding var problem: String?
     /// A quieter second way to save.
     var other: (title: String, action: () throws -> Void)?
@@ -209,7 +211,7 @@ struct SaveButton: View {
             HStack(spacing: 10) {
                 if let other { Button(other.title) { run(other.action) }.buttonStyle(.pill(.secondary)) }
                 Button(title) { run(action) }
-                    .buttonStyle(.pill(isEnabled ? .primary : .blocked))
+                    .buttonStyle(.pill(isEnabled ? isDanger ? .danger : .primary : .blocked))
                     .disabled(!isEnabled)
             }
         }

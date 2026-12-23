@@ -14,10 +14,14 @@ struct ConfirmView: View {
     @State private var belowZero: Bool?
     @State private var pending: Set<ReviewItem.ID>?
     @State private var problem: String?
+    /// False when it is open on top of the account's own form.
+    private let canEdit: Bool
+    @State private var isEditing = false
 
     /// Starts with `shown` when the figure is known already.
-    init(target: Checkpoint.Target, shown: Money? = nil) {
+    init(target: Checkpoint.Target, shown: Money? = nil, canEdit: Bool = true) {
         self.target = target
+        self.canEdit = canEdit
         _calculator = State(initialValue: shown.map { Calculator($0.isNegative ? -$0 : $0, isReplacedByTyping: true) } ?? Calculator())
         _belowZero = State(initialValue: shown?.isNegative)
     }
@@ -43,7 +47,7 @@ struct ConfirmView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: store.title(for: target))
+            SheetHeader(title: store.title(for: target), extra: account == nil || !canEdit ? nil : ("pencil", "Rename or delete", { isEditing = true }))
             ScrollView {
                 VStack(spacing: 18) {
                     VStack(spacing: 6) {
@@ -67,6 +71,7 @@ struct ConfirmView: View {
             Keypad(calculator: $calculator).padding(.horizontal, Metrics.margin).padding(.top, 10)
             SaveButton(title: buttonTitle, isEnabled: amount != nil, problem: $problem, action: save)
         }
+        .sheet(isPresented: $isEditing) { if let account { AccountForm(editing: account).appSheet() } }
     }
 
     private var question: String {

@@ -10,7 +10,7 @@ public enum StoreError: LocalizedError, Equatable {
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
     case hasRepeats, categoryRepeats, cannotRepeat
-    case accountGone
+    case accountGone, changedSince
 
     public var errorDescription: String? {
         switch self {
@@ -36,6 +36,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .categoryRepeats: "A repeating entry uses this category. Stop it or change it first."
         case .cannotRepeat: "A refund or an EMI can't repeat."
         case .accountGone: "Its account was deleted, so it can't come back."
+        case .changedSince: "Something else was changed since, so this can't be undone."
         }
     }
 }
@@ -205,13 +206,43 @@ public final class MoneyStore {
         }
     }
 
-    public func delete(accountID: UUID) throws {
-        guard canDelete(accountID) else { throw hasEntries(accountID) ? StoreError.hasEntries : .hasRepeats }
-        try change {
+    /// Deletes an account. One with entries needs to be told what happens to them.
+    /// The result brings everything back, as long as nothing else was changed since.
+    @discardableResult
+    public func delete(accountID: UUID, _ removal: AccountRemoval? = nil) throws -> @MainActor () throws -> Void {
+        guard removal != nil || canDelete(accountID) else { throw hasEntries(accountID) ? StoreError.hasEntries : .hasRepeats }
+        var place: UUID?
+        if case .movingEntries(let id) = removal {
+            guard ledger.placesToMove(from: accountID).contains(where: { $0.id == id }) else { throw StoreError.accountMissing }
+            place = id
+        }
+        let before = backup(), left = ledger.removing(accountID, removal ?? .withEntries)
+        let kept = Dictionary(uniqueKeysWithValues: left.entries.map { ($0.id, $0) }), own = ledger.entries.filter { $0.accountID == accountID || $0.toAccountID == accountID }
+        try change(entries: .edited(put: own.compactMap { kept[$0.id] }, removed: Set(own.map(\.id)))) {
+            for record in try context.fetch(FetchDescriptor<EntryRecord>(predicate: #Predicate { $0.accountID == accountID || $0.toAccountID == accountID })) {
+                if let entry = kept[record.id] { record.update(entry) } else { context.delete(record) }
+            }
+            for record in try context.fetch(FetchDescriptor<EMIPlanRecord>(predicate: #Predicate { $0.cardID == accountID })) {
+                if let plan = left.plan(record.id) { record.update(plan) } else { context.delete(record) }
+            }
+            for old in ledger.repeats where old.entry.uses(accountID) {
+                let id = old.id
+                if let rule = left.repeats.first(where: { $0.id == id }) { try put(rule) } else { try remove(RepeatRecord.self, where: #Predicate { $0.id == id }) }
+            }
+            for old in stars where old.entry.uses(accountID) {
+                let id = old.id
+                try remove(StarRecord.self, where: #Predicate { $0.id == id })
+                if let star = old.moved(from: accountID, to: place) { context.insert(StarRecord(star)) }
+            }
             try remove(AccountRecord.self, where: #Predicate { $0.id == accountID })
             try remove(CheckpointRecord.self, where: #Predicate { $0.targetID == accountID })
             try remove(BillRecord.self, where: #Predicate { $0.cardID == accountID })
             try removeEmptyGroups()
+        }
+        let after = changes
+        return {
+            guard self.changes == after else { throw StoreError.changedSince }
+            try self.restore(before)
         }
     }
 
