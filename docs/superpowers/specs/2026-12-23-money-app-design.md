@@ -319,6 +319,8 @@ Money-manager/
 
 ### Stage 2: rest of the screenshots
 
+Split into five parts; see [calendar, months and stats](2026-12-23-stage2-calendar-and-stats-design.md) for the order and the first one.
+
 Calendar, monthly and summary views; stats (pie, by note, week/month/year/custom, trend); search and filters; repeat entries such as salary; statement amount and due-date tracking for cards; bookmarks; copy entry; tags; photos; US$ and other currencies; reminders; start day of month; CSV import with column matching.
 
 ### Stage 3: sync and extras
