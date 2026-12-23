@@ -47,9 +47,13 @@ public final class MoneyStore {
     public private(set) var ledger = Ledger(accounts: [])
     public private(set) var categories = CategoryTree()
     public private(set) var budgets = BudgetPlan()
+    /// Days the user said nothing avoidable was spent on. An avoidable spend on the same day wins.
+    public private(set) var noSpendDays: Set<Day> = []
     public private(set) var today: Day
 
     private var corrections: [UUID: Money] = [:]
+    /// For each reward, the first day of the streak it was last celebrated in.
+    private var seenRewards: [Int: Day] = [:]
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
 
@@ -63,7 +67,8 @@ public final class MoneyStore {
 
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
-        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self])
+        let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
+                             NoSpendRecord.self, RewardRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -291,6 +296,39 @@ public final class MoneyStore {
         }
     }
 
+    // MARK: Streaks
+
+    public var streak: StreakReport { StreakReport(ledger: ledger, categories: categories, answers: noSpendDays, today: today) }
+
+    /// The reward to celebrate now, or nil.
+    public var newReward: Int? { streak.newReward(seen: seenRewards) }
+
+    /// Answers these days with "no spend", or takes the answer back. Days still to come are left out.
+    public func setNoSpend(_ days: Set<Day>, _ isNoSpend: Bool) throws {
+        try change {
+            if isNoSpend {
+                for day in days where day <= today && !noSpendDays.contains(day) { context.insert(NoSpendRecord(day)) }
+            } else {
+                for day in days.map(\.stored) { try remove(NoSpendRecord.self, where: #Predicate { $0.day == day }) }
+            }
+        }
+    }
+
+    /// Every reward the current streak reached counts as celebrated, so a small one doesn't follow a big one.
+    public func markRewardsSeen() throws {
+        let streak = streak
+        guard let start = streak.start else { return }
+        try change {
+            for days in streak.reached {
+                if let record = try record(RewardRecord.self, where: #Predicate { $0.days == days }) {
+                    record.streakStart = start.stored
+                } else {
+                    context.insert(RewardRecord(days: days, streakStart: start))
+                }
+            }
+        }
+    }
+
     // MARK: Confirming
 
     /// Saves the bank's figure. Entries in `pending` aren't in it yet, so they still count.
@@ -411,6 +449,8 @@ public final class MoneyStore {
         ledger = try readLedger(entries: entries)
         categories = CategoryTree(try context.fetch(FetchDescriptor<CategoryRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.name)])).map(\.value))
         budgets = BudgetPlan(try context.fetch(FetchDescriptor<BudgetRecord>()).map(\.value))
+        noSpendDays = Set(try context.fetch(FetchDescriptor<NoSpendRecord>()).map { Day(stored: $0.day) })
+        seenRewards = Dictionary(try context.fetch(FetchDescriptor<RewardRecord>()).map { ($0.days, Day(stored: $0.streakStart)) }, uniquingKeysWith: max)
     }
 
     private func readLedger(entries change: EntryChange) throws -> Ledger {

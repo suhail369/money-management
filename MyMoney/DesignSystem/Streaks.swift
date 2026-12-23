@@ -16,13 +16,145 @@ struct StreakChip: View {
             .textStyle(.row)
             .fontWeight(.semibold)
             .padding(.horizontal, 13)
+            .padding(.vertical, 6)
             .frame(minHeight: 44)
             .background(Color.card, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.cardBorder))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(report.isPaused ? "Streak paused at \(report.current) days" : "No-spend streak, \(report.current) days")
+        .accessibilityLabel("No-spend streak, \(StreakReward.count(report.current))\(report.isPaused ? ", paused" : "")")
+    }
+}
+
+extension StreakReward {
+    /// Such as `1 week` or `14 days`.
+    static func title(_ days: Int) -> String {
+        switch days {
+        case 7: "1 week"
+        case 30: "1 month"
+        case 365: "1 year"
+        default: count(days)
+        }
+    }
+
+    static func count(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) days" }
+}
+
+extension Color {
+    /// Orange that white text can be read on.
+    fileprivate static let flameFill = Color(light: 0xC94F0C, dark: 0xC94F0C)
+}
+
+/// The number of days, large.
+struct StreakHero: View {
+    let report: StreakReport
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(report.current > 0 && !report.isPaused ? AnyShapeStyle(Color.flame.gradient) : AnyShapeStyle(Color.tick))
+                .accessibilityHidden(true)
+            Text("\(report.current)").textStyle(.bigNumber).foregroundStyle(Color.textPrimary).contentTransition(.numericText())
+            Text(report.current == 1 ? "no-spend day" : "no-spend days in a row").textStyle(.title).foregroundStyle(Color.textPrimary)
+            Text(message).textStyle(.label).foregroundStyle(report.isPaused ? Color.warning : .textSecondary).padding(.top, 4)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var message: String {
+        if report.isPaused { return "Paused until you answer the days below" }
+        if report.current == 0 { return report.best > 0 ? "A new streak starts with your next no-spend day" : "It starts with your first no-spend day" }
+        guard let days = report.daysToNextReward, let next = report.nextReward else { return "You have every reward" }
+        return "\(days) more to reach \(StreakReward.title(next))"
+    }
+}
+
+struct NextReward: View {
+    let report: StreakReport
+
+    var body: some View {
+        if let next = report.nextReward {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack { title(next); Spacer(minLength: 8); progress(next) }
+                    VStack(alignment: .leading, spacing: 2) { title(next); progress(next) }
+                }
+                TickBar(fraction: Double(report.current) / Double(next), color: .flame)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func title(_ next: Int) -> some View {
+        Text("Next reward: \(StreakReward.title(next))").textStyle(.row).foregroundStyle(Color.textPrimary)
+    }
+
+    private func progress(_ next: Int) -> some View {
+        Text("\(report.current) of \(next) days").textStyle(.label).foregroundStyle(Color.textSecondary)
+    }
+}
+
+/// The days of one month, with arrows back to where counting began.
+struct StreakCalendar: View {
+    let report: StreakReport
+    let today: Day
+    @State private var chosen: Month?
+
+    private var month: Month { chosen ?? today.inMonth }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                ArrowButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > report.startDay.inMonth) { chosen = month.previous }
+                Spacer()
+                Text(month.title).textStyle(.row).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                Spacer()
+                ArrowButton(symbol: "chevron.right", label: "Next month", isEnabled: month < today.inMonth) { chosen = month.next }
+            }
+            StreakMonth(month: month, report: report, today: today)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { keys }
+                VStack(alignment: .leading, spacing: 6) { keys }
+            }
+            .accessibilityHidden(true)
+        }
+        .card()
+    }
+
+    @ViewBuilder private var keys: some View {
+        key("No spend") { Circle().fill(Color.flameFill) }
+        key("Spent") { Circle().fill(Color.tick) }
+        key("Not answered") { Circle().strokeBorder(Color.textLargeMuted, style: StrokeStyle(lineWidth: 1.2, dash: [2, 2])) }
+    }
+
+    private func key(_ title: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(spacing: 5) {
+            mark().frame(width: 12, height: 12)
+            Text(title).textStyle(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+        }
+    }
+}
+
+struct RewardGrid: View {
+    let report: StreakReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Rewards").textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if report.best > 0 { Text("Best: \(StreakReward.count(report.best))").textStyle(.label).foregroundStyle(Color.textSecondary) }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 16) {
+                ForEach(StreakReward.milestones, id: \.self) { RewardBadge(days: $0, isEarned: report.earned.contains($0)) }
+            }
+        }
     }
 }
 
@@ -46,6 +178,8 @@ struct StreakMonth: View {
                 }
             }
         }
+        // Larger numbers wouldn't fit seven to a row.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private enum Cell: Hashable { case letter(Int, String), blank(Int), day(Day) }
@@ -66,8 +200,8 @@ struct StreakMonth: View {
             .frame(width: 34, height: 34)
             .background {
                 switch state {
-                case .noSpend: Circle().fill(Color(light: 0xC94F0C, dark: 0xC94F0C))
-                case .spent: Circle().fill(Color.track)
+                case .noSpend: Circle().fill(Color.flameFill)
+                case .spent: Circle().fill(Color.tick)
                 case .unanswered: Circle().strokeBorder(Color.textLargeMuted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
                 case .outside: Color.clear
                 }
@@ -99,7 +233,7 @@ struct RewardBadge: View {
                 .frame(width: 56, height: 56)
                 .background {
                     if isEarned {
-                        Circle().fill(isMajor ? Color.accent : Color(light: 0xC94F0C, dark: 0xC94F0C))
+                        Circle().fill(isMajor ? Color.accent : .flameFill)
                     } else {
                         Circle().strokeBorder(Color.tick, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                     }
@@ -112,18 +246,20 @@ struct RewardBadge: View {
         .accessibilityLabel("\(title), \(isEarned ? "earned" : "locked")")
     }
 
-    private var title: String {
-        switch days {
-        case 7: "1 week"
-        case 30: "1 month"
-        case 365: "1 year"
-        default: "\(days) days"
+    private var title: String { StreakReward.title(days) }
+}
+
+extension View {
+    /// Covers the screen while `days` holds a reward.
+    func celebration(_ days: Binding<Int?>) -> some View {
+        fullScreenCover(isPresented: Binding { days.wrappedValue != nil } set: { if !$0 { days.wrappedValue = nil } }) {
+            if let reward = days.wrappedValue { RewardCelebration(days: reward) { days.wrappedValue = nil } }
         }
     }
 }
 
 /// Full-screen celebration when a reward is reached.
-struct RewardCelebration: View {
+private struct RewardCelebration: View {
     let days: Int
     let onDone: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -149,7 +285,7 @@ struct RewardCelebration: View {
                     .scaleEffect(hasLanded || reduceMotion ? 1 : 0.3)
                     .accessibilityHidden(true)
                 Text(headline).textStyle(.bigNumber).foregroundStyle(.white).minimumScaleFactor(0.5).lineLimit(1)
-                Text("\(days) no-spend days in a row").textStyle(.title).foregroundStyle(.white)
+                Text("\(days) no-spend days in a row").textStyle(.title).foregroundStyle(.white).multilineTextAlignment(.center)
                 Spacer()
                 Spacer()
                 Button("Keep going", action: onDone).buttonStyle(.pill())

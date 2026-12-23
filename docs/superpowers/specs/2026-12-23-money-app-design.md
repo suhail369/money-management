@@ -121,11 +121,21 @@ Asked for on 23 Dec 2026: reward not spending for a week, a month or a year, the
 - The import screen shows these switches once, so they can be checked before the first streak starts.
 - **A day must be answered.** Logging any entry answers it, and so does tapping "No spend today". An unanswered past day pauses the streak and the app asks about it, so a forgotten entry can't earn a reward.
 - Adding a forgotten spend later corrects the streak.
-- Today counts only after it is answered; until then the streak shows the days completed so far.
+- Today counts only after "No spend today" is tapped, even when something needed was logged, because more can still be spent. Until then the streak shows the days completed so far.
+- Counting starts on the day the first entry is added, or on the first answered day. Imported history doesn't start it.
+- Spending without a category ends a streak.
 
-**Rewards:** a badge and a full-screen celebration at 7, 30 and 365 days. Smaller marks at 3, 14, 100 and 180 days, so the gaps don't feel empty. Earned badges are kept even when a streak ends. Artwork is our own, not Duolingo's.
+**Rewards:** a badge and a full-screen celebration at 7, 30 and 365 days. Smaller marks at 3, 14, 100 and 180 days, so the gaps don't feel empty. Earned badges are kept even when a streak ends. A new streak can celebrate the same reward again, but one streak never does it twice. When several are reached at once, only the biggest is celebrated. Rewards wait while a day is unanswered. Badges are worked out from the days themselves, so adding a forgotten spend can take one back. Artwork is our own, not Duolingo's.
 
 **Where you see it:** a flame with the number at the top of Home. Tapping opens the streak screen: current streak, best streak, this month's days, next reward, badges earned.
+
+Built on 23 Dec 2026:
+
+- The streak screen lists the days that need an answer since the last spend, newest first, each with "No spend" and "Spent". "Spent" opens a new expense on that day. All of them can be answered at once, with Undo.
+- When today's streak ended, the screen shows the spend that ended it, so its category can be corrected.
+- The calendar goes back to the month counting began.
+- The screen names the categories that end a streak and leads to them.
+- The import screen's check of these switches comes with the import.
 
 ## Note suggestions
 
@@ -188,7 +198,8 @@ SwiftData, shaped for iCloud from the start (every field has a default, links op
 - **Entry**: kind (expense, income, transfer, refund), date, created time, amount, fee, original currency and rate, from account, to account, "already included" choice per side, category, note, description, tags, photo, EMI link and number, import batch
 - **EMIPlan**: purchase price, instalment amount, count, start, card, category, note, converted-from entry
 - **Category**: name, emoji, kind, parent, order, breaks streak
-- **StreakAnswer**: day marked "no spend"
+- **NoSpend**: day marked "no spend"
+- **Reward**: length in days, first day of the streak it was last celebrated in
 - **Badge**: days reached, day earned
 - **Budget**: category or total, amount, starting month
 - **Tag**, **RepeatRule**, **Bookmark**: used from stage 2
@@ -228,7 +239,7 @@ Money-manager/
 8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
 9. **Budget**: monthly total and per category, with status. Built on 23 Dec 2026; see "Budget".
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries. Built on 23 Dec 2026 except recent entries.
-11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration.
+11. **Streaks**: flame on Home, streak screen, daily answer, badges and celebration. Built on 23 Dec 2026; see "No-spend streaks".
 12. **Backup and export**: Excel, CSV and full backup file, restore, plus daily automatic backup to a folder you pick. That folder can be in iCloud Drive, so your data is safe off the phone even before paid sync.
 13. **Face ID lock.**
 

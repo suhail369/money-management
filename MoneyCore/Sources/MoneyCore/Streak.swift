@@ -17,10 +17,16 @@ public struct StreakReport: Hashable, Sendable {
     public let isPaused: Bool
     /// Past days without an answer, oldest first. Today is not in the list.
     public let unanswered: [Day]
+    /// The unanswered days that still matter: those after the last spend.
+    public let toAnswer: [Day]
+    /// First day of the current streak, or nil without one.
+    public let start: Day?
+
+    /// The first day that counts.
+    public let startDay: Day
 
     private let breakingDays: Set<Day>
     private let answeredDays: Set<Day>
-    private let startDay: Day
     private let today: Day
 
     public init(breakingDays: Set<Day>, answeredDays: Set<Day>, startDay: Day, today: Day) {
@@ -30,17 +36,21 @@ public struct StreakReport: Hashable, Sendable {
         self.today = today
 
         var run = 0, best = 0, gap = false, paused = false
-        var open: [Day] = []
+        var open: [Day] = [], recent: [Day] = []
+        var start: Day?
         for offset in 0..<max(0, startDay.days(until: today) + 1) {
             let day = startDay.adding(days: offset)
             if breakingDays.contains(day) {
                 (run, gap, paused) = (0, false, false)
+                (start, recent) = (nil, [])
             } else if answeredDays.contains(day) {
                 paused = paused || gap
                 (run, gap) = (run + 1, false)
+                start = start ?? day
                 if !paused { best = max(best, run) }
             } else if day != today {
                 open.append(day)
+                recent.append(day)
                 // A gap before the first counted day says nothing about the streak.
                 gap = run > 0
             }
@@ -49,6 +59,8 @@ public struct StreakReport: Hashable, Sendable {
         self.best = best
         isPaused = paused || gap
         unanswered = open
+        toAnswer = recent
+        self.start = start
     }
 
     public func state(of day: Day) -> DayState {
@@ -66,16 +78,54 @@ public struct StreakReport: Hashable, Sendable {
     public var daysToNextReward: Int? { nextReward.map { $0 - current } }
 }
 
+extension StreakReport {
+    /// Counting starts on the day the first entry was added, or on the first answered day if that is earlier.
+    /// Imported history doesn't start it. Today counts only once the user says so, because more can still be spent.
+    public init(ledger: Ledger, categories: CategoryTree, answers: Set<Day>, today: Day) {
+        let logged = ledger.streakDays(ignoring: categories.safeForStreak)
+        let firstAdded = ledger.streakEntries.filter { !$0.isImported }.map(\.createdAt).min().map { Day($0) }
+        self.init(breakingDays: logged.breaking, answeredDays: logged.answered.subtracting([today]).union(answers),
+                  startDay: min([firstAdded, answers.min()].compactMap(\.self).min() ?? today, today), today: today)
+    }
+
+    /// The reward to celebrate now, or nil. `seen` holds, for each reward, the first day of the streak it was last celebrated in.
+    /// When several are new, a big one goes before a small one.
+    public func newReward(seen: [Int: Day]) -> Int? {
+        guard let start, !isPaused else { return nil }
+        let new = reached.filter { days in seen[days].map { $0 < start } ?? true }
+        return new.last(where: StreakReward.major.contains) ?? new.last
+    }
+
+    /// Rewards the current streak is long enough for.
+    public var reached: [Int] { StreakReward.milestones.filter { $0 <= current } }
+}
+
+private extension CategoryTree {
+    /// Categories the user can spend on without ending a streak.
+    var safeForStreak: Set<UUID> { Set(all.filter { !$0.breaksStreak }.map(\.id)) }
+}
+
 extension Ledger {
+    /// The spends on `day` that ended a streak.
+    public func streakBreakers(on day: Day, categories: CategoryTree) -> [LedgerEntry] {
+        streakEntries.filter { $0.day == day && breaksStreak($0, ignoring: categories.safeForStreak) }
+    }
+
+    private func breaksStreak(_ entry: LedgerEntry, ignoring safe: Set<UUID>) -> Bool {
+        entry.kind == .expense && !(entry.categoryID.map(safe.contains) ?? false)
+    }
+
+    fileprivate var streakEntries: [LedgerEntry] {
+        entries.filter { $0.emi == nil && (accountsByID[$0.accountID]?.owner ?? .mine) == .mine }
+    }
+
     /// Days with streak-breaking spending, and days answered by logging anything.
     /// EMI instalments post by themselves, so they do neither. Family accounts don't count.
     public func streakDays(ignoring categories: Set<UUID>) -> (breaking: Set<Day>, answered: Set<Day>) {
         var breaking = Set<Day>(), answered = Set<Day>()
-        for entry in entries where entry.emi == nil && (accountsByID[entry.accountID]?.owner ?? .mine) == .mine {
+        for entry in streakEntries {
             answered.insert(entry.day)
-            if entry.kind == .expense, !(entry.categoryID.map(categories.contains) ?? false) {
-                breaking.insert(entry.day)
-            }
+            if breaksStreak(entry, ignoring: categories) { breaking.insert(entry.day) }
         }
         return (breaking, answered)
     }

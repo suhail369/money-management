@@ -45,11 +45,11 @@ struct EntriesView: View {
     private var monthBar: some View {
         let range = range
         return HStack {
-            arrow("chevron.left", "Previous month", to: month.previous, isEnabled: month > range.lowerBound)
+            ArrowButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > range.lowerBound) { chosen = month.previous }
             Spacer()
             Text(month.title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
             Spacer()
-            arrow("chevron.right", "Next month", to: month.next, isEnabled: month < range.upperBound)
+            ArrowButton(symbol: "chevron.right", label: "Next month", isEnabled: month < range.upperBound) { chosen = month.next }
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
@@ -59,16 +59,6 @@ struct EntriesView: View {
     private var range: ClosedRange<Month> {
         let months = store.ledger.entries.map(\.day.inMonth) + [store.today.inMonth]
         return months.min()!...months.max()!
-    }
-
-    private func arrow(_ symbol: String, _ label: String, to month: Month, isEnabled: Bool) -> some View {
-        Button { chosen = month } label: {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isEnabled ? Color.textPrimary : .tick)
-                .frame(width: 44, height: 44).background(Color.track, in: Circle())
-        }
-        .disabled(!isEnabled)
-        .accessibilityLabel(label)
     }
 
     private func totals(_ days: [DayEntries]) -> some View {

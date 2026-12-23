@@ -36,7 +36,11 @@ struct HomeView: View {
         let totals = store.ledger.homeTotals(on: store.today)
         let missing = totals.unconfirmedAccounts.count + totals.unconfirmedLines.count
         return VStack(alignment: .leading, spacing: 2) {
-            Text("In bank").textStyle(.body).foregroundStyle(Color.textSecondary)
+            HStack {
+                Text("In bank").textStyle(.body).foregroundStyle(Color.textSecondary)
+                Spacer(minLength: 8)
+                StreakChip(report: store.streak) { router.path.append(.streak) }
+            }
             AmountText(amount: totals.inBank)
             if !store.ledger.creditLineIDs.isEmpty {
                 Text("Card dues \(Text(totals.cardDues.formatted()).foregroundStyle(Color.textPrimary))")

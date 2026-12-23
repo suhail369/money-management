@@ -84,6 +84,25 @@ struct ChipButton: View {
     }
 }
 
+/// Round arrow that steps through months.
+struct ArrowButton: View {
+    let symbol: String
+    let label: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isEnabled ? Color.textPrimary : .tick)
+                .frame(width: 44, height: 44).background(Color.track, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
+    }
+}
+
 struct SegmentedPill<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option

@@ -180,6 +180,27 @@ import SwiftData
     var value: Budget { Budget(categoryID, from: Month(stored: month), amount: Money(paise: amount)) }
 }
 
+/// A day the user said nothing avoidable was spent on.
+@Model final class NoSpendRecord {
+    var id = UUID()
+    var day = 0
+
+    init(_ day: Day) { self.day = day.stored }
+}
+
+/// A streak reward that was celebrated.
+@Model final class RewardRecord {
+    var id = UUID()
+    var days = 0
+    /// First day of the streak it was celebrated in, so the next streak can earn it again.
+    var streakStart = 0
+
+    init(days: Int, streakStart: Day) {
+        self.days = days
+        self.streakStart = streakStart.stored
+    }
+}
+
 extension Month {
     var stored: Int { year * 100 + month }
     init(stored: Int) { self.init(stored / 100, stored % 100) }

@@ -10,6 +10,9 @@ struct RootView: View {
     @State private var router = Router()
     @State private var tab = Tab.home
     @State private var choosesAdd = false
+    @State private var celebrates: Int?
+    /// The message a celebration covered, shown again afterwards so its Undo isn't lost.
+    @State private var covered: Router.Message?
 
     var body: some View {
         @Bindable var router = router
@@ -62,6 +65,17 @@ struct RootView: View {
             guard (try? await Task.sleep(for: .seconds(message.undo == nil ? 2.5 : 6))) != nil else { return }
             withAnimation(.snappy) { router.message = nil }
         }
+        .task(id: dueReward) {
+            // Waits until a sheet that just closed is gone.
+            guard let reward = dueReward, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
+            celebrate(reward)
+        }
+        .celebration($celebrates)
+        .onChange(of: celebrates) {
+            guard celebrates == nil, let message = covered else { return }
+            covered = nil
+            router.say(message.text, undo: message.undo)
+        }
         .environment(router)
         .onChange(of: scenePhase) { if scenePhase == .active { store.refreshToday() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
@@ -70,6 +84,22 @@ struct RootView: View {
     /// Goes straight to an expense, the thing added most. Without an account there is nowhere to add it yet.
     private func add() {
         router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: store.today), isNew: true) : .account(nil)
+    }
+
+    /// A reward to celebrate, once nothing covers the screen.
+    private var dueReward: Int? { router.sheet == nil && router.opened == nil && !choosesAdd ? store.newReward : nil }
+
+    /// A week, a month and a year fill the screen. The smaller rewards only get a message.
+    private func celebrate(_ reward: Int) {
+        router.attempt {
+            try store.markRewardsSeen()
+            if StreakReward.major.contains(reward) {
+                (covered, router.message) = (router.message, nil)
+                celebrates = reward
+            } else {
+                router.say("\(reward) no-spend days in a row!", undo: router.message?.undo)
+            }
+        }
     }
 
     private var hasAccounts: Bool { store.ledger.accounts.contains { !$0.isHidden } }
@@ -87,6 +117,7 @@ struct RootView: View {
         case .categories: CategoriesView()
         case .category(let id): CategoryPage(categoryID: id)
         case .budget: BudgetView()
+        case .streak: StreakView()
         case .gallery: GalleryView()
         }
     }
