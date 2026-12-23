@@ -115,6 +115,48 @@ import Testing
         #expect(twice.pairs.isEmpty && twice.missing.map(\.id) == [3, 2, 1])
     }
 
+    /// The first of four weekly payments was forgotten, and the last isn't processed yet.
+    @Test func weeklyPaymentsAreNotShiftedByAWeek() {
+        let weekly = [15, 22, 29].map { spend(1_000, $0) }
+        let result = match(statement([(8, -1_000), (15, -1_000), (22, -1_000)], to: 29), weekly)
+        #expect(result.missing.map(\.id) == [1] && result.extra == [weekly[2]])
+        #expect(result.pairs.map(\.days) == [0, 0])
+    }
+
+    /// The bank has each daily payment a day later, so the first is from before the statement.
+    @Test func dailyPaymentsCanAllBeADayLate() {
+        let daily = (4...19).map { spend(40, $0) }
+        let result = match(statement((5...20).map { ($0, -40) }), daily)
+        #expect(result.missing.isEmpty && result.extra.isEmpty && result.pairs.count == 16)
+    }
+
+    @Test func anEntryFromTheSameDaysIsPreferred() {
+        let before = spend(100, 4), inside = spend(100, 7)
+        #expect(match(statement([(5, -100), (20, -5)]), [before, inside]).pairs.map(\.entry) == [inside])
+    }
+
+    /// The same amount every week, where a chain of worse pairs would fit too.
+    @Test func splittingAPairLeavesTheOthersAlone() {
+        let weekly = [1, 8, 15, 22].map { spend(1_000, $0) }
+        let rows = statement([(3, -1_000), (8, -1_000), (15, -1_000)], to: 22)
+        #expect(match(rows, weekly).pairs.map(\.days) == [2, 0, 0])
+        let split = match(rows, weekly, apart: [.init(rowID: 1, entryID: weekly[0].id)])
+        #expect(split.pairs.map(\.days) == [0, 0])
+        // The entry of the 1st is from before the statement, so it isn't listed.
+        #expect(split.missing.map(\.id) == [1] && split.extra == [weekly[3]])
+        // Adding the row then pairs it with the new entry.
+        let added = match(rows, weekly + [spend(1_000, 3)], apart: [.init(rowID: 1, entryID: weekly[0].id)])
+        #expect(added.pairs.map(\.days) == [0, 0, 0] && added.missing.isEmpty)
+    }
+
+    @Test func splittingATransferFreesItsFeeToo() {
+        let move = Sample.transfer(500, from: Sample.bank, to: Sample.savings, fee: 6, day: Day(2026, 12, 5)), rows = statement([(5, -500), (6, -6)])
+        let split = match(rows, [move], apart: [.init(rowID: 1, entryID: move.id)])
+        #expect(split.missing.map(\.id) == [2, 1] && split.extra == [move])
+        let onlyFee = match(rows, [move], apart: [.init(rowID: 2, entryID: move.id)])
+        #expect(onlyFee.missing.map(\.id) == [2] && onlyFee.extra.isEmpty)
+    }
+
     @Test func pairsOnOtherDaysComeFirst() {
         let result = match(statement([(3, -10), (5, -20), (9, -30)]), [spend(10, 3), spend(20, 4), spend(30, 9)])
         #expect(result.pairs.map(\.row.id) == [2, 3, 1])

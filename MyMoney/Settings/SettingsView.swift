@@ -31,7 +31,7 @@ struct SettingsView: View {
                 ChoiceRow(title: "Reminders", detail: reminders.settings.summary, symbol: "bell.fill", color: .iconOrange) {
                     router.path.append(.reminders)
                 }
-                ChoiceRow(title: "Import", detail: "Your entries from Money Manager", symbol: "square.and.arrow.down.fill", color: .iconBlue) {
+                ChoiceRow(title: "Import", detail: "Bank statements, and Money Manager", symbol: "square.and.arrow.down.fill", color: .iconBlue) {
                     router.path.append(.importing)
                 }
                 ChoiceRow(title: "Backup and export", detail: backupDetail, symbol: "externaldrive.fill", color: .iconViolet) {

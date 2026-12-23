@@ -16,6 +16,8 @@ enum Page: Hashable {
     case streakSwitches
     case backup
     case importing
+    /// Compares a statement with one of these accounts, or with any when empty.
+    case statement(accountIDs: Set<UUID> = [])
     case balances
     /// Finds entries, with these accounts already chosen.
     case search(accountIDs: Set<UUID> = [])
@@ -34,7 +36,8 @@ enum Page: Hashable {
 enum SheetPage: Identifiable, Hashable {
     case account(Account?)
     case limitGroup(LimitGroup)
-    case confirm(Checkpoint.Target)
+    /// `shown` is the figure to start with, such as from a statement.
+    case confirm(Checkpoint.Target, shown: Money? = nil)
     /// `isForBill` starts with what is left of the card's latest bill.
     case payBill(cardID: UUID?, isForBill: Bool = false)
     case changeBill(Bill)

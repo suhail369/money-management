@@ -19,6 +19,7 @@ struct AccountPage: View {
                     Text(store.confirmedLabel(.account(accountID)) ?? "Not set yet").textStyle(.label).foregroundStyle(Color.textSecondary)
                 }
                 Button(account.group == .cash ? "Count your cash" : account.group == .loan ? "Confirm amount owed" : "Confirm balance") { router.sheet = .confirm(.account(accountID)) }.buttonStyle(.pill())
+                if account.group != .cash { StatementLink(accountIDs: [accountID]) }
             }
         }
     }
@@ -51,6 +52,7 @@ struct CreditLinePage: View {
                 .buttonStyle(.pill())
                 Button("Confirm limit") { router.sheet = .confirm(lineID.target) }.buttonStyle(.pill(.secondary))
             }
+            StatementLink(accountIDs: Set(cards.map(\.id)))
             if case .limitGroup = lineID { members(cards) }
             emis(Set(cards.map(\.id)))
         }
@@ -146,6 +148,18 @@ struct CreditLinePage: View {
                     .frame(minHeight: Metrics.rowHeight)
                 }
             }
+        }
+    }
+}
+
+/// Leads to comparing a statement with these accounts.
+private struct StatementLink: View {
+    @Environment(Router.self) private var router
+    let accountIDs: Set<UUID>
+
+    var body: some View {
+        ChoiceRow(title: "Check a statement", detail: "Finds what you forgot to add", symbol: "doc.text.magnifyingglass", color: .iconBlue) {
+            router.path.append(.statement(accountIDs: accountIDs))
         }
     }
 }

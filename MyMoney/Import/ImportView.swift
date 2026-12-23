@@ -61,6 +61,13 @@ struct ImportView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+        if store.ledger.accounts.contains(where: { !$0.isHidden && $0.group != .cash }) {
+            TitledSection(title: "From your bank") {
+                ChoiceRow(title: "Check a statement", detail: "Compares it with your entries and shows what's missing", symbol: "doc.text.magnifyingglass", color: .iconBlue) {
+                    router.path.append(.statement())
+                }
+            }
+        }
         if store.importedCount > 0 {
             TitledSection(title: "Already imported") {
                 VStack(alignment: .leading, spacing: 12) {

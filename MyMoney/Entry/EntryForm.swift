@@ -14,6 +14,11 @@ struct EntryForm: View {
     let isNew: Bool
     /// Set when it changes what a repeating entry adds from now on.
     private var rule: RepeatRule?
+    /// The account whose statement the entry comes from.
+    private var statementID: UUID?
+    /// The row it comes from, and those that can follow.
+    @State private var row: Statement.Row?
+    @State private var waiting: [Statement.Row] = []
     private let original: EntryDraft
     @State private var draft: EntryDraft
     @State private var calculator: Calculator
@@ -49,6 +54,17 @@ struct EntryForm: View {
         self.rule = rule
     }
 
+    /// Adds what a statement has and the app doesn't. `waiting` can be added right after it.
+    init(adding row: Statement.Row, then waiting: [Statement.Row], accountID: UUID, in ledger: Ledger) {
+        let draft = ledger.draft(row, as: ledger.kind(of: row, accountID: accountID), accountID: accountID)
+        self.init(draft, isNew: true)
+        statementID = accountID
+        _row = State(initialValue: row)
+        _waiting = State(initialValue: waiting)
+        // Unlike a copy, nobody has chosen a category yet.
+        _skipsCategory = State(initialValue: false)
+    }
+
     private var current: EntryDraft {
         var current = draft
         current.amount = calculator.value ?? .zero
@@ -63,12 +79,12 @@ struct EntryForm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: title, extra: isNew && !isOnEMI ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
+            SheetHeader(title: title, extra: isNew && !isOnEMI && row == nil ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
             ScrollView {
                 VStack(spacing: 14) {
                     // Hidden while typing a note, to leave room for suggestions.
                     if !editsNote {
-                        if rule == nil { SegmentedPill(options: EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title } }
+                        if rule == nil { SegmentedPill(options: row?.kinds ?? EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title } }
                         Spacer(minLength: 0)
                     }
                     VStack(spacing: 6) {
@@ -76,6 +92,10 @@ struct EntryForm: View {
                         Text(outcome).textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
                     }
                     if !editsNote { Spacer(minLength: 0) }
+                    if let row, !row.text.isEmpty {
+                        Text(row.text).textStyle(.body).foregroundStyle(Color.textPrimary).lineLimit(2).multilineTextAlignment(.center)
+                            .accessibilityLabel("On the statement: \(row.text)")
+                    }
                     chips
                     noteField
                     if editsNote {
@@ -163,7 +183,13 @@ struct EntryForm: View {
         skipsCategory = false
         if kind != .expense { draft.emi = nil }
         if kind == .refund { draft.repeats = nil }
-        if !choseAccount { draft.accountID = store.ledger.draft(kind, on: draft.day).accountID }
+        if let row, let statementID {
+            // A transfer can go into this account, so it changes sides.
+            let sides = store.ledger.draft(row, as: kind, accountID: statementID)
+            (draft.accountID, draft.toAccountID) = (sides.accountID, sides.toAccountID)
+        } else if !choseAccount {
+            draft.accountID = store.ledger.draft(kind, on: draft.day).accountID
+        }
         if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
     }
 
@@ -313,11 +339,18 @@ struct EntryForm: View {
         if let missing {
             SaveButton(title: missing.title, isEnabled: missing.fix != nil, problem: $problem) { missing.fix?() }
         } else {
-            SaveButton(title: "Save", problem: $problem, other: isNew ? ("Save, add more", { try save(); startAgain() }) : nil) {
+            SaveButton(title: "Save", problem: $problem, other: another) {
                 try save()
                 dismiss()
             }
         }
+    }
+
+    /// Saves and goes on with the next one, here without closing the form.
+    private var another: (title: String, action: () throws -> Void)? {
+        guard isNew else { return nil }
+        guard row != nil else { return ("Save, add more", { try save(); startAgain() }) }
+        return waiting.isEmpty ? nil : ("Save, next", { try save(); goOn() })
     }
 
     private func save() throws {
@@ -329,6 +362,13 @@ struct EntryForm: View {
         let undo = store.undo(of: draft.id)
         if isOnEMI { try store.save(store.plan(from: current)) } else { try store.save(store.entry(from: current), repeating: draft.repeats) }
         router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { try? undo() }
+    }
+
+    private func goOn() {
+        guard let statementID, !waiting.isEmpty else { return }
+        let next = waiting.removeFirst()
+        let nextDraft = store.ledger.draft(next, as: store.ledger.kind(of: next, accountID: statementID), accountID: statementID)
+        (row, draft, calculator, filledIn, skipsCategory) = (next, nextDraft, Calculator(nextDraft.amount), nil, false)
     }
 
     /// The same kind, account and day, because several spends are often added in one go.

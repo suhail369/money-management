@@ -158,7 +158,7 @@ struct EntryLine: View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
         Button { router.open(entry, in: store.ledger) } label: {
             EntryRow(icon: category.map { .emoji(store.categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color),
-                     title: entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note,
+                     title: [entry.note, category?.name ?? "", entry.details.replacingOccurrences(of: "\n", with: " "), entry.kind.title].first { !$0.isEmpty }!,
                      subtitle: subtitle(entry.note.isEmpty || category.map { .category($0.id) } == topic ? nil : category?.name), amount: shown.amount, kind: shown.kind,
                      repeats: store.ledger.isRepeating(entry))
         }

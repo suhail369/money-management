@@ -62,7 +62,7 @@ struct RootView: View {
                 switch sheet {
                 case .account(let account): AccountForm(editing: account)
                 case .limitGroup(let group): LimitGroupForm(group: group)
-                case .confirm(let target): ConfirmView(target: target)
+                case .confirm(let target, let shown): ConfirmView(target: target, shown: shown)
                 case .payBill(let cardID, let isForBill): PayBillView(cardID: cardID, isForBill: isForBill)
                 case .changeBill(let bill): ChangeBillForm(bill: bill)
                 case .billDays(let cardID): BillDaysForm(card: store.ledger.account(cardID))
@@ -190,6 +190,7 @@ struct RootView: View {
         case .streakSwitches: StreakSwitchesView()
         case .backup: BackupView()
         case .importing: ImportView()
+        case .statement(let accountIDs): StatementView(accountIDs: accountIDs)
         case .balances: BalancesView()
         case .search(let accountIDs): SearchView(accountIDs: accountIDs)
         case .bills: BillsView()

@@ -64,17 +64,7 @@ struct DayHeader: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var date: some View {
-        HStack(spacing: 8) {
-            Text("\(group.day.day)").textStyle(.number).foregroundStyle(Color.textPrimary)
-            Text(group.day.date().formatted(.dateTime.weekday(.abbreviated)))
-                .textStyle(.caption).fontWeight(.semibold)
-                .foregroundStyle(group.day.weekdayColor)
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(weekdayBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .fixedSize()
-    }
+    private var date: some View { DayBadge(day: group.day) }
 
     private var totals: some View { HStack(spacing: 18) { amounts } }
 
@@ -83,9 +73,26 @@ struct DayHeader: View {
         Text(group.received.formatted()).textStyle(.row).foregroundStyle(group.received == .zero ? Color.textSecondary : .income).fixedSize()
         Text(group.spent.formatted()).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.textPrimary).fixedSize()
     }
+}
 
-    private var weekdayBackground: Color {
-        switch group.day.weekday {
+/// The date in large, with its weekday in a small box.
+struct DayBadge: View {
+    let day: Day
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("\(day.day)").textStyle(.number).foregroundStyle(Color.textPrimary)
+            Text(day.date().formatted(.dateTime.weekday(.abbreviated)))
+                .textStyle(.caption).fontWeight(.semibold)
+                .foregroundStyle(day.weekdayColor)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .fixedSize()
+    }
+
+    private var background: Color {
+        switch day.weekday {
         case 6: .saturdayBackground
         case 7: .dangerBackground
         default: .track

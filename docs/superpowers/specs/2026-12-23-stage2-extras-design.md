@@ -74,16 +74,16 @@ Opened from an account's or card's page, or from Settings > Import, where you ch
 
 1. Same account, same direction, and the same amount to the paisa. Text isn't compared, because banks write it their own way.
 2. Each row and each entry is used once. Two equal payments need two entries.
-3. The day may differ by up to 7 days, because cards and transfers often arrive later. The app makes as many pairs as it can, and among those takes the closest days.
-4. Entries just outside the period can match too, up to 3 days before or after it, but only when nothing inside does.
+3. The day may differ by up to 7 days, because cards and transfers often arrive later. The app makes many pairs with days as close as possible. When a payment comes back every week, it rather shows one as missing than pair all of them a week off.
+4. Entries just outside the period can match too when they are at most 3 days from the row, but only when nothing inside fits it.
 5. A transfer matches on both sides: money out of one account, money into the other. A transfer with a fee matches one row with both, or one row for each.
 6. On a card, the full price of something bought on EMI and its instalments can each match a row.
-7. **Already in the app** starts with the pairs whose days differ and shows both days. "Not the same" splits a pair.
+7. **Already in the app** starts with the pairs whose days differ and shows both days. "Not the same" splits a pair and leaves all others as they are.
 8. When few rows match although the account has entries in that period, the page asks whether this is the right account.
 
 ### What you can do
 
-1. **Not in the app:** tapping a row opens the usual add screen, filled in with the day, amount and account. Money out starts as an expense and money in as income. Change it to a transfer for a card bill or cash from an ATM, or to a refund.
+1. **Not in the app:** tapping a row opens the usual add screen, filled in with the day, amount and account. Money out starts as an expense and money in as income. On a card or loan, money in starts as a transfer, because it is usually the bill being paid. Change it to a transfer for a card bill or cash from an ATM, or to a refund.
 2. The bank's text goes into the description, where search finds it. The note stays empty, so your note suggestions don't fill up with bank codes. Until you type one, lists show the bank's text.
 3. No category is guessed. **Save, next** goes straight to the next missing row. Once saved, a row moves to "Already in the app".
 4. **Not on the statement:** tapping an entry opens its card, to correct or delete it. It may be on the wrong account, or not processed yet. The app never removes one by itself. Only entries inside the period are listed.

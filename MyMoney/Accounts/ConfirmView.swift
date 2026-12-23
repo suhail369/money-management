@@ -9,11 +9,18 @@ struct ConfirmView: View {
     @Environment(\.dismiss) private var dismiss
 
     let target: Checkpoint.Target
-    @State private var calculator = Calculator()
+    @State private var calculator: Calculator
     /// Nil until the user switches it.
     @State private var belowZero: Bool?
     @State private var pending: Set<ReviewItem.ID>?
     @State private var problem: String?
+
+    /// Starts with `shown` when the figure is known already.
+    init(target: Checkpoint.Target, shown: Money? = nil) {
+        self.target = target
+        _calculator = State(initialValue: shown.map { Calculator($0.isNegative ? -$0 : $0, isReplacedByTyping: true) } ?? Calculator())
+        _belowZero = State(initialValue: shown?.isNegative)
+    }
 
     private var account: Account? {
         if case .account(let id) = target { store.ledger.account(id) } else { nil }
