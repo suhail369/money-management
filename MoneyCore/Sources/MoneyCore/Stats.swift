@@ -118,7 +118,7 @@ public struct Stats: Sendable {
 
     /// Newest first.
     public func entries(in period: Period, of topic: Topic) -> [LedgerEntry] {
-        parts(in: period, of: topic).map(\.entry).sorted { ($0.day, $0.createdAt) > ($1.day, $1.createdAt) }
+        parts(in: period, of: topic).map(\.entry).newestFirst
     }
 
     private func parts(in period: Period, of topic: Topic? = nil) -> [Part] {

@@ -97,7 +97,7 @@ extension Ledger {
     }
 }
 
-/// One day of a month's list.
+/// One day of a list of entries.
 public struct DayEntries: Identifiable, Hashable, Sendable {
     public let day: Day
     /// Newest first.
@@ -106,15 +106,42 @@ public struct DayEntries: Identifiable, Hashable, Sendable {
     public let spent: Money
     public let received: Money
     public var id: Day { day }
+
+    /// Entries that are newest first, by day. Only those that count are added up.
+    static func list(_ entries: [LedgerEntry], counts: (LedgerEntry) -> Bool) -> [DayEntries] {
+        entries.chunked(by: \.day).map { day, entries in
+            let counted = entries.filter(counts)
+            return DayEntries(day: day, entries: entries, spent: counted.map(\.spent).sum(), received: counted.map(\.received).sum())
+        }
+    }
 }
 
 extension Ledger {
     /// Newest day first. Something bought on EMI is listed too, but adds nothing to what was spent.
     public func days(in month: Month) -> [DayEntries] {
-        Dictionary(grouping: activity.filter { $0.day.inMonth == month }, by: \.day).sorted { $0.key > $1.key }.map { day, entries in
-            let mine = entries.filter { owner(of: $0) == .mine }
-            return DayEntries(day: day, entries: entries.sorted { $0.createdAt > $1.createdAt }, spent: mine.map(\.spent).sum(),
-                              received: mine.filter { $0.kind == .income }.map(\.amount).sum())
+        DayEntries.list(activity.filter { $0.day.inMonth == month }.newestFirst) { owner(of: $0) == .mine }
+    }
+}
+
+extension LedgerEntry {
+    /// What it adds to income.
+    var received: Money { kind == .income ? amount : .zero }
+}
+
+extension [LedgerEntry] {
+    var newestFirst: [LedgerEntry] { sorted { ($0.day, $0.createdAt) > ($1.day, $1.createdAt) } }
+}
+
+extension Array {
+    /// Neighbours with the same key, together.
+    func chunked<Key: Equatable>(by key: (Element) -> Key) -> [(Key, [Element])] {
+        var result: [(Key, [Element])] = [], start = 0
+        while start < count {
+            let shared = key(self[start])
+            let end = self[start...].firstIndex { key($0) != shared } ?? count
+            result.append((shared, Array(self[start..<end])))
+            start = end
         }
+        return result
     }
 }

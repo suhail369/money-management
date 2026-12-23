@@ -1,0 +1,185 @@
+import Foundation
+
+/// What the user looks for: words, filters or both.
+public struct EntryQuery: Hashable, Sendable {
+    public var text: String
+    /// Nil for any date.
+    public var period: Period?
+    public var accountIDs: Set<UUID>
+    /// A main category stands for its sub-categories too.
+    public var categoryIDs: Set<UUID>
+    /// Also entries without a category.
+    public var includesNoCategory: Bool
+    /// Nil for all.
+    public var kind: EntryKind?
+
+    public init(text: String = "", period: Period? = nil, accountIDs: Set<UUID> = [], categoryIDs: Set<UUID> = [], includesNoCategory: Bool = false,
+                kind: EntryKind? = nil) {
+        self.text = text
+        self.period = period
+        self.accountIDs = accountIDs
+        self.categoryIDs = categoryIDs
+        self.includesNoCategory = includesNoCategory
+        self.kind = kind
+    }
+
+    /// Nothing to look for yet.
+    public var isEmpty: Bool { !hasFilters && words.isEmpty }
+
+    public var hasFilters: Bool { period != nil || !accountIDs.isEmpty || !categoryIDs.isEmpty || includesNoCategory || kind != nil }
+
+    /// Keeps the words.
+    public mutating func clearFilters() { self = EntryQuery(text: text) }
+
+    public func includes(_ category: MoneyCategory) -> Bool {
+        categoryIDs.contains(category.id) || category.parentID.map(categoryIDs.contains) ?? false
+    }
+
+    /// Choosing a main category takes the place of its sub-categories. Choosing one of those narrows it to that one.
+    public mutating func toggle(_ category: MoneyCategory, in tree: CategoryTree) {
+        if categoryIDs.remove(category.id) != nil { return }
+        if let parentID = category.parentID { categoryIDs.remove(parentID) }
+        categoryIDs.subtract(tree.subcategories(of: category.id).map(\.id))
+        categoryIDs.insert(category.id)
+    }
+
+    /// The parts of a note with something that was typed, in order.
+    public func matches(in note: String) -> [Range<String.Index>] {
+        let words = words
+        guard !words.isEmpty else { return [] }
+        let folded = Folded(note)
+        return words.flatMap { folded.matches(of: $0.letters) }.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { result, range in
+            if let last = result.last, last.upperBound >= range.lowerBound {
+                result[result.count - 1] = last.lowerBound..<Swift.max(last.upperBound, range.upperBound)
+            } else {
+                result.append(range)
+            }
+        }
+    }
+
+    // MARK: Words
+
+    struct Word {
+        let letters: [Unicode.Scalar]
+        /// When it is a number: every amount that begins like it.
+        let amounts: ClosedRange<Int64>?
+    }
+
+    /// Commas and such after a word don't belong to it.
+    var words: [Word] {
+        text.split(whereSeparator: \.isWhitespace).compactMap { part in
+            var part = part
+            while let last = part.last, ",;.".contains(last) { part.removeLast() }
+            let letters = Folded.plain(String(part))
+            return letters.isEmpty ? nil : Word(letters: letters, amounts: Self.amounts(part))
+        }
+    }
+
+    /// `720` is any amount from ₹720 to ₹720.99, and `720.5` from ₹720.50 to ₹720.59.
+    private static func amounts(_ typed: Substring) -> ClosedRange<Int64>? {
+        let parts = (typed.first == "₹" ? typed.dropFirst() : typed).split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let isDigit = { (c: Character) in ("0"..."9").contains(c) }
+        guard let whole = parts.first, whole.first.map(isDigit) == true, whole.allSatisfy({ isDigit($0) || $0 == "," }),
+              let rupees = Int64(whole.filter(isDigit)), rupees < Int64.max / 100 - 1 else { return nil }
+        let paise = parts.count > 1 ? parts[1] : ""
+        guard paise.count <= 2, paise.allSatisfy(isDigit) else { return nil }
+        let step: Int64 = [100, 10, 1][paise.count], start = rupees * 100 + (Int64(paise) ?? 0) * step
+        return start...start + step - 1
+    }
+}
+
+/// What was found, and what it adds up to.
+public struct EntryResults: Sendable {
+    public struct MonthGroup: Identifiable, Hashable, Sendable {
+        public let month: Month
+        public let days: [DayEntries]
+        public let spent: Money
+        public let received: Money
+        public var id: Month { month }
+    }
+
+    /// Newest first.
+    public let entries: [LedgerEntry]
+    public let months: [MonthGroup]
+    public let spent: Money
+    public let received: Money
+    /// Transfers between accounts, which are neither spending nor income.
+    public let moved: Money
+    /// Some of what was found is on a family account, which isn't in the totals.
+    public let leavesOutFamily: Bool
+
+    init(_ entries: [LedgerEntry], counts: (LedgerEntry) -> Bool) {
+        self.entries = entries
+        months = DayEntries.list(entries, counts: counts).chunked(by: \.day.inMonth).map { month, days in
+            MonthGroup(month: month, days: days, spent: days.map(\.spent).sum(), received: days.map(\.received).sum())
+        }
+        spent = months.map(\.spent).sum()
+        received = months.map(\.received).sum()
+        let counted = entries.filter(counts)
+        moved = counted.filter { $0.kind == .transfer }.map(\.amount).sum()
+        leavesOutFamily = counted.count < entries.count
+    }
+
+    /// The newer one of two with the same amount comes first.
+    public var biggestFirst: [LedgerEntry] { entries.enumerated().sorted { ($0.element.amount, $1.offset) > ($1.element.amount, $0.offset) }.map(\.element) }
+}
+
+/// Every entry, ready to be searched. The slow part is done once, so results can follow each letter that is typed.
+public struct EntrySearch: Sendable {
+    private struct Line: Sendable {
+        let entry: LedgerEntry
+        /// Everything that is searched, as plain letters. Each part is on its own line, so a word can't match across two.
+        let text: [UInt8]
+        let category: MoneyCategory?
+        let isFamily: Bool
+    }
+
+    private let lines: [Line]
+    private let familyIDs: Set<UUID>
+
+    public init(ledger: Ledger, categories: CategoryTree) {
+        familyIDs = Set(ledger.accounts.filter { $0.owner == .family }.map(\.id))
+        lines = ledger.activity.newestFirst.map { entry in
+            let category = entry.categoryID.flatMap { categories[$0] }
+            let accounts = [entry.accountID, entry.toAccountID].map { ledger.account($0)?.name }
+            let parts = [entry.note, entry.details, category?.name, category?.parentID.flatMap { categories[$0]?.name }] + accounts
+            return Line(entry: entry, text: Self.letters(parts.compactMap(\.self).joined(separator: "\n")), category: category,
+                        isFamily: ledger.owner(of: entry) == .family)
+        }
+    }
+
+    public func results(for query: EntryQuery) -> EntryResults {
+        let words = query.words.map { (letters: Self.bytes($0.letters), amounts: $0.amounts) }
+        guard !words.isEmpty || query.hasFilters else { return EntryResults([]) { _ in true } }
+        let found = lines.filter { line in
+            fits(line, query) && words.allSatisfy { $0.amounts?.contains(line.entry.amount.paise) == true || Self.contains(line.text, $0.letters) }
+        }
+        // The user asked for a family account, so what is on it counts.
+        let countsFamily = !query.accountIDs.isDisjoint(with: familyIDs)
+        let left = countsFamily ? [] : Set(found.filter(\.isFamily).map(\.entry.id))
+        return EntryResults(found.map(\.entry)) { !left.contains($0.id) }
+    }
+
+    private func fits(_ line: Line, _ query: EntryQuery) -> Bool {
+        let entry = line.entry
+        if let period = query.period, !period.contains(entry.day) { return false }
+        if let kind = query.kind, entry.kind != kind { return false }
+        if !query.accountIDs.isEmpty, !query.accountIDs.contains(entry.accountID), !(entry.toAccountID.map(query.accountIDs.contains) ?? false) { return false }
+        guard !query.categoryIDs.isEmpty || query.includesNoCategory else { return true }
+        return line.category.map(query.includes) ?? (query.includesNoCategory && entry.kind != .transfer)
+    }
+
+    // MARK: Letters
+
+    static func letters(_ text: String) -> [UInt8] { bytes(Folded.plain(text)) }
+
+    private static func bytes(_ letters: [Unicode.Scalar]) -> [UInt8] {
+        var text = String.UnicodeScalarView()
+        text.append(contentsOf: letters)
+        return Array(String(text).utf8)
+    }
+
+    private static func contains(_ text: [UInt8], _ word: [UInt8]) -> Bool {
+        text.withUnsafeBytes { text in word.withUnsafeBytes { word in memmem(text.baseAddress!, text.count, word.baseAddress!, word.count) != nil } }
+    }
+}

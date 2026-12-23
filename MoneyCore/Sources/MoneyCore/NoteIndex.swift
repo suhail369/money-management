@@ -18,28 +18,11 @@ public struct NoteSuggestion: Hashable, Sendable {
 
 /// Past notes, ready to suggest while typing. Suggests text only, never a category, account or amount.
 public struct NoteIndex: Sendable {
-    /// Text reduced to plain letters for comparing, each remembering the character it came from.
-    /// Vowel signs stay separate letters, so typing a bare consonant finds words such as "किराना".
-    private struct Folded: Hashable, Sendable {
-        var letters: [Unicode.Scalar] = []
-        var owners: [String.Index] = []
-
-        init(_ text: String) {
-            for index in text.indices {
-                for letter in String(text[index]).lowercased().decomposedStringWithCanonicalMapping.unicodeScalars
-                where !(0x300...0x36F).contains(letter.value) {
-                    letters.append(letter)
-                    owners.append(index)
-                }
-            }
-        }
-    }
-
     private struct Note: Sendable {
-        let text: String
         let folded: Folded
         let uses: Int
         let lastUsed: Day
+        var text: String { folded.text }
     }
 
     private let notes: [Note]
@@ -49,13 +32,13 @@ public struct NoteIndex: Sendable {
         for use in uses {
             let text = Self.clean(use.text)
             guard !text.isEmpty else { continue }
-            let key = Folded(text).letters
+            let key = Folded.plain(text)
             let old = spellings[key]?[text]
             spellings[key, default: [:]][text] = ((old?.count ?? 0) + 1, max(old?.last ?? use.day, use.day))
         }
         notes = spellings.values.map { variants in
             let usual = variants.max { ($0.value.count, $0.value.last, $0.key) < ($1.value.count, $1.value.last, $1.key) }!
-            return Note(text: usual.key, folded: Folded(usual.key), uses: variants.values.reduce(0) { $0 + $1.count },
+            return Note(folded: Folded(usual.key), uses: variants.values.reduce(0) { $0 + $1.count },
                         lastUsed: variants.values.map(\.last).max()!)
         }
     }
@@ -74,17 +57,17 @@ public struct NoteIndex: Sendable {
     /// The same for notes that only differ in capitals, accents or an instalment counter.
     static func key(_ note: String) -> String {
         var key = String.UnicodeScalarView()
-        key.append(contentsOf: Folded(clean(note)).letters)
+        key.append(contentsOf: Folded.plain(clean(note)))
         return String(key)
     }
 
     public func suggestions(for typed: String, limit: Int = 6) -> [NoteSuggestion] {
-        let query = Folded(typed.trimmingCharacters(in: .whitespacesAndNewlines)).letters
+        let query = Folded.plain(typed.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !query.isEmpty else { return [] }
 
         let found: [(note: Note, matches: [Range<String.Index>], rank: Int)] = notes.compactMap { note in
             guard note.folded.letters != query else { return nil }
-            let matches = Self.matches(of: query, in: note)
+            let matches = note.folded.matches(of: query)
             guard let first = matches.first else { return nil }
             let startsWord = matches.contains { $0.lowerBound == note.text.startIndex || !Self.isWordPart(note.text[note.text.index(before: $0.lowerBound)]) }
             return (note, matches, first.lowerBound == note.text.startIndex ? 0 : startsWord ? 1 : 2)
@@ -99,24 +82,4 @@ public struct NoteIndex: Sendable {
     }
 
     private static func isWordPart(_ c: Character) -> Bool { c.isLetter || c.isNumber }
-
-    private static func matches(of query: [Unicode.Scalar], in note: Note) -> [Range<String.Index>] {
-        let letters = note.folded.letters, owners = note.folded.owners
-        var result: [Range<String.Index>] = []
-        var start = 0
-        while start + query.count <= letters.count {
-            if letters[start..<start + query.count].elementsEqual(query) {
-                let range = owners[start]..<note.text.index(after: owners[start + query.count - 1])
-                if let last = result.last, last.upperBound > range.lowerBound {
-                    result[result.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
-                } else {
-                    result.append(range)
-                }
-                start += query.count
-            } else {
-                start += 1
-            }
-        }
-        return result
-    }
 }
