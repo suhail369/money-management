@@ -28,6 +28,9 @@ extension Color {
     static let warningBackground = Color(light: 0xFBF1DC, dark: 0x33240A)
     static let successBackground = Color(light: 0xE9F5EA, dark: 0x14301A)
 
+    static let saturday = Color(light: 0x2F55D4, dark: 0x9DB2FF)
+    static let saturdayBackground = Color(light: 0xE7ECFD, dark: 0x1B2547)
+
     static let iconBlue = Color(light: 0x5B7CF0, dark: 0x5B7CF0)
     static let iconOrange = Color(light: 0xF0945A, dark: 0xF0945A)
     static let iconViolet = Color(light: 0x8B6BE8, dark: 0x8B6BE8)

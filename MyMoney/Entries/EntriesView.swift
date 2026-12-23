@@ -30,11 +30,12 @@ struct EntriesView: View {
                                 .frame(maxWidth: .infinity).padding(.top, 60)
                         }
                         ForEach(days) { group in
-                            dayTitle(group)
-                            ForEach(group.entries) { EntryLine(entry: $0) }
+                            Color.track.frame(height: 8)
+                            DayHeader(group: group).padding(.horizontal, Self.margin).padding(.vertical, 9)
+                            line
+                            ForEach(group.entries) { DayEntryRow(entry: $0).padding(.horizontal, Self.margin) }
                         }
                     }
-                    .padding(.horizontal, Metrics.margin)
                     .padding(.bottom, 14)
                 }
                 .scrollIndicators(.hidden)
@@ -47,7 +48,7 @@ struct EntriesView: View {
         return HStack {
             ArrowButton(symbol: "chevron.left", label: "Previous month", isEnabled: month > range.lowerBound) { chosen = month.previous }
             Spacer()
-            Text(month.title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
+            Text(month.title).textStyle(.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Spacer()
             ArrowButton(symbol: "chevron.right", label: "Next month", isEnabled: month < range.upperBound) { chosen = month.next }
         }
@@ -61,43 +62,24 @@ struct EntriesView: View {
         return months.min()!...months.max()!
     }
 
+    /// Narrower than on other pages, because a row has three columns.
+    private static let margin: CGFloat = 20
+
+    private var line: some View { Color.cardBorder.frame(height: 1) }
+
     private func totals(_ days: [DayEntries]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: Metrics.cardGap) { totalCards(days) }
-                VStack(spacing: Metrics.cardGap) { totalCards(days) }
+        VStack(spacing: 0) {
+            line
+            VStack(spacing: 8) {
+                MonthTotals(income: days.map(\.received).sum(), spent: days.map(\.spent).sum())
+                if days.contains(where: { $0.entries.contains { store.ledger.account($0.accountID)?.owner == .family } }) {
+                    Text("Family accounts aren't in these totals.").textStyle(.label).foregroundStyle(Color.textSecondary)
+                }
             }
-            if days.contains(where: { $0.entries.contains { store.ledger.account($0.accountID)?.owner == .family } }) {
-                Text("Family accounts aren't in these totals.").textStyle(.label).foregroundStyle(Color.textSecondary)
-            }
+            .padding(.horizontal, Self.margin)
+            .padding(.vertical, 12)
         }
-        .padding(.top, 14)
-    }
-
-    @ViewBuilder private func totalCards(_ days: [DayEntries]) -> some View {
-        total("Spent", days.map(\.spent).sum(), .textPrimary)
-        total("Income", days.map(\.received).sum(), .income)
-    }
-
-    private func total(_ title: String, _ amount: Money, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).textStyle(.label).foregroundStyle(Color.textSecondary)
-            Text(amount.formatted()).textStyle(.title).foregroundStyle(color).lineLimit(1).fixedSize()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func dayTitle(_ group: DayEntries) -> some View {
-        HStack {
-            Text(group.day.title(today: store.today)).accessibilityAddTraits(.isHeader)
-            Spacer()
-            if group.spent != .zero { Text(group.spent.formatted()).accessibilityLabel("Spent \(group.spent.formatted())") }
-        }
-        .textStyle(.label)
-        .foregroundStyle(Color.textSecondary)
-        .padding(.top, 20)
+        .padding(.top, 8)
     }
 }
 
@@ -106,7 +88,7 @@ extension Month {
     var title: String { firstDay.date().formatted(.dateTime.month(.wide).year()) }
 }
 
-/// One entry in a list. Tapping it opens the details, or the whole EMI it belongs to.
+/// One entry outside the month's list, with its icon.
 struct EntryLine: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -116,17 +98,13 @@ struct EntryLine: View {
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
-        Button(action: open) {
+        Button { router.open(entry, in: store.ledger) } label: {
             EntryRow(icon: category.map { .emoji(store.categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color),
                      title: entry.note.isEmpty ? category?.name ?? entry.kind.title : entry.note,
                      subtitle: subtitle(entry.note.isEmpty ? nil : category?.name), amount: shown.amount, kind: shown.kind)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the details")
-    }
-
-    private func open() {
-        if let plan = store.ledger.plan(entry.emi?.planID) { router.path.append(.emi(plan.id)) } else { router.opened = entry }
     }
 
     private var shown: (amount: Money, kind: EntryKind) {
@@ -140,6 +118,13 @@ struct EntryLine: View {
         if effect != nil { return [entry.day.title(today: store.today), refund, emi, entry.isInstalment ? "interest" : category].compactMap(\.self).joined(separator: ", ") }
         let fee = entry.fee > .zero ? "Fee \(entry.fee.formatted())" : nil
         return [refund, emi, category, fee, store.accountNames(of: entry)].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+extension Router {
+    /// Opens the details, or the whole EMI it belongs to.
+    func open(_ entry: LedgerEntry, in ledger: Ledger) {
+        if let plan = ledger.plan(entry.emi?.planID) { path.append(.emi(plan.id)) } else { opened = entry }
     }
 }
 

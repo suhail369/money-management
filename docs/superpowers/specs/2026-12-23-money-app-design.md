@@ -96,6 +96,17 @@ Built on 23 Dec 2026.
 - Family entries are listed but stay out of the month's totals.
 - Something bought on EMI is added here too; see "Buying on EMI".
 
+## Entries list
+
+Asked for on 23 Dec 2026: the layout of Money Manager's daily list, in this app's look.
+
+- Income, spent and the difference for the month stand side by side at the top.
+- Each day starts with the date in large, its weekday, and that day's income and spending. Saturday is blue and Sunday red, so weeks are easy to see. A wide band separates the days, and a thin line separates the date from its entries.
+- A row has three parts: category with its sub-category, then the note with the description in grey and the account or card below it, then the amount.
+- An instalment shows its number after the note, such as "(5/6)".
+- Spending stays in the normal text colour and only money in is green, as everywhere in the app.
+- With very large text the three parts stand below each other.
+
 ## Buying on EMI
 
 Built on 23 Dec 2026. How it counts is in the money rules above.
@@ -238,7 +249,7 @@ Fuse's own grey text (`#B1B1B1`) is too faint to read easily, so labels are dark
 | Two-column cards with icon tiles | Accounts and cards |
 | Round + with choices over a blurred screen | Tap: new expense at once. Hold: Expense, Income, Transfer |
 | Amount screen with large keypad | Entry sheet with calculator keys |
-| Activity list grouped by day | Entries |
+| Activity list grouped by day | An account's page. Entries follow Money Manager's layout; see "Entries list" |
 | Detail sheet over a blurred list | Entry details, edit, delete |
 | Floating pill bar and round back button | Navigation: Home, Entries, Stats, Settings |
 | Top pill "Sending / Done" | "Saved", with Undo |
@@ -296,7 +307,7 @@ Money-manager/
    - built on 23 Dec 2026; see "Import from Money Manager"
 5. **Accounts and cards**: add, edit, hide, reorder, group limits, confirm balance, pay card bill.
 6. **Add entry**: expense, income, transfer with fee, refund, EMI; categories and subcategories; note suggestions; description; Save and Save + add another. Built on 23 Dec 2026; see "Adding entries" and "Buying on EMI".
-7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026.
+7. **Entries**: daily list by month, open, edit, delete, undo. Built on 23 Dec 2026; see "Entries list".
 8. **Categories** with subcategories, emoji, reorder. Built early on 23 Dec 2026; see "Categories".
 9. **Budget**: monthly total and per category, with status. Built on 23 Dec 2026; see "Budget".
 10. **Home**: in bank, card dues, budget with alert, accounts, cards, family group, recent entries. Built on 23 Dec 2026 except recent entries.

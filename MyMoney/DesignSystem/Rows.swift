@@ -58,7 +58,7 @@ struct EntryRow: View {
                 Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(amountText).textStyle(.row).foregroundStyle(amountColor).lineLimit(1).layoutPriority(1)
+            EntryAmount(amount: amount, kind: kind).layoutPriority(1)
         }
         // Keeps rows apart when large text makes them taller than the usual height.
         .padding(.vertical, 6)
@@ -66,15 +66,25 @@ struct EntryRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var amountText: String {
+/// Money in is green with a plus, spending is plain, and a transfer is grey.
+struct EntryAmount: View {
+    let amount: Money
+    let kind: EntryKind
+
+    var body: some View {
+        Text(text).textStyle(.row).foregroundStyle(color).lineLimit(1)
+    }
+
+    private var text: String {
         switch kind {
         case .income, .refund: "+\(amount.formatted())"
         case .expense, .transfer: amount.formatted()
         }
     }
 
-    private var amountColor: Color {
+    private var color: Color {
         switch kind {
         case .income, .refund: .income
         case .expense: .textPrimary
