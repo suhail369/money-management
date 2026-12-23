@@ -12,6 +12,8 @@ struct CategoryPicker: View {
     /// The one whose sub-categories show. The form keeps it, because a card starts again when large text makes it scroll.
     @Binding var opened: MoneyCategory?
     /// Nil means without a category.
+    /// Leaves room for what is above it, and scrolls sooner.
+    var shrinks = false
     let onPick: (UUID?) -> Void
     let onCreate: (MoneyCategory) -> Void
 
@@ -21,8 +23,8 @@ struct CategoryPicker: View {
             if store.categories.all.isEmpty {
                 empty
             } else {
-                FittedScroll {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 132 : 88), spacing: 8, alignment: .top)], spacing: 16) {
+                FittedScroll(shrinks: shrinks) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 132 : shrinks ? 76 : 88), spacing: 8, alignment: .top)], spacing: 16) {
                         if let opened {
                             tile(opened, title: "Just \(opened.name)") { onPick(opened.id) }
                             ForEach(store.categories.subcategories(of: opened.id)) { item in tile(item, title: item.name) { onPick(item.id) } }
@@ -111,6 +113,8 @@ struct AccountPicker: View {
     var onlyCards = false
     /// Nil for all.
     var only: Set<UUID>?
+    /// Leaves room for what is above it, and scrolls sooner.
+    var shrinks = false
     let onPick: (UUID) -> Void
 
     var body: some View {
@@ -121,7 +125,7 @@ struct AccountPicker: View {
             if accounts.isEmpty {
                 Text("A transfer needs a second account. Add one in Settings, Accounts and cards.").textStyle(.body).foregroundStyle(Color.textSecondary)
             }
-            FittedScroll {
+            FittedScroll(shrinks: shrinks) {
                 VStack(spacing: 0) {
                     ForEach(accounts) { account in
                         ChoiceRow(title: account.name, detail: detail(account), symbol: account.group.symbol, color: account.group.color,
@@ -162,6 +166,8 @@ struct DayPicker: View {
 /// As tall as its content, up to a limit. Then it scrolls.
 struct FittedScroll<Content: View>: View {
     var limit: CGFloat = 420
+    /// Also scrolls when there is less room than that.
+    var shrinks = false
     @ViewBuilder let content: Content
     @State private var height: CGFloat = 0
 
@@ -170,6 +176,8 @@ struct FittedScroll<Content: View>: View {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(height, limit))
+        // Tells that there is more when a row happens to end at the edge.
+        .scrollIndicatorsFlash(onAppear: true)
+        .frame(minHeight: min(height, shrinks ? 120 : limit), maxHeight: min(height, limit))
     }
 }

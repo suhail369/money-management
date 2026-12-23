@@ -5,12 +5,16 @@ import SwiftUI
 
 /// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
-    private enum Picker { case category, from, to, day, photos }
+    /// The line that is being filled in, with its keypad or choices at the bottom.
+    private enum Row { case amount, category, from, to, note }
+    private struct Room: Hashable { let row: Row?, height: CGFloat }
+    private enum Picker { case day, photos }
     private enum Extra: String, Identifiable { case details, fee, emi, repeats, currency; var id: Self { self } }
 
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let isNew: Bool
     /// Set when it changes what a repeating entry adds from now on.
@@ -30,6 +34,7 @@ struct EntryForm: View {
     /// The user chose to save without a category.
     @State private var skipsCategory: Bool
     @State private var openedCategory: MoneyCategory?
+    @State private var active: Row?
     @State private var picker: Picker?
     @State private var extra: Extra?
     @State private var usesCamera = false
@@ -41,6 +46,7 @@ struct EntryForm: View {
     @State private var newCategoryID: UUID?
     @State private var notes = NoteIndex(uses: [])
     @State private var problem: String?
+    /// Of what scrolls.
     @State private var height: CGFloat = 0
     @FocusState private var editsNote: Bool
 
@@ -54,6 +60,8 @@ struct EntryForm: View {
         _filledIn = State(initialValue: isCopy ? calculator : nil)
         _choseAccount = State(initialValue: !isNew || isCopy)
         _skipsCategory = State(initialValue: (!isNew || isCopy) && draft.categoryID == nil)
+        // One that is there already shows as a whole first.
+        _active = State(initialValue: isNew ? .amount : nil)
     }
 
     init(changing rule: RepeatRule, in ledger: Ledger) {
@@ -70,6 +78,7 @@ struct EntryForm: View {
         _waiting = State(initialValue: waiting)
         // Unlike a copy, nobody has chosen a category yet.
         _skipsCategory = State(initialValue: false)
+        _active = State(initialValue: nil)
     }
 
     private var current: EntryDraft {
@@ -91,46 +100,49 @@ struct EntryForm: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(title: title, extra: isNew && !isOnEMI && row == nil ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
-            ScrollView {
-                VStack(spacing: 14) {
-                    // Hidden while typing a note, to leave room for suggestions.
-                    if !editsNote {
-                        if rule == nil { SegmentedPill(options: row?.kinds ?? EntryKind.offered, selection: Binding { draft.kind } set: { change(to: $0) }) { $0.title } }
-                        Spacer(minLength: 0)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if rule == nil {
+                            KindTabs(kinds: [.income, .expense, .transfer, .refund].filter { row?.kinds.contains($0) ?? true },
+                                     selection: Binding { draft.kind } set: { change(to: $0) }).padding(.bottom, 4)
+                        }
+                        if let row, !row.text.isEmpty {
+                            Text(row.text).textStyle(.label).foregroundStyle(Color.textPrimary).lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                                .accessibilityLabel("On the statement: \(row.text)")
+                        }
+                        rows
+                        // Tall enough to let the note move to the top, so there is room for them above the keyboard.
+                        if editsNote { suggestions.frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading) } else { more }
                     }
-                    VStack(spacing: 6) {
-                        KeypadAmount(calculator: calculator)
-                        Text(outcome).textStyle(.label).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
-                    }
-                    if !editsNote { Spacer(minLength: 0) }
-                    if let row, !row.text.isEmpty {
-                        Text(row.text).textStyle(.body).foregroundStyle(Color.textPrimary).lineLimit(2).multilineTextAlignment(.center)
-                            .accessibilityLabel("On the statement: \(row.text)")
-                    }
-                    chips
-                    noteField
-                    if editsNote {
-                        suggestions
-                    } else if rule == nil {
-                        AlreadyInCard(day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
-                                      isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure)
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+                    .id(Edge.top)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .task(id: Room(row: active, height: height)) {
+                    // Starts again until the keypad, choices or keyboard have come up.
+                    guard let active, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+                    withAnimation {
+                        // The amount is near the top, so the whole beginning fits.
+                        if active == .amount, !typeSize.isAccessibilitySize { reader.scrollTo(Edge.top, anchor: .top) }
+                        else { reader.scrollTo(active, anchor: active == .note ? .top : nil) }
                     }
                 }
-                .padding(.horizontal, Metrics.margin)
-                .padding(.vertical, 4)
-                .frame(minHeight: height, alignment: .top)
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            if !editsNote {
-                Keypad(calculator: $calculator).padding(.horizontal, Metrics.margin)
-                saveButtons
-            }
+            if !editsNote { bottom }
         }
-        .animation(.snappy(duration: 0.25), value: editsNote)
+        .animation(.snappy(duration: 0.25), value: active)
         .floatingSheet(isPresented: Binding { picker != nil } set: { if !$0 { picker = nil } }) { pickerContent }
-        .onChange(of: picker) { if picker == .category { openedCategory = nil } }
+        .onChange(of: active) { if active == .category { openedCategory = nil } }
+        .onChange(of: editsNote) {
+            // After the note comes whatever is still missing, unless another line was tapped.
+            if editsNote { active = .note } else if active == .note { active = nextRow }
+        }
         .sheet(item: $extra) { extra in
             Group {
                 switch extra {
@@ -173,17 +185,13 @@ struct EntryForm: View {
 
     // MARK: Amount
 
-    private var outcome: String {
-        guard takesCurrency, let original = draft.original, current.amount > .zero else { return outcomeInRupees }
-        let paid = original.text(for: current.amount)
-        return outcomeInRupees == " " ? paid : "\(paid)\n\(outcomeInRupees)"
-    }
-
-    private var outcomeInRupees: String {
-        guard let terms = draft.repeats else { return outcomeNow }
-        let next = "Next one: \(next(terms).title(today: store.today))"
-        if rule != nil { return "\(next)\nEarlier ones stay as they are" }
-        return outcomeNow == " " ? next : "\(outcomeNow)\n\(next)"
+    /// The result of a sum, and what was paid in another currency.
+    private var amountDetail: String? {
+        guard calculator.value != nil else { return "Can't divide by zero" }
+        let sum = calculator.hasOperator ? "= \(current.amount.formatted())" : nil
+        let paid = takesCurrency && current.amount > .zero ? draft.original?.text(for: current.amount) : nil
+        let lines = [sum, paid].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     /// The day of the next one if it repeats like this.
@@ -191,16 +199,22 @@ struct EntryForm: View {
         rule.map { $0.changed(to: $0.entry, terms, today: store.today).next } ?? terms.first(after: draft.day, today: store.today)
     }
 
-    private var outcomeNow: String {
-        if let terms = draft.emi, terms.count > 0, current.amount > .zero, draft.accountID != nil {
+    private var repeatDetail: String? { draft.repeats.map { "Next one: \(next($0).title(today: store.today))" } }
+
+    /// What the entry does to the account on this side, or what that has now.
+    private func accountDetail(_ side: LedgerEntry.Side) -> String? {
+        guard rule == nil, let account = store.ledger.account(side == .from ? draft.accountID : draft.toAccountID), let text = figure(side, of: account) else { return nil }
+        // Its name is on the line already. A shared limit has another one, which stays.
+        guard text.hasPrefix("\(account.name) ") else { return text }
+        let rest = text.dropFirst(account.name.count + 1)
+        return rest.prefix(1).uppercased() + rest.dropFirst()
+    }
+
+    private func figure(_ side: LedgerEntry.Side, of account: Account) -> String? {
+        if side == .from, let terms = draft.emi, terms.count > 0, current.amount > .zero {
             do { return store.outcomeText(of: try store.plan(from: current)) } catch { return error.localizedDescription }
         }
-        if let entry {
-            let sides: [LedgerEntry.Side] = entry.kind == .transfer ? [.from, .to] : [.from]
-            return sides.compactMap { store.outcomeText(of: entry, $0) }.joined(separator: "\n")
-        }
-        guard calculator.isEmpty, let account = store.ledger.account(draft.accountID) else { return " " }
-        return store.figureText(for: account).map { "\(account.name): \($0)" } ?? " "
+        return entry.map { store.outcomeText(of: $0, side) } ?? store.figureText(for: account)
     }
 
     private func change(to kind: EntryKind) {
@@ -217,6 +231,8 @@ struct EntryForm: View {
             draft.accountID = store.ledger.draft(kind, on: draft.day).accountID
         }
         if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
+        // The line that was open may be gone.
+        if kind == .transfer ? active == .category : active == .to { active = nextRow }
     }
 
     /// Everything but the day, and an amount or repeat the user chose already.
@@ -227,7 +243,8 @@ struct EntryForm: View {
         if hasTyped { next.original = draft.original }
         next.photoIDs = draft.photoIDs
         (draft, choseAccount, skipsCategory) = (next, true, entry.categoryID == nil)
-        guard !hasTyped else { return }
+        guard !hasTyped else { return active = nextRow }
+        active = .amount
         calculator = Calculator(entry.amount, isReplacedByTyping: true)
         filledIn = calculator
     }
@@ -239,81 +256,180 @@ struct EntryForm: View {
         draft.isInToFigure = isSameDay && draft.toAccountID == original.toAccountID && original.isInToFigure
     }
 
-    // MARK: Category, account, day and more
+    // MARK: Lines
 
-    private var chips: some View {
-        ChipRow {
-            if draft.kind != .transfer {
-                ChipButton(icon: category == nil ? "square.grid.2x2" : nil,
-                           title: category.map { "\(store.categories.emoji(for: $0) ?? "") \($0.name)".trimmingCharacters(in: .whitespaces) }
-                               ?? (skipsCategory ? "No category" : "Category"),
-                           isChosen: category != nil) { pick(.category) }
-                    .accessibilityLabel(category.map { "Category, \(store.categories.fullName(of: $0))" } ?? (skipsCategory ? "No category" : "Category"))
-            }
-            accountChip(draft.accountID, side: .from)
-            if draft.kind == .transfer { accountChip(draft.toAccountID, side: .to) }
-            if draft.kind == .expense, isOnCard || isOnEMI, draft.repeats == nil { emiChip }
-            if rule == nil {
-                ChipButton(icon: "calendar", title: draft.day.title(today: store.today)) { pick(.day) }
-                    .accessibilityLabel("Date, \(draft.day.title(today: store.today))")
-            }
-            if isNew || rule != nil, draft.kind != .refund, !isOnEMI {
-                ChipButton(icon: "repeat", title: draft.repeats?.frequency.title ?? "Repeat", isChosen: draft.repeats != nil) { extra = .repeats }
-                    .accessibilityLabel(draft.repeats.map { "Repeats, \($0.frequency.title)" } ?? "Repeat")
-            }
+    @ViewBuilder private var rows: some View {
+        dateRow
+        FormLine(label: isOnEMI ? "Full price" : "Amount", spoken: calculator.isEmpty ? "not entered" : current.amount.formatted(), isActive: active == .amount,
+                 detail: amountDetail, isProblem: calculator.value == nil, action: { open(.amount) }) {
+            TypedAmount(calculator: calculator, isActive: active == .amount)
+        } extra: {
             if draft.kind == .transfer {
-                ChipButton(icon: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
+                LineButton(symbol: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
+            } else if takesCurrency {
+                LineButton(symbol: "dollarsign.circle", title: draft.original?.formatted() ?? "Currency", isChosen: draft.original != nil) { extra = .currency }
+                    .accessibilityLabel(draft.original.map { "\(draft.kind == .expense ? "Paid" : "Received") in another currency, \($0.formatted())" } ?? "Another currency")
             }
-            ChipButton(icon: "text.alignleft", title: draft.details.isEmpty ? "Description" : "Description added", isChosen: !draft.details.isEmpty) { extra = .details }
-            if rule == nil {
-                ChipButton(icon: "camera", title: photosToCome > 0 ? "Adding…" : draft.photoIDs.isEmpty ? "Photo" : counted(draft.photoIDs.count, "photo", "photos"),
-                           isChosen: !draft.photoIDs.isEmpty) { pick(.photos) }
-                    .disabled(photosToCome > 0)
+        }
+        .id(Row.amount)
+        if draft.kind != .transfer {
+            FormLine(label: "Category", spoken: category.map { store.categories.fullName(of: $0) } ?? (skipsCategory ? "No category" : "not chosen"),
+                     isActive: active == .category, action: { open(.category) }) {
+                LineValue(text: category.map { "\(store.categories.emoji(for: $0) ?? "") \(store.categories.fullName(of: $0))".trimmingCharacters(in: .whitespaces) }
+                               ?? (skipsCategory ? "No category" : nil), hint: "Choose")
             }
-            if takesCurrency {
-                ChipButton(icon: "dollarsign.circle", title: draft.original?.formatted() ?? "Currency", isChosen: draft.original != nil) { extra = .currency }
-                    .accessibilityLabel(draft.original.map { "Paid in another currency, \($0.formatted())" } ?? "Another currency")
+            .id(Row.category)
+        }
+        accountRow(draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", .from, draft.accountID)
+        if draft.kind == .transfer { accountRow("To", .to, draft.toAccountID) }
+        noteRow
+    }
+
+    @ViewBuilder private var dateRow: some View {
+        if rule != nil {
+            FormLine(label: "Repeats", spoken: draft.repeats?.frequency.title ?? "", detail: repeatDetail.map { "\($0)\nEarlier ones stay as they are" }, action: { extra = .repeats }) {
+                LineValue(text: draft.repeats?.frequency.title, hint: "Choose")
+            }
+        } else {
+            let day = draft.day.days(until: store.today)
+            let title = day == 0 || day == 1 ? "\(draft.day.title(today: store.today)), \(draft.day.nearTitle)" : draft.day.title(today: store.today)
+            FormLine(label: "Date", spoken: title, detail: repeatDetail, action: { editsNote = false; picker = .day }) {
+                LineValue(text: title, hint: "")
+            } extra: {
+                if isNew, draft.kind != .refund, !isOnEMI {
+                    LineButton(symbol: "repeat", title: draft.repeats?.frequency.title ?? "Repeat", isChosen: draft.repeats != nil) { extra = .repeats }
+                        .accessibilityLabel(draft.repeats.map { "Repeats, \($0.frequency.title)" } ?? "Repeat")
+                }
             }
         }
     }
 
-    private func accountChip(_ id: UUID?, side: LedgerEntry.Side) -> some View {
-        let account = store.ledger.account(id)
-        let prefix = draft.kind != .transfer ? "" : side == .from ? "From " : "To "
-        return ChipButton(icon: account?.group.symbol ?? "building.columns", title: account.map { prefix + $0.name } ?? (side == .from ? "Account" : "To"),
-                          isChosen: account != nil) { pick(side == .from ? .from : .to) }
-            .accessibilityLabel("\(prefix.isEmpty ? "Account" : prefix.trimmingCharacters(in: .whitespaces)), \(account?.name ?? "not chosen")")
+    private func accountRow(_ label: String, _ side: LedgerEntry.Side, _ id: UUID?) -> some View {
+        let row = side == .from ? Row.from : .to, name = store.ledger.account(id)?.name, months = draft.emi?.count ?? 0
+        return FormLine(label: label, spoken: name ?? "not chosen", isActive: active == row, detail: accountDetail(side), action: { open(row) }) {
+            LineValue(text: name, hint: "Choose")
+        } extra: {
+            if draft.kind == .expense, isOnCard || isOnEMI, draft.repeats == nil {
+                LineButton(symbol: "calendar.badge.clock", title: months > 0 ? "\(months) months" : isOnEMI ? "Months" : "EMI", isChosen: months > 0) { extra = .emi }
+                    .accessibilityLabel(months > 0 ? "EMI, \(months) months" : "EMI")
+            }
+        }
+        .id(row)
     }
 
-    private var emiChip: some View {
-        let count = draft.emi?.count ?? 0
-        return ChipButton(icon: "calendar.badge.clock", title: count > 0 ? "\(count) months" : isOnEMI ? "Months" : "EMI", isChosen: count > 0) { extra = .emi }
-            .accessibilityLabel(count > 0 ? "EMI, \(count) months" : "EMI")
+    private var noteRow: some View {
+        FormLine(label: "Note", isActive: editsNote) {
+            TextField("Note", text: $draft.note, prompt: Text("What was it for?").foregroundStyle(Color.textLargeMuted))
+                .fontWeight(.medium)
+                .foregroundStyle(Color.textPrimary)
+                .focused($editsNote)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+                .frame(minHeight: 44)
+        } extra: {
+            if !draft.note.isEmpty {
+                Button { draft.note = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textLargeMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear note")
+            }
+        }
+        .id(Row.note)
     }
 
-    private func pick(_ next: Picker) {
+    /// What most entries don't need.
+    @ViewBuilder private var more: some View {
+        Rectangle().fill(Color.track).frame(height: 8).padding(.horizontal, -Metrics.margin).padding(.vertical, 12)
+        FormLine(label: "Description", spoken: draft.details, action: { extra = .details }) {
+            LineValue(text: draft.details.isEmpty ? nil : draft.details, hint: "Anything more")
+        } extra: {
+            if rule == nil {
+                LineButton(symbol: "camera", title: photosToCome > 0 ? "Adding…" : draft.photoIDs.isEmpty ? "Photo" : counted(draft.photoIDs.count, "photo", "photos"),
+                          isChosen: !draft.photoIDs.isEmpty) { picker = .photos }
+                    .disabled(photosToCome > 0)
+            }
+        }
+        if rule == nil {
+            AlreadyInCard(day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
+                          isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure).padding(.top, 14)
+        }
+    }
+
+    private var asksIfIncluded: Bool {
+        rule == nil && [draft.accountID, draft.kind == .transfer ? draft.toAccountID : nil].compactMap(\.self).contains { store.asksIfIncluded(accountID: $0, day: draft.day) }
+    }
+
+    private func open(_ row: Row) {
         editsNote = false
-        picker = next
+        active = row
+    }
+
+    /// The next line that needs something, or nil when all have it.
+    private var nextRow: Row? {
+        if current.amount <= .zero { return .amount }
+        if draft.kind != .transfer, draft.categoryID == nil, !skipsCategory { return .category }
+        if draft.accountID == nil { return .from }
+        return draft.kind == .transfer && draft.toAccountID == nil ? .to : nil
+    }
+
+    // MARK: Keypad and choices
+
+    /// Belongs to the line that is being filled in. Without one there are only the buttons to save.
+    private var bottom: some View {
+        VStack(spacing: 0) {
+            switch active {
+            case .category:
+                choices {
+                    CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID, opened: $openedCategory, shrinks: true) { id in
+                        (draft.categoryID, skipsCategory) = (id, id == nil)
+                        active = nextRow
+                    } onCreate: { category in
+                        active = nil
+                        (newCategoryID, newCategory) = (category.id, category)
+                    }
+                }
+            case .from:
+                choices {
+                    AccountPicker(title: draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", selected: draft.accountID, excluded: nil, onlyCards: isOnEMI, shrinks: true) { id in
+                        (draft.accountID, choseAccount) = (id, true)
+                        if draft.toAccountID == id { draft.toAccountID = nil }
+                        active = nextRow
+                    }
+                }
+            case .to:
+                choices {
+                    AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true) { draft.toAccountID = $0; active = nextRow }
+                }
+            case .amount:
+                Keypad(calculator: $calculator).padding(.horizontal, 14).padding(.top, 12)
+                saveButtons
+            case .note, nil:
+                saveButtons
+            }
+        }
+        .background(Color.card.ignoresSafeArea())
+        .overlay(alignment: .top) { Rectangle().fill(Color.cardBorder).frame(height: 1) }
+    }
+
+    private func choices(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .padding(.horizontal, Metrics.margin)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+            .overlay(alignment: .topTrailing) {
+                Button { active = nil } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.textSecondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close the choices")
+                .padding(.trailing, 14)
+                .padding(.top, 6)
+            }
     }
 
     @ViewBuilder private var pickerContent: some View {
         switch picker {
-        case .category:
-            CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID, opened: $openedCategory) { id in
-                (draft.categoryID, skipsCategory) = (id, id == nil)
-                picker = nil
-            } onCreate: { category in
-                picker = nil
-                (newCategoryID, newCategory) = (category.id, category)
-            }
-        case .from:
-            AccountPicker(title: draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", selected: draft.accountID, excluded: nil, onlyCards: isOnEMI) { id in
-                (draft.accountID, choseAccount) = (id, true)
-                if draft.toAccountID == id { draft.toAccountID = nil }
-                picker = nil
-            }
-        case .to:
-            AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID) { draft.toAccountID = $0; picker = nil }
         case .day: DayPicker(day: draft.day) { draft.day = $0; picker = nil }
         case .photos:
             PhotoChoices(photoIDs: draft.photoIDs, onCamera: openCamera, onLibrary: { (picker, choosesPhotos) = (nil, true) }) { id in
@@ -327,7 +443,12 @@ struct EntryForm: View {
     private func pickNewCategory() {
         guard let id = newCategoryID else { return }
         newCategoryID = nil
-        if store.categories[id]?.kind == draft.kind.categoryKind { draft.categoryID = id } else { picker = .category }
+        if store.categories[id]?.kind == draft.kind.categoryKind {
+            draft.categoryID = id
+            active = nextRow
+        } else {
+            active = .category
+        }
     }
 
     // MARK: Photos
@@ -364,37 +485,16 @@ struct EntryForm: View {
 
     // MARK: Note
 
-    private var noteField: some View {
-        HStack {
-            TextField("Note", text: $draft.note, prompt: Text("Note").foregroundStyle(Color.textSecondary))
-                .textStyle(.body)
-                .foregroundStyle(Color.textPrimary)
-                .focused($editsNote)
-                .submitLabel(.done)
-                .autocorrectionDisabled()
-            if !draft.note.isEmpty {
-                Button { draft.note = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textLargeMuted).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Clear note")
-            }
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, draft.note.isEmpty ? 16 : 4)
-        .frame(minHeight: Metrics.buttonHeight)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(editsNote ? Color.accentText : .cardBorder))
-    }
-
     /// Fills the note only, never the category, account or amount.
-    @ViewBuilder private var suggestions: some View {
+    private var suggestions: some View {
         let found = notes.suggestions(for: draft.note)
-        if !found.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
+            if !found.isEmpty {
                 Text("From your notes").textStyle(.label).foregroundStyle(Color.textSecondary)
                 NoteSuggestionList(suggestions: found) { draft.note = $0; editsNote = false }
             }
         }
+        .padding(.top, 14)
     }
 
     // MARK: Saving
@@ -402,11 +502,16 @@ struct EntryForm: View {
     /// The next thing to fill in, or nil when the entry can be saved.
     private var missing: (title: String, fix: (() -> Void)?)? {
         if photosToCome > 0 { return ("Adding the photo…", nil) }
-        if current.amount <= .zero { return (isOnEMI ? "Enter the full price" : "Enter an amount", nil) }
-        if draft.accountID == nil { return (isOnEMI ? "Choose a card" : "Choose an account", { picker = .from }) }
-        if draft.kind == .transfer { return draft.toAccountID == nil ? ("Choose where it goes", { picker = .to }) : nil }
+        if current.amount <= .zero { return (isOnEMI ? "Enter the full price" : "Enter an amount", active == .amount ? nil : { open(.amount) }) }
+        switch nextRow {
+        case .category: return ("Choose a category", { open(.category) })
+        case .from: return (isOnEMI ? "Choose a card" : "Choose an account", { open(.from) })
+        case .to: return ("Choose where it goes", { open(.to) })
+        default: break
+        }
         if draft.emi?.count == 0 { return ("Choose the months", { extra = .emi }) }
-        return draft.categoryID == nil && !skipsCategory ? ("Choose a category", { picker = .category }) : nil
+        // The keypad covers a question that decides the balance.
+        return active == .amount && asksIfIncluded ? ("Next", { active = nil }) : nil
     }
 
     @ViewBuilder private var saveButtons: some View {
@@ -442,14 +547,14 @@ struct EntryForm: View {
         guard let statementID, !waiting.isEmpty else { return }
         let next = waiting.removeFirst()
         let nextDraft = store.ledger.draft(next, as: store.ledger.kind(of: next, accountID: statementID), accountID: statementID)
-        (row, draft, calculator, filledIn, skipsCategory) = (next, nextDraft, Calculator(nextDraft.amount), nil, false)
+        (row, draft, calculator, filledIn, skipsCategory, active) = (next, nextDraft, Calculator(nextDraft.amount), nil, false, nil)
     }
 
     /// The same kind, account and day, because several spends are often added in one go.
     private func startAgain() {
         var next = EntryDraft(kind: draft.kind, day: draft.day)
         (next.accountID, next.toAccountID, next.emi) = (draft.accountID, draft.toAccountID, isOnEMI ? EMITerms() : nil)
-        (draft, calculator, filledIn, skipsCategory) = (next, Calculator(), nil, false)
+        (draft, calculator, filledIn, skipsCategory, active) = (next, Calculator(), nil, false, .amount)
     }
 }
 

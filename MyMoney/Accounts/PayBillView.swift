@@ -103,7 +103,7 @@ struct PayBillView: View {
                 .padding(.horizontal, Metrics.margin)
             }
             .scrollIndicators(.hidden)
-            Keypad(calculator: $calculator).padding(.horizontal, Metrics.margin)
+            Keypad(calculator: $calculator).padding(.horizontal, Metrics.margin).padding(.top, 10)
             SaveButton(title: payment == nil ? "Enter an amount" : "Save payment", isEnabled: payment != nil, problem: $problem, action: save)
         }
         .onChange(of: day) { (isInBank, isInCard) = (false, false) }

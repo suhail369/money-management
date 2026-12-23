@@ -196,34 +196,38 @@ struct KeypadAmount: View {
     }
 }
 
-/// Fuse-style number pad with a calculator column.
+/// Large number keys, with the calculator signs in a row above them.
 struct Keypad: View {
     @Binding var calculator: Calculator
 
+    private static let signs: [Calculator.Key] = [.add, .subtract, .multiply, .divide]
     private static let rows: [[Calculator.Key]] = [
-        [.digit(1), .digit(2), .digit(3), .divide],
-        [.digit(4), .digit(5), .digit(6), .multiply],
-        [.digit(7), .digit(8), .digit(9), .subtract],
-        [.point, .digit(0), .delete, .add],
+        [.digit(7), .digit(8), .digit(9)],
+        [.digit(4), .digit(5), .digit(6)],
+        [.digit(1), .digit(2), .digit(3)],
+        [.point, .digit(0), .delete],
     ]
 
     var body: some View {
-        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) { ForEach(Self.signs, id: \.self) { button($0, fill: .accentText.opacity(0.1)) } }.frame(maxHeight: 46)
             ForEach(Self.rows, id: \.self) { row in
-                GridRow { ForEach(row, id: \.self, content: button) }
+                HStack(spacing: 6) { ForEach(row, id: \.self) { button($0, fill: .track) } }
             }
         }
+        // Gets lower on a small iPhone, to leave room for what is above it.
+        .frame(minHeight: 246, maxHeight: 322)
         .sensoryFeedback(.selection, trigger: calculator)
     }
 
-    private func button(_ key: Calculator.Key) -> some View {
+    private func button(_ key: Calculator.Key, fill: Color) -> some View {
         Button { calculator.press(key) } label: {
             label(key)
-                .font(.system(size: 24, weight: .medium))
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .font(.system(size: 28, weight: .medium))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(KeyStyle())
+        .buttonStyle(KeyStyle(fill: fill))
         .buttonRepeatBehavior(key == .delete ? .enabled : .disabled)
         .accessibilityLabel(name(key))
     }
@@ -232,11 +236,11 @@ struct Keypad: View {
         switch key {
         case .digit(let digit): Text("\(digit)").foregroundStyle(Color.textPrimary)
         case .point: Text(".").foregroundStyle(Color.textPrimary)
-        case .delete, .clear: Image(systemName: "delete.left.fill").font(.system(size: 20)).foregroundStyle(Color.textPrimary)
-        case .add: Image(systemName: "plus").foregroundStyle(Color.accentText)
-        case .subtract: Image(systemName: "minus").foregroundStyle(Color.accentText)
-        case .multiply: Image(systemName: "multiply").foregroundStyle(Color.accentText)
-        case .divide: Image(systemName: "divide").foregroundStyle(Color.accentText)
+        case .delete, .clear: Image(systemName: "delete.left.fill").font(.system(size: 24)).foregroundStyle(Color.textPrimary)
+        case .add: Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.accentText)
+        case .subtract: Image(systemName: "minus").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.accentText)
+        case .multiply: Image(systemName: "multiply").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.accentText)
+        case .divide: Image(systemName: "divide").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.accentText)
         }
     }
 
@@ -254,9 +258,13 @@ struct Keypad: View {
     }
 
     private struct KeyStyle: ButtonStyle {
+        let fill: Color
+
         func makeBody(configuration: Configuration) -> some View {
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
             configuration.label
-                .background(Color.track.opacity(configuration.isPressed ? 1 : 0), in: RoundedRectangle(cornerRadius: 16))
+                .background(fill, in: shape)
+                .overlay(shape.fill(Color.textPrimary.opacity(configuration.isPressed ? 0.12 : 0)))
         }
     }
 }
