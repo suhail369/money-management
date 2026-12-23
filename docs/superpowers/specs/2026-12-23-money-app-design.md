@@ -21,7 +21,7 @@ You track all spending in Money Manager (Realbyte). It is good for fast logging,
 | Old data | Import all history, then enter today's real balances and count from there |
 | Card bill payments | Not recorded today, so old spending totals are right. "Ongoing EMIs" imports as normal spending |
 | Parents' accounts | Tracked separately in a Family group, outside your totals and budget |
-| Apple account | Start free. Turn on iCloud sync after joining the paid programme |
+| Apple account | Start free. iCloud waits for the paid programme ([its design](2026-12-23-stage3-icloud-design.md)) |
 | Delivery | Daily-use features first, the rest in later stages |
 | Look | Everything from Fuse, with `#5227E7` buttons instead of black. Light and dark |
 
@@ -325,7 +325,7 @@ Calendar, monthly and summary views; stats (pie, by note, week/month/year/custom
 
 ### Stage 3: sync and extras
 
-iCloud sync (after paid membership), PDF report ([its design](2026-12-23-stage3-pdf-report-design.md)), app icon choices, languages.
+iCloud ([its design](2026-12-23-stage3-icloud-design.md), after paid membership), PDF report ([its design](2026-12-23-stage3-pdf-report-design.md)), app icon choices, languages.
 
 Stages 2 and 3 each get their own short plan when we reach them.
 
