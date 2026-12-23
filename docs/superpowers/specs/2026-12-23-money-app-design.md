@@ -325,7 +325,7 @@ Calendar, monthly and summary views; stats (pie, by note, week/month/year/custom
 
 ### Stage 3: sync and extras
 
-iCloud sync (after paid membership), PDF report, app icon choices, languages.
+iCloud sync (after paid membership), PDF report ([its design](2026-12-23-stage3-pdf-report-design.md)), app icon choices, languages.
 
 Stages 2 and 3 each get their own short plan when we reach them.
 
