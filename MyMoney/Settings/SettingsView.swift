@@ -69,6 +69,6 @@ struct SettingsView: View {
 
     private var backupDetail: String {
         if backups.problem != nil { return "The last backup didn't work" }
-        return backups.folderName.map { "Every day to \($0)" } ?? "Keep a copy off this iPhone, Excel, CSV"
+        return backups.folderName.map { "Every day to \($0)" } ?? "Keep a copy off this iPhone, PDF, Excel, CSV"
     }
 }

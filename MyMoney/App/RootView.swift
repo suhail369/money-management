@@ -71,6 +71,7 @@ struct RootView: View {
                 case .repeatEntry(let entry): RepeatEntryForm(entry: entry)
                 case .changeRepeat(let rule): EntryForm(changing: rule, in: store.ledger)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
+                case .report(let period): ReportView(period: period)
                 }
             }
             .appSheet()

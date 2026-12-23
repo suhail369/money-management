@@ -49,6 +49,8 @@ enum SheetPage: Identifiable, Hashable {
     case changeRepeat(RepeatRule)
     /// Nil for the monthly total.
     case budget(categoryID: UUID?)
+    /// Nil starts with the last full month.
+    case report(Period?)
 
     var id: Self { self }
 }

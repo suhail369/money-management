@@ -120,4 +120,12 @@ extension Day {
         default: .textPrimary
         }
     }
+
+    var weekdayBackground: Color {
+        switch weekday {
+        case 6: .saturdayBackground
+        case 7: .dangerBackground
+        default: .track
+        }
+    }
 }

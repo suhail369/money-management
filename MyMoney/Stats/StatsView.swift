@@ -51,8 +51,8 @@ struct StatsView: View {
 
     private var choices: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { looks; Spacer(minLength: 0); kinds }
-            VStack(alignment: .leading, spacing: 4) { looks; kinds }
+            HStack(spacing: 8) { looks; Spacer(minLength: 10); kinds; report }
+            VStack(alignment: .leading, spacing: 4) { looks; HStack(spacing: 8) { kinds; report } }
         }
     }
 
@@ -76,6 +76,10 @@ struct StatsView: View {
             ChipLabel(title: kind.statsTitle, trailing: "chevron.down")
         }
         .accessibilityLabel("Show \(kind.statsTitle.lowercased())")
+    }
+
+    private var report: some View {
+        RoundButton(symbol: "square.and.arrow.up", label: "Make a PDF report") { router.sheet = .report(period) }
     }
 
     @ViewBuilder private func content(_ stats: Stats) -> some View {

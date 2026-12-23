@@ -108,6 +108,11 @@ private struct Files: View {
                     }
                 }
             }
+            TitledSection(title: "Report") {
+                ChoiceRow(title: "PDF report", detail: store.ledger.activity.isEmpty ? "No entries to report yet" : "A month, year or any dates, to read, print or share",
+                          symbol: "doc.richtext.fill", color: .iconOrange) { router.sheet = .report(nil) }
+                    .disabled(store.ledger.activity.isEmpty)
+            }
             TitledSection(title: "Spreadsheet") {
                 VStack(spacing: 12) {
                     row("Excel", entries == 0 ? "No entries to export yet" : "\(counted(entries, "entry", "entries")), and your accounts as they are today",

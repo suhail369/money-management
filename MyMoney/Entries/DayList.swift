@@ -86,17 +86,9 @@ struct DayBadge: View {
                 .textStyle(.caption).fontWeight(.semibold)
                 .foregroundStyle(day.weekdayColor)
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(day.weekdayBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .fixedSize()
-    }
-
-    private var background: Color {
-        switch day.weekday {
-        case 6: .saturdayBackground
-        case 7: .dangerBackground
-        default: .track
-        }
     }
 }
 

@@ -67,7 +67,7 @@ What doesn't fit goes on the next page.
 5. An empty period can't be made into a report. The button says there is nothing in it.
 6. **Nothing personal is added:** no name in the report, its file name or its properties. The file is called "2026-11 MyMoney report.pdf".
 7. The file isn't locked, and the screen says so. The app's own copy is deleted after sharing.
-8. The words are real text, so they can be searched, copied and read aloud.
+8. The words are real text, so they can be searched, copied and read aloud. Notes in Hindi or Arabic look right, but Apple's PDF maker doesn't keep all of their letters as text, so searching may miss them.
 
 ## How it is made
 
@@ -87,6 +87,8 @@ What goes in, and where a page ends, is worked out in `MoneyCore`, so it can be 
 2. The pages, the screen, and the way in from Settings and Stats.
 
 Each step ends tested and pushed. Then the finished app goes on the iPhone.
+
+Both steps were built on 23 Dec 2026. A year with 2,000 entries is 125 pages or less and takes about two seconds in the simulator. A description longer than 40 lines is cut off, so one entry never fills more than a page.
 
 ## Checks
 
