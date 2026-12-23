@@ -101,6 +101,7 @@ extension View {
 private struct FloatingSheet<Sheet: View>: ViewModifier {
     @Binding var isPresented: Bool
     @ViewBuilder let sheet: () -> Sheet
+    @Environment(Router.self) private var router: Router?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -136,7 +137,9 @@ private struct FloatingSheet<Sheet: View>: ViewModifier {
                         }
                         .padding(.horizontal, 10)
                         .padding(.bottom, 4)
-                        .accessibilityAddTraits(.isModal)
+                        // Hides the page behind it from VoiceOver, but not while that would hide a message above it, with its Undo.
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAddTraits(router?.message == nil ? .isModal : [])
                         .accessibilityAction(.escape) { isPresented = false }
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }

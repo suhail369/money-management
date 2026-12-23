@@ -97,6 +97,8 @@ import SwiftData
     var categoryID: UUID?
     var note = ""
     var details = ""
+    /// IDs of its pictures, one after the other.
+    var photos = ""
     var fromCheckpointID: UUID?
     var isInFromFigure = false
     var toCheckpointID: UUID?
@@ -123,6 +125,7 @@ import SwiftData
         categoryID = entry.categoryID
         note = entry.note
         details = entry.details
+        photos = PhotoRecord.text(of: entry.photoIDs)
         emiPlanID = entry.emi?.planID
         emiNumber = entry.emi?.number ?? 0
         repeatID = entry.repeatID
@@ -142,7 +145,7 @@ import SwiftData
         LedgerEntry(id: id, kind: EntryKind(rawValue: kind) ?? .expense, day: Day(stored: day), createdAt: createdAt,
                     amount: Money(paise: amount), fee: Money(paise: fee), original: ForeignAmount(thousandths: originalAmount, code: originalCurrency),
                     accountID: accountID, toAccountID: toAccountID, categoryID: categoryID, note: note, details: details,
-                    fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
+                    photoIDs: PhotoRecord.ids(in: photos), fromChoice: fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFromFigure) },
                     toChoice: toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInToFigure) },
                     emi: emiPlanID.map { EMILink(planID: $0, number: emiNumber) }, repeatID: repeatID, isImported: isImported)
     }
@@ -161,6 +164,7 @@ import SwiftData
     var categoryID: UUID?
     var note = ""
     var details = ""
+    var photos = ""
     var checkpointID: UUID?
     var isInFigure = false
     var isImported = false
@@ -181,6 +185,7 @@ import SwiftData
         categoryID = plan.categoryID
         note = plan.note
         details = plan.details
+        photos = PhotoRecord.text(of: plan.photoIDs)
         isImported = plan.isImported
         set(plan.choice)
     }
@@ -190,7 +195,7 @@ import SwiftData
     var value: EMIPlan {
         EMIPlan(id: id, cardID: cardID, purchasePrice: Money(paise: price), instalmentAmount: Money(paise: instalment), count: count,
                 firstDay: Day(stored: firstDay), purchaseDay: Day(stored: purchaseDay), createdAt: createdAt, categoryID: categoryID, note: note,
-                details: details, choice: checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFigure) }, isImported: isImported)
+                details: details, photoIDs: PhotoRecord.ids(in: photos), choice: checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: isInFigure) }, isImported: isImported)
     }
 }
 
@@ -390,4 +395,18 @@ extension Checkpoint.Target {
         default: return nil
         }
     }
+}
+
+/// A picture, apart from the entry it belongs to. iCloud sync can use the same table later.
+@Model final class PhotoRecord {
+    var id = UUID()
+    var addedAt = Date(timeIntervalSince1970: 0)
+    /// Large ones become files next to the database, and are read only when they are asked for.
+    @Attribute(.externalStorage) var picture: Data?
+
+    init(id: UUID, addedAt: Date, picture: Data) { (self.id, self.addedAt, self.picture) = (id, addedAt, picture) }
+
+    static func text(of ids: [UUID]) -> String { ids.map(\.uuidString).joined(separator: ",") }
+
+    static func ids(in text: String) -> [UUID] { text.isEmpty ? [] : text.split(separator: ",").compactMap { UUID(uuidString: String($0)) } }
 }

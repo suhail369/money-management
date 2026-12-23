@@ -60,12 +60,13 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
     public var categoryID: UUID?
     public var note: String
     public var details: String
+    public var photoIDs: [UUID]
     public var choice: InclusionChoice?
     public var isImported: Bool
 
     public init(id: UUID = UUID(), cardID: UUID, purchasePrice: Money, instalmentAmount: Money, count: Int, firstDay: Day,
                 purchaseDay: Day, createdAt: Date, categoryID: UUID? = nil, note: String = "", details: String = "",
-                choice: InclusionChoice? = nil, isImported: Bool = false) {
+                photoIDs: [UUID] = [], choice: InclusionChoice? = nil, isImported: Bool = false) {
         self.id = id
         self.cardID = cardID
         self.purchasePrice = purchasePrice
@@ -77,6 +78,7 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
         self.categoryID = categoryID
         self.note = note
         self.details = details
+        self.photoIDs = photoIDs
         self.choice = choice
         self.isImported = isImported
     }
@@ -86,7 +88,7 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
         self.init(id: purchase.id, cardID: purchase.accountID, purchasePrice: purchase.amount,
                   instalmentAmount: terms.instalment ?? EMITerms.evenly(purchase.amount, over: terms.count), count: terms.count,
                   firstDay: terms.firstDay ?? purchase.day.adding(months: 1), purchaseDay: purchase.day, createdAt: purchase.createdAt,
-                  categoryID: purchase.categoryID, note: purchase.note, details: purchase.details, choice: purchase.fromChoice,
+                  categoryID: purchase.categoryID, note: purchase.note, details: purchase.details, photoIDs: purchase.photoIDs, choice: purchase.fromChoice,
                   isImported: purchase.isImported)
     }
 
@@ -97,7 +99,7 @@ public struct EMIPlan: Identifiable, Hashable, Sendable {
 
     public var purchase: LedgerEntry {
         LedgerEntry(id: id, kind: .expense, day: purchaseDay, createdAt: createdAt, amount: purchasePrice, accountID: cardID, categoryID: categoryID,
-                    note: note, details: details, fromChoice: choice, emi: EMILink(planID: id, number: 0), isImported: isImported)
+                    note: note, details: details, photoIDs: photoIDs, fromChoice: choice, emi: EMILink(planID: id, number: 0), isImported: isImported)
     }
 
     /// All of it together.

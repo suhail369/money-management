@@ -71,10 +71,13 @@ public final class MoneyStore {
     private var corrections: [UUID: Money] = [:]
     /// For each reward, the first day of the streak it was last celebrated in.
     private var seenRewards: [Int: Day] = [:]
+    /// The pictures on entries. Removing one from an entry leaves it here, so that can be undone.
+    @ObservationIgnored public let photos: PhotoStore
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
 
     public init(container: ModelContainer, now: @escaping () -> Date = { Date() }) throws {
+        photos = PhotoStore(container: container)
         context = ModelContext(container)
         context.autosaveEnabled = false
         self.now = now
@@ -86,11 +89,13 @@ public final class MoneyStore {
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self, PhotoRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
     }
+
+    var date: Date { now() }
 
     /// Call when the app comes back to the front, in case midnight has passed.
     public func refreshToday() {
@@ -492,6 +497,7 @@ public final class MoneyStore {
                            fee: isTransfer ? draft.fee : .zero, original: isTransfer || old?.isInstalment == true ? nil : draft.original, accountID: accountID, toAccountID: toID, categoryID: categoryID,
                            note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines),
                            details: draft.details.trimmingCharacters(in: .whitespacesAndNewlines),
+                           photoIDs: Array(draft.photoIDs.prefix(LedgerEntry.mostPhotos)),
                            fromChoice: choice(accountID, isIncluded: draft.isInFromFigure, old: old?.fromChoice, oldID: old?.accountID),
                            toChoice: choice(toID, isIncluded: draft.isInToFigure, old: old?.toChoice, oldID: old?.toAccountID),
                            emi: old?.isInstalment == true ? old?.emi : nil, repeatID: old?.repeatID, isImported: old?.isImported ?? false)
@@ -555,6 +561,22 @@ public final class MoneyStore {
             try remove(EMIPlanRecord.self, where: #Predicate { $0.id == entryID })
             for id in gone { try remove(EntryRecord.self, where: #Predicate { $0.id == id }) }
         }
+    }
+
+    /// Every picture that something needs now.
+    var photoIDs: Set<UUID> { Set(ledger.activity.flatMap(\.photoIDs)) }
+
+    /// Takes a picture off an entry or an EMI, and returns what is left.
+    @discardableResult
+    public func removePhoto(_ id: UUID, from entryID: UUID) throws -> LedgerEntry? {
+        if var plan = ledger.plan(entryID) {
+            plan.photoIDs.removeAll { $0 == id }
+            try save(plan)
+        } else if var entry = ledger.entries.first(where: { $0.id == entryID }) {
+            entry.photoIDs.removeAll { $0 == id }
+            try save(entry)
+        }
+        return ledger.activity.first { $0.id == entryID }
     }
 
     /// Ask before a change. It brings back what was saved under this ID, an entry or an EMI, or removes it if there was nothing.

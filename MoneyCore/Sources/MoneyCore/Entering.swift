@@ -14,6 +14,7 @@ public struct EntryDraft: Hashable, Sendable {
     public var categoryID: UUID?
     public var note = ""
     public var details = ""
+    public var photoIDs: [UUID] = []
     /// Set when it is bought on EMI.
     public var emi: EMITerms?
     /// Set when it repeats.
@@ -100,7 +101,7 @@ extension Ledger {
     public func draft(editing entry: LedgerEntry) -> EntryDraft {
         var draft = EntryDraft(id: entry.id, kind: entry.kind, day: entry.day)
         draft.fill(from: EntryTemplate(entry))
-        draft.original = entry.original
+        (draft.original, draft.photoIDs) = (entry.original, entry.photoIDs)
         (draft.isInFromFigure, draft.isInToFigure) = (isIncluded(entry, .from), isIncluded(entry, .to))
         if entry.isEMIPurchase { draft.emi = plan(entry.id)?.terms }
         return draft

@@ -45,7 +45,7 @@ import Testing
                                    categoryID: food.id, note: "Lunch, \"special\" 🍛", details: "Line one\nLine two",
                                    emi: EMILink(planID: UUID(), number: 3), isImported: true))
         var phone = EntryDraft(kind: .expense, day: Day(2026, 11, 30))
-        (phone.amount, phone.accountID, phone.categoryID, phone.note, phone.details) = (Money(rupees: 60_000), card.id, shopping.id, "Phone", "Blue one")
+        (phone.amount, phone.accountID, phone.categoryID, phone.note, phone.details, phone.photoIDs) = (Money(rupees: 60_000), card.id, shopping.id, "Phone", "Blue one", [UUID()])
         phone.emi = EMITerms(count: 12, instalment: Money(rupees: 5_415), firstDay: Day(2026, 12, 5))
         try store.save(store.plan(from: phone))
         var gym = EntryDraft(kind: .expense, day: Day(2026, 12, 9))
@@ -54,6 +54,7 @@ import Testing
         try store.star(EntryTemplate(store.entry(from: gym)))
         var app = EntryDraft(kind: .expense, day: today)
         (app.amount, app.accountID, app.categoryID, app.note, app.original) = (Money(rupees: 1_105), bank.id, food.id, "App", ForeignAmount(thousandths: 12_500, code: "USD"))
+        app.photoIDs = [UUID(), UUID()]
         try store.save(store.entry(from: app))
         clock.now += 60
         try store.confirm(.account(bank.id), amount: Money(rupees: 7_000), pending: [])
@@ -81,7 +82,7 @@ import Testing
             #expect(copy.ledger.accounts == store.ledger.accounts)
             #expect(copy.ledger.groups == store.ledger.groups)
             #expect(Set(copy.ledger.entries) == Set(store.ledger.entries))
-            #expect(copy.ledger.entries.count == 5 && copy.ledger.usedCurrencies == ["USD"])
+            #expect(copy.ledger.entries.count == 5 && copy.ledger.usedCurrencies == ["USD"] && copy.photoIDs.count == 3)
             #expect(copy.ledger.plans == store.ledger.plans)
             #expect(copy.ledger.repeats == store.ledger.repeats && copy.ledger.repeats.first?.next == Day(2027, 1, 6))
             #expect(copy.stars == store.stars && copy.stars.first?.entry.note == "Gym")

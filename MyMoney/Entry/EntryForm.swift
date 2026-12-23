@@ -1,10 +1,11 @@
 import MoneyCore
 import MoneyStorage
+import PhotosUI
 import SwiftUI
 
 /// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
-    private enum Picker { case category, from, to, day }
+    private enum Picker { case category, from, to, day, photos }
     private enum Extra: String, Identifiable { case details, fee, emi, repeats, currency; var id: Self { self } }
 
     @Environment(MoneyStore.self) private var store
@@ -30,6 +31,11 @@ struct EntryForm: View {
     @State private var skipsCategory: Bool
     @State private var picker: Picker?
     @State private var extra: Extra?
+    @State private var usesCamera = false
+    @State private var choosesPhotos = false
+    @State private var chosenPhotos: [PhotosPickerItem] = []
+    /// Photos that are still being made ready.
+    @State private var photosToCome = 0
     @State private var newCategory: MoneyCategory?
     @State private var newCategoryID: UUID?
     @State private var notes = NoteIndex(uses: [])
@@ -143,6 +149,9 @@ struct EntryForm: View {
             .presentationDetents([.emi, .repeats, .currency].contains(extra) ? [.large] : [.medium, .large])
         }
         .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
+        .fullScreenCover(isPresented: $usesCamera) { Camera { photo in Task { await add([photo]) } }.ignoresSafeArea() }
+        .photosPicker(isPresented: $choosesPhotos, selection: $chosenPhotos, maxSelectionCount: max(1, LedgerEntry.mostPhotos - draft.photoIDs.count), matching: .images)
+        .onChange(of: chosenPhotos) { addChosenPhotos() }
         .sheet(isPresented: $picksFromBefore) { QuickAddView(onPick: fill).appSheet() }
         .showsMessages()
         .interactiveDismissDisabled(current != original)
@@ -214,6 +223,7 @@ struct EntryForm: View {
         var next = store.ledger.draft(entry, on: draft.day, categories: store.categories)
         next.repeats = next.kind == .refund ? nil : draft.repeats
         if hasTyped { next.original = draft.original }
+        next.photoIDs = draft.photoIDs
         (draft, choseAccount, skipsCategory) = (next, true, entry.categoryID == nil)
         guard !hasTyped else { return }
         calculator = Calculator(entry.amount, isReplacedByTyping: true)
@@ -253,6 +263,11 @@ struct EntryForm: View {
                 ChipButton(icon: "percent", title: draft.fee > .zero ? "Fee \(draft.fee.formatted())" : "Fee", isChosen: draft.fee > .zero) { extra = .fee }
             }
             ChipButton(icon: "text.alignleft", title: draft.details.isEmpty ? "Description" : "Description added", isChosen: !draft.details.isEmpty) { extra = .details }
+            if rule == nil {
+                ChipButton(icon: "camera", title: photosToCome > 0 ? "Adding…" : draft.photoIDs.isEmpty ? "Photo" : counted(draft.photoIDs.count, "photo", "photos"),
+                           isChosen: !draft.photoIDs.isEmpty) { pick(.photos) }
+                    .disabled(photosToCome > 0)
+            }
             if takesCurrency {
                 ChipButton(icon: "dollarsign.circle", title: draft.original?.formatted() ?? "Currency", isChosen: draft.original != nil) { extra = .currency }
                     .accessibilityLabel(draft.original.map { "Paid in another currency, \($0.formatted())" } ?? "Another currency")
@@ -298,6 +313,10 @@ struct EntryForm: View {
         case .to:
             AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID) { draft.toAccountID = $0; picker = nil }
         case .day: DayPicker(day: draft.day) { draft.day = $0; picker = nil }
+        case .photos:
+            PhotoChoices(photoIDs: draft.photoIDs, onCamera: openCamera, onLibrary: { (picker, choosesPhotos) = (nil, true) }) { id in
+                draft.photoIDs.removeAll { $0 == id }
+            }
         case nil: EmptyView()
         }
     }
@@ -307,6 +326,38 @@ struct EntryForm: View {
         guard let id = newCategoryID else { return }
         newCategoryID = nil
         if store.categories[id]?.kind == draft.kind.categoryKind { draft.categoryID = id } else { picker = .category }
+    }
+
+    // MARK: Photos
+
+    private func openCamera() {
+        picker = nil
+        if Camera.isAllowed { usesCamera = true } else { router.say("Allow the camera in the Settings app, under MyMoney", isProblem: true) }
+    }
+
+    private func addChosenPhotos() {
+        guard !chosenPhotos.isEmpty else { return }
+        let chosen = chosenPhotos
+        chosenPhotos = []
+        photosToCome += chosen.count
+        Task {
+            var files: [Data] = []
+            // One that is only in iCloud is downloaded first.
+            for item in chosen { if let file = try? await item.loadTransferable(type: Data.self) { files.append(file) } }
+            photosToCome -= chosen.count
+            await add(files, of: chosen.count)
+        }
+    }
+
+    private func add(_ files: [Data], of count: Int = 1) async {
+        let entryID = draft.id
+        photosToCome += count
+        let ids = await store.addPhotos(files)
+        photosToCome -= count
+        // The form may show the next entry by now.
+        guard draft.id == entryID else { return }
+        draft.photoIDs = Array((draft.photoIDs + ids).prefix(LedgerEntry.mostPhotos))
+        if ids.count < count { router.say(count == 1 ? "This photo couldn't be read" : "\(count - ids.count) of \(count) photos couldn't be read", isProblem: true) }
     }
 
     // MARK: Note
@@ -348,6 +399,7 @@ struct EntryForm: View {
 
     /// The next thing to fill in, or nil when the entry can be saved.
     private var missing: (title: String, fix: (() -> Void)?)? {
+        if photosToCome > 0 { return ("Adding the photo…", nil) }
         if current.amount <= .zero { return (isOnEMI ? "Enter the full price" : "Enter an amount", nil) }
         if draft.accountID == nil { return (isOnEMI ? "Choose a card" : "Choose an account", { picker = .from }) }
         if draft.kind == .transfer { return draft.toAccountID == nil ? ("Choose where it goes", { picker = .to }) : nil }

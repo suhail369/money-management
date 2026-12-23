@@ -28,11 +28,14 @@ public final class Backups {
     @ObservationIgnored private var savedChanges = 0
     /// Goes up when the folder changes, so a slow backup to the old one is ignored.
     @ObservationIgnored private var turn = 0
+    /// Pictures that were needed when the app opened. What was deleted since can be brought back.
+    @ObservationIgnored private let photosOnOpening: (ids: Set<UUID>, date: Date)
 
     /// `folder` is where the app keeps its own files.
     public init(store: MoneyStore, folder: URL, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
+        photosOnOpening = (store.photoIDs, store.date)
         safetyFile = folder.appending(path: "Before restore.\(Backup.fileExtension)")
         folderName = defaults.string(forKey: Key.folderName)
         lastDate = defaults.object(forKey: Key.lastDate) as? Date
@@ -97,6 +100,22 @@ public final class Backups {
         guard !folder.pathComponents.contains(".Trash"), (try? folder.checkResourceIsReachable()) == true else { throw FolderGone() }
         let name = try BackupFolder(url: folder).save(backup.data(), on: day, replacing: last)
         return Saved(fileName: name, folderName: folder.lastPathComponent, newBookmark: isOld ? try? folder.bookmarkData() : nil)
+    }
+
+    // MARK: Photos
+
+    /// Takes out pictures nothing needs any more: from deleted entries, and from forms that were closed. Call once when the app opens.
+    public func removeUnusedPhotos() async {
+        let (photos, safetyFile, opening) = (store.photos, safetyCopy, photosOnOpening), used = opening.ids.union(store.photoIDs)
+        await Task.detached(priority: .utility) {
+            guard var unused = try? photos.ids(addedBefore: opening.date).subtracting(used), !unused.isEmpty else { return }
+            if let safetyFile {
+                // Better a picture too many than one that is missed.
+                guard let copy = try? Self.read(safetyFile) else { return }
+                unused.subtract(copy.photoIDs)
+            }
+            try? photos.remove(unused)
+        }.value
     }
 
     // MARK: Restoring

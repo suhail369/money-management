@@ -47,6 +47,7 @@ public struct Backup: Equatable, Sendable {
         return Summary(accounts: accounts.count, entries: entries.count, categories: categories.count, firstDay: days.min(), lastDay: days.max())
     }
 
+    var photoIDs: Set<UUID> { Set(entries.flatMap(\.photoIDs) + plans.flatMap(\.photoIDs)) }
 }
 
 // MARK: - File
@@ -103,10 +104,11 @@ private struct BackupFile: Codable {
         let emiPlanID: UUID?, emiNumber: Int, repeatID: UUID?, isImported: Bool
         /// Both or none.
         let originalAmount: Int64?, originalCurrency: String?
+        let photoIDs: [UUID]?
     }
     struct EMIPlanRow: Codable {
         let id: UUID, cardID: UUID, price: Int64, instalment: Int64, count: Int, firstDay: Int, purchaseDay: Int, createdAt: Date
-        let categoryID: UUID?, note: String, details: String, checkpointID: UUID?, isInFigure: Bool, isImported: Bool
+        let categoryID: UUID?, note: String, details: String, checkpointID: UUID?, isInFigure: Bool, isImported: Bool, photoIDs: [UUID]?
     }
     /// What a repeat or a star adds.
     struct TemplateRow: Codable {
@@ -149,7 +151,7 @@ private struct BackupFile: Codable {
                      fromCheckpointID: $0.fromChoice?.checkpointID, isInFromFigure: $0.fromChoice?.isIncluded ?? false,
                      toCheckpointID: $0.toChoice?.checkpointID, isInToFigure: $0.toChoice?.isIncluded ?? false,
                      emiPlanID: $0.emi?.planID, emiNumber: $0.emi?.number ?? 0, repeatID: $0.repeatID, isImported: $0.isImported,
-                     originalAmount: $0.original?.thousandths, originalCurrency: $0.original?.code)
+                     originalAmount: $0.original?.thousandths, originalCurrency: $0.original?.code, photoIDs: $0.photoIDs.isEmpty ? nil : $0.photoIDs)
         }
         categories = backup.categories.map {
             CategoryRow(id: $0.id, name: $0.name, emoji: $0.emoji, kind: $0.kind, parentID: $0.parentID, breaksStreak: $0.breaksStreak)
@@ -157,7 +159,8 @@ private struct BackupFile: Codable {
         emiPlans = backup.plans.map {
             EMIPlanRow(id: $0.id, cardID: $0.cardID, price: $0.purchasePrice.paise, instalment: $0.instalmentAmount.paise, count: $0.count,
                        firstDay: $0.firstDay.stored, purchaseDay: $0.purchaseDay.stored, createdAt: $0.createdAt, categoryID: $0.categoryID, note: $0.note,
-                       details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported)
+                       details: $0.details, checkpointID: $0.choice?.checkpointID, isInFigure: $0.choice?.isIncluded ?? false, isImported: $0.isImported,
+                       photoIDs: $0.photoIDs.isEmpty ? nil : $0.photoIDs)
         }
         bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
         repeats = backup.repeats.map {
@@ -187,7 +190,7 @@ private extension Backup {
             LedgerEntry(id: row.id, kind: row.kind, day: try day(row.day), createdAt: row.createdAt, amount: try money(row.amount), fee: try money(row.fee),
                         original: try original(row.originalAmount, row.originalCurrency),
                         accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID, note: row.note, details: row.details,
-                        fromChoice: row.fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFromFigure) },
+                        photoIDs: row.photoIDs ?? [], fromChoice: row.fromCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFromFigure) },
                         toChoice: row.toCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInToFigure) },
                         emi: row.emiPlanID.map { EMILink(planID: $0, number: row.emiNumber) }, repeatID: row.repeatID, isImported: row.isImported)
         }
@@ -198,7 +201,7 @@ private extension Backup {
             guard (1...EMIPlan.maxCount).contains(row.count) else { throw BackupError.damaged }
             return EMIPlan(id: row.id, cardID: row.cardID, purchasePrice: try money(row.price), instalmentAmount: try money(row.instalment), count: row.count,
                            firstDay: try day(row.firstDay), purchaseDay: try day(row.purchaseDay), createdAt: row.createdAt, categoryID: row.categoryID,
-                           note: row.note, details: row.details, choice: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFigure) },
+                           note: row.note, details: row.details, photoIDs: row.photoIDs ?? [], choice: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.isInFigure) },
                            isImported: row.isImported)
         }
         billAnswers = try (file.bills ?? []).map {

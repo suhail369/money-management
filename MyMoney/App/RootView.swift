@@ -75,6 +75,7 @@ struct RootView: View {
             }
             .appSheet()
         }
+        .fullScreenCover(item: $router.photos) { PhotoViewer($0) }
         .showsMessages()
         .task(id: locker.lock.isLocked ? nil : router.message?.id) {
             // Behind the lock nobody sees it, so its time starts after unlocking.
@@ -95,6 +96,7 @@ struct RootView: View {
             router.say(message.text, undo: message.undo)
         }
         .environment(router)
+        .task { await backups.removeUnusedPhotos() }
         .onChange(of: scenePhase, initial: true) {
             switch scenePhase {
             case .active:

@@ -20,6 +20,7 @@ struct EntryDetail: View {
                 DetailLine(title: "Date", value: entry.day.title(today: store.today))
                 if let rule { repeatLine(rule) }
             }
+            if !entry.photoIDs.isEmpty { photos }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
             ActionTiles {
                 if entry.emi == nil {
@@ -43,6 +44,17 @@ struct EntryDetail: View {
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var photos: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(entry.photoIDs.enumerated()), id: \.element) { index, id in
+                Button { router.photos = ShownPhotos(entry: entry, first: id) } label: { PhotoThumbnail(id: id) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo \(index + 1) of \(entry.photoIDs.count)")
+                    .accessibilityHint("Fills the screen")
+            }
+        }
     }
 
     /// Opens what it repeats, to change or stop it.

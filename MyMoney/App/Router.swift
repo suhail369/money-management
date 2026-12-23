@@ -67,6 +67,8 @@ final class Router {
     var sheet: SheetPage?
     /// The entry whose details float over the screen.
     var opened: LedgerEntry?
+    /// Its photos, filling the screen.
+    var photos: ShownPhotos?
     /// The same for a repeating entry.
     var openedRepeat: RepeatRule?
     /// The backup file that was picked, shown over the screen.

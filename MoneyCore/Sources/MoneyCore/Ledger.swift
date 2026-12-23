@@ -114,6 +114,8 @@ public enum EntryKind: String, Codable, CaseIterable, Sendable {
 public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public enum Side: Hashable, Sendable { case from, to }
 
+    public static let mostPhotos = 3
+
     public var id: UUID
     public var kind: EntryKind
     public var day: Day
@@ -129,6 +131,8 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     public var note: String
     /// Longer text kept with the entry. Never suggested.
     public var details: String
+    /// The pictures themselves are kept apart, so entries stay small.
+    public var photoIDs: [UUID]
     public var fromChoice: InclusionChoice?
     public var toChoice: InclusionChoice?
     public var emi: EMILink?
@@ -138,7 +142,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
 
     public init(id: UUID = UUID(), kind: EntryKind, day: Day, createdAt: Date, amount: Money, fee: Money = .zero,
                 original: ForeignAmount? = nil, accountID: UUID, toAccountID: UUID? = nil, categoryID: UUID? = nil, note: String = "", details: String = "",
-                fromChoice: InclusionChoice? = nil, toChoice: InclusionChoice? = nil, emi: EMILink? = nil,
+                photoIDs: [UUID] = [], fromChoice: InclusionChoice? = nil, toChoice: InclusionChoice? = nil, emi: EMILink? = nil,
                 repeatID: UUID? = nil, isImported: Bool = false) {
         self.id = id
         self.kind = kind
@@ -152,6 +156,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
         self.categoryID = categoryID
         self.note = note
         self.details = details
+        self.photoIDs = photoIDs
         self.fromChoice = fromChoice
         self.toChoice = toChoice
         self.emi = emi
