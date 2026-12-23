@@ -68,6 +68,13 @@ public struct NoteIndex: Sendable {
         note.replacing(/\s*\(\d{1,3}\/\d{1,3}\)\s*$/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The same for notes that only differ in capitals, accents or an instalment counter.
+    static func key(_ note: String) -> String {
+        var key = String.UnicodeScalarView()
+        key.append(contentsOf: Folded(clean(note)).letters)
+        return String(key)
+    }
+
     public func suggestions(for typed: String, limit: Int = 6) -> [NoteSuggestion] {
         let query = Folded(typed.trimmingCharacters(in: .whitespacesAndNewlines)).letters
         guard !query.isEmpty else { return [] }
