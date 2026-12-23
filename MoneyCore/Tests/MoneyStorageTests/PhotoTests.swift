@@ -24,6 +24,24 @@ enum SamplePhoto {
         return data as Data
     }
 
+    /// As a camera saves it: grain all over, so there is a lot to store.
+    static func fromCamera() -> Data {
+        let (width, height) = (3_024, 4_032)
+        var seed: UInt32 = 7
+        let grain = (0..<width * height).map { index -> UInt8 in
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            return UInt8((index / width / 8) % 160 + 40) + UInt8(seed >> 28)
+        }
+        let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                            provider: CGDataProvider(data: Data(grain) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        let data = NSMutableData(), file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        CGImageDestinationFinalize(file)
+        return data as Data
+    }
+
+    static func type(_ data: Data) -> UTType? { CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) } }
+
     static func properties(_ data: Data) -> [CFString: Any] {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:]
     }
@@ -40,7 +58,20 @@ enum SamplePhoto {
         #expect(SamplePhoto.size(photo) == [1_500, 2_000])
         #expect(properties[kCGImagePropertyGPSDictionary] == nil && properties[kCGImagePropertyOrientation] as? Int ?? 1 == 1)
         #expect((properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFMake] == nil)
-        #expect(photo.starts(with: [0xFF, 0xD8, 0xFF]))
+        #expect(SamplePhoto.type(photo) == .heic)
+    }
+
+    @Test func aCameraPhotoTakesLittleSpace() throws {
+        let file = SamplePhoto.fromCamera(), photo = try Photo.prepared(file)
+        #expect(file.count > 3_000_000)
+        #expect(photo.count < 250_000)
+        #expect(SamplePhoto.size(photo) == [1_500, 2_000])
+    }
+
+    @Test func aSharedPhotoOpensAnywhere() throws {
+        let photo = try Photo.prepared(SamplePhoto.file(300, 200)), shared = try #require(Photo.forSharing(photo))
+        #expect(SamplePhoto.type(shared) == .jpeg && SamplePhoto.size(shared) == [300, 200])
+        #expect(Photo.forSharing(Data("not a picture".utf8)) == nil)
     }
 
     @Test func aSmallOneKeepsItsSize() throws { #expect(SamplePhoto.size(try Photo.prepared(SamplePhoto.file(300, 200, type: .png))) == [300, 200]) }

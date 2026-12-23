@@ -72,7 +72,10 @@ final class Router {
     /// The same for a repeating entry.
     var openedRepeat: RepeatRule?
     /// The backup file that was picked, shown over the screen.
-    var found: FoundBackup?
+    var found: FoundBackup? {
+        // Closing it before anything was replaced stops the restore.
+        didSet { if found !== oldValue { oldValue?.restoring?.cancel() } }
+    }
     var message: Message?
     /// The day chosen on the calendar, where + then adds. Nil for today.
     var dayToAddOn: Day?

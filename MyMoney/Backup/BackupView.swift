@@ -134,12 +134,12 @@ private struct Files: View {
     /// Thousands of entries take a moment, so the file is made in the background.
     private func make(_ kind: Kind) {
         making = kind
-        let backup = store.backup(), export = (ledger: store.ledger, categories: store.categories), today = store.today
+        let backup = store.backup(), photos = store.photos, export = (ledger: store.ledger, categories: store.categories), today = store.today
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 Result {
                     switch kind {
-                    case .backup: return try SharedFiles.save(backup.data(), name: BackupFolder.fileName(today))
+                    case .backup: return try SharedFiles.make(BackupFolder.fileName(today)) { try Backups.write(backup, photos: photos, to: $0) }
                     case .excel, .csv:
                         let table = LedgerExport(ledger: export.ledger, categories: export.categories, today: today)
                         return try SharedFiles.save(kind == .excel ? table.excel() : table.csv, name: "\(today.isoText) MyMoney.\(kind == .excel ? "xlsx" : "csv")")
@@ -157,12 +157,8 @@ private struct Files: View {
     private func open(_ file: URL) {
         isReading = true
         Task {
-            let result = await Task.detached(priority: .userInitiated) { Result { try Backups.read(file) } }.value
+            do { router.found = FoundBackup(try await backups.open(file)) } catch { router.found = FoundBackup(problem: error.localizedDescription) }
             isReading = false
-            router.found = switch result {
-            case .success(let backup): .backup(backup)
-            case .failure(let error): .problem(error.localizedDescription)
-            }
         }
     }
 }
@@ -171,11 +167,13 @@ private struct Files: View {
 enum SharedFiles {
     private static var folder: URL { FileManager.default.temporaryDirectory.appending(path: "Shared") }
 
-    static func save(_ data: Data, name: String) throws -> URL {
+    static func save(_ data: Data, name: String) throws -> URL { try make(name) { try data.write(to: $0, options: .atomic) } }
+
+    static func make(_ name: String, _ write: (URL) throws -> Void) throws -> URL {
         clear()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
-        try data.write(to: file, options: .atomic)
+        try write(file)
         return file
     }
 

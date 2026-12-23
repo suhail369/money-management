@@ -29,6 +29,7 @@ struct EntryForm: View {
     @State private var choseAccount: Bool
     /// The user chose to save without a category.
     @State private var skipsCategory: Bool
+    @State private var openedCategory: MoneyCategory?
     @State private var picker: Picker?
     @State private var extra: Extra?
     @State private var usesCamera = false
@@ -129,6 +130,7 @@ struct EntryForm: View {
         }
         .animation(.snappy(duration: 0.25), value: editsNote)
         .floatingSheet(isPresented: Binding { picker != nil } set: { if !$0 { picker = nil } }) { pickerContent }
+        .onChange(of: picker) { if picker == .category { openedCategory = nil } }
         .sheet(item: $extra) { extra in
             Group {
                 switch extra {
@@ -297,7 +299,7 @@ struct EntryForm: View {
     @ViewBuilder private var pickerContent: some View {
         switch picker {
         case .category:
-            CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID) { id in
+            CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID, opened: $openedCategory) { id in
                 (draft.categoryID, skipsCategory) = (id, id == nil)
                 picker = nil
             } onCreate: { category in

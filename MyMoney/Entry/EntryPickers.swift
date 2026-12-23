@@ -9,10 +9,11 @@ struct CategoryPicker: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let kind: CategoryKind
     let selected: UUID?
+    /// The one whose sub-categories show. The form keeps it, because a card starts again when large text makes it scroll.
+    @Binding var opened: MoneyCategory?
     /// Nil means without a category.
     let onPick: (UUID?) -> Void
     let onCreate: (MoneyCategory) -> Void
-    @State private var opened: MoneyCategory?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

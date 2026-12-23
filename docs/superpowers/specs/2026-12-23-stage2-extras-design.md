@@ -118,7 +118,7 @@ Opened from an account's or card's page, or from Settings > Import, where you ch
 
 1. A **Photo** chip on the add screen takes a photo or picks from your library, up to 3 for each entry. iOS asks for the camera the first time. The library needs no permission, because the app only gets the photo you pick.
 2. The entry card shows them small. Tapping one opens it full screen, where you can zoom, share or remove it.
-3. Photos are made smaller, at most 2,000 pixels on the long side, so text on a bill stays readable. The place and other hidden details are removed.
+3. Every photo is compressed before it is saved: at most 2,000 pixels on the long side, in the iPhone's own HEIC format. A 4.6 MB photo becomes about 100 KB, and tiny print on a bill reads as well as before. The place and other hidden details are removed. Sharing a photo makes a JPEG, because not every device opens HEIC.
 4. They are stored apart from the entries and read only when an entry is opened, so the app opens as fast as before.
 5. Copy, repeats and stars don't take the photo along.
 6. Deleting an entry or a photo can be undone as usual. The picture itself goes the next time the app opens, unless an entry or the copy from before a restore still needs it.

@@ -54,9 +54,18 @@ public struct Backup: Equatable, Sendable {
 
 extension Backup {
     public static let fileExtension = "mymoneybackup"
+    /// The backup inside a file that has the pictures too.
+    static let nameInside = "MyMoney.\(fileExtension)"
 
     /// Reads and checks a whole file. Anything wrong with it is found here, before a restore changes anything.
     public init(data file: Data) throws {
+        if Packing.isZip(file) {
+            guard let archive = try? Packing.Archive(file) else { throw BackupError.damaged }
+            guard archive.names.contains(Self.nameInside) else { throw BackupError.notABackup }
+            guard let backup = try? archive.content(Self.nameInside), !Packing.isZip(backup) else { throw BackupError.damaged }
+            self = try Backup(data: backup)
+            return
+        }
         var data = file
         if Packing.isGzip(file) {
             do { data = try Packing.gunzip(file) } catch { throw BackupError.damaged }
@@ -281,23 +290,12 @@ public struct BackupFolder: Sendable {
         let taken = Set(try FileManager.default.contentsOfDirectory(atPath: url.path))
         let names = (1...).lazy.map { Self.fileName(day, copy: $0) }
         let name = names.prefix(taken.count + 1).first { $0 == last } ?? names.first { !taken.contains($0) }!
-        try write(data, to: url.appending(path: name))
+        try PickedFile.write(data, to: url.appending(path: name))
         // The backup is safe by now, so failing to clean up isn't worth a warning.
         for old in taken.union([name]).compactMap(Self.age).sorted(by: >).dropFirst(Self.kept) {
             try? FileManager.default.removeItem(at: url.appending(path: Self.fileName(old.day, copy: old.copy)))
         }
         return name
-    }
-
-    /// Waits for iCloud Drive or another app that is using the file.
-    private func write(_ data: Data, to file: URL) throws {
-        var coordination: NSError?
-        var result = Result<Void, any Error>.success(())
-        NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &coordination) { file in
-            result = Result { try data.write(to: file, options: .atomic) }
-        }
-        if let coordination { throw coordination }
-        try result.get()
     }
 
     private struct Age: Comparable {

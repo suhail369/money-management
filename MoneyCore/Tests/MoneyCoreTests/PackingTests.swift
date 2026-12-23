@@ -40,6 +40,25 @@ import Testing
         #expect(try Packing.unzip((Data([1, 2, 3]) + zip).dropFirst(3)) == files)
     }
 
+    @Test func aZipCanBeWrittenAndReadPieceByPiece() throws {
+        var file = Data(), pieces = 0
+        var writer = Packing.ZipWriter { file += $0; pieces += 1 }
+        try writer.add("one.txt", text)
+        try writer.add("two.jpg", text, isPacked: false)
+        try writer.finish()
+        #expect(pieces > 2 && file.count > text.count && file.count < text.count * 2)
+        let archive = try Packing.Archive(file)
+        #expect(archive.names == ["one.txt", "two.jpg"])
+        #expect(try archive.content("two.jpg") == text && archive.content("one.txt") == text)
+        #expect(throws: PackingError.self) { try archive.content("three.txt") }
+        #expect(Packing.isZip(file) && !Packing.isZip(text) && !Packing.isZip(Data()))
+        // Only the damaged one is lost.
+        file[file.range(of: text)!.lowerBound + 5] ^= 0x10
+        let damaged = try Packing.Archive(file)
+        #expect(throws: PackingError.self) { try damaged.content("two.jpg") }
+        #expect(try damaged.content("one.txt") == text)
+    }
+
     @Test func aDamagedOrCutZipIsNoticed() throws {
         let zip = try Packing.zip([("one.txt", text)])
         var damaged = zip
@@ -72,7 +91,13 @@ import Testing
         try Packing.gzip(text).write(to: gzip)
         #expect(try run("/usr/bin/gunzip", ["-c", gzip.path]).output == text)
 
-        try Packing.zip([("one.txt", text), ("folder/two.txt", Data("two".utf8)), ("empty.txt", Data())]).write(to: zip)
+        var content = Data()
+        var writer = Packing.ZipWriter { content += $0 }
+        for (name, isPacked) in [("one.txt", true), ("folder/two.txt", false), ("empty.txt", true)] {
+            try writer.add(name, name == "one.txt" ? text : name == "empty.txt" ? Data() : Data("two".utf8), isPacked: isPacked)
+        }
+        try writer.finish()
+        try content.write(to: zip)
         #expect(try run("/usr/bin/unzip", ["-t", zip.path]).status == 0)
         #expect(try run("/usr/bin/unzip", ["-p", zip.path, "one.txt"]).output == text)
         #expect(try run("/usr/bin/unzip", ["-p", zip.path, "folder/two.txt"]).output == Data("two".utf8))

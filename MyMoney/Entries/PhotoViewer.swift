@@ -96,7 +96,7 @@ private struct SharePhoto: View {
             let (photos, id) = (store.photos, id)
             // A name with a slash would be a folder.
             let title = "\(name.replacing("/", with: "-").replacing(":", with: "-").prefix(60)).jpg"
-            file = await Task.detached { photos.data(id).flatMap { try? SharedFiles.save($0, name: title) } }.value
+            file = await Task.detached { photos.data(id).flatMap(Photo.forSharing).flatMap { try? SharedFiles.save($0, name: title) } }.value
         }
         .onDisappear { SharedFiles.clear() }
     }

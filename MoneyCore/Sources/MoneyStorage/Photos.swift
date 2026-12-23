@@ -11,24 +11,36 @@ public enum PhotoError: LocalizedError, Equatable {
 }
 
 public enum Photo {
-    /// Enough for the small print on a bill.
+    /// With this size and quality, small print on a long bill is as easy to read as in the photo from the camera, in about 100 KB
+    /// instead of several MB. Below a quality of 0.35 the print starts to smudge.
     static let longestSide = 2_000
+    static let quality = 0.5
 
-    /// A smaller JPEG that is the right way up, without the place and other hidden details.
+    /// A much smaller picture that is the right way up, without the place and other hidden details. HEIC, the iPhone's own format,
+    /// takes about a quarter of the space of a JPEG that looks the same.
     public static func prepared(_ file: Data) throws -> Data {
         guard let image = image(file, upTo: longestSide), let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw PhotoError.unreadable }
-        // A JPEG can't be see-through.
+        // See-through parts become white, like paper.
         let whole = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.fill(whole)
         context.draw(image, in: whole)
+        guard let result = context.makeImage(), let photo = encoded(result, as: .heic, quality: quality) else { throw PhotoError.unreadable }
+        return photo
+    }
+
+    /// A JPEG, because not every other phone and computer opens HEIC.
+    public static func forSharing(_ photo: Data) -> Data? {
+        image(photo, upTo: longestSide).flatMap { encoded($0, as: .jpeg, quality: 0.8) }
+    }
+
+    private static func encoded(_ image: CGImage, as type: UTType, quality: Double) -> Data? {
         let data = NSMutableData()
-        guard let result = context.makeImage(), let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw PhotoError.unreadable }
-        CGImageDestinationAddImage(file, result, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
-        guard CGImageDestinationFinalize(file) else { throw PhotoError.unreadable }
-        return data as Data
+        guard let file = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(file) ? data as Data : nil
     }
 
     /// The picture, no larger than this. Reading it this way takes far less memory than opening all of it.
