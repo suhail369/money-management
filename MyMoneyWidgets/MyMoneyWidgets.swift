@@ -15,7 +15,7 @@ struct MyMoneyWidgets: WidgetBundle {
 struct InBankWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "InBank", provider: GlanceProvider()) { turn in
-            GlanceFrame(turn.glance, link: .home) { InBankCard(glance: $0) }
+            GlanceFrame(turn.glance) { InBankCard(glance: $0) }
         }
         .configurationDisplayName("In bank")
         .description("The money in your bank accounts, cash and wallets.")
@@ -26,7 +26,7 @@ struct InBankWidget: Widget {
 struct CardDuesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "CardDues", provider: GlanceProvider()) { turn in
-            GlanceFrame(turn.glance, link: .bills) { CardDuesCard(glance: $0) }
+            GlanceFrame(turn.glance, link: \.duesLink) { CardDuesCard(glance: $0) }
         }
         .configurationDisplayName("Card dues")
         .description("What you owe on your credit cards so far.")
@@ -37,7 +37,7 @@ struct CardDuesWidget: Widget {
 struct BudgetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Budget", provider: GlanceProvider()) { turn in
-            GlanceFrame(turn.glance, link: .budget) { BudgetPart(report: $0.budget) }
+            GlanceFrame(turn.glance, link: \.budgetLink) { BudgetPart(report: $0.budget) }
         }
         .configurationDisplayName("Budget")
         .description("What is left of this month's budget, and whether to slow down.")
@@ -48,7 +48,7 @@ struct BudgetWidget: Widget {
 struct OverviewWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Overview", provider: GlanceProvider()) { turn in
-            GlanceFrame(turn.glance, link: .home) { OverviewCard(glance: $0) }
+            GlanceFrame(turn.glance) { OverviewCard(glance: $0) }
         }
         .configurationDisplayName("All in one")
         .description("In bank, card dues and budget together.")

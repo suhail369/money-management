@@ -13,6 +13,8 @@ struct RootView: View {
     @State private var router = Router()
     @State private var tab = Tab.home
     @State private var choosesAdd = false
+    /// A widget was tapped while another form was open. The new entry comes after that form.
+    @State private var addsNext = false
     @State private var celebrates: Int?
     /// The message a celebration covered, shown again afterwards so its Undo isn't lost.
     @State private var covered: Router.Message?
@@ -65,7 +67,7 @@ struct RootView: View {
         .floatingSheet(isPresented: Binding { router.found != nil } set: { if !$0 { router.found = nil } }) {
             if let found = router.found { RestoreSheet(restorer: found) }
         }
-        .sheet(item: $router.sheet) { sheet in
+        .sheet(item: $router.sheet, onDismiss: { if addsNext, router.sheet == nil { addFromOutside() } }) { sheet in
             Group {
                 switch sheet {
                 case .account(let account): AccountForm(editing: account)
@@ -140,6 +142,7 @@ struct RootView: View {
     /// Goes where the widget that was tapped leads.
     private func open(_ link: GlanceLink) {
         switch link {
+        case .add: addFromOutside()
         case .home:
             tab = .home
             go(to: [])
@@ -150,9 +153,27 @@ struct RootView: View {
 
     /// From outside the app. A form that is open stays on top, so nothing typed is lost.
     private func go(to path: [Page]) {
-        (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
+        uncover()
         router.editsHome = false
         router.path = path
+    }
+
+    /// The same for a new entry, over the page that was open.
+    private func addFromOutside() {
+        uncover()
+        addsNext = router.sheet?.isNewEntry == false
+        guard router.sheet == nil else { return }
+        // Otherwise the keyboard of the search page comes back under the form.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        // The tap comes in before the app has looked whether midnight has passed.
+        store.refreshToday()
+        add(on: store.today)
+    }
+
+    /// Closes what is over the page and holds nothing typed.
+    private func uncover() {
+        (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
+        (router.photos, celebrates) = (nil, nil)
     }
 
     /// Says once what repeating entries added by themselves.
@@ -183,9 +204,11 @@ struct RootView: View {
         }
     }
 
+    private func add() { add(on: router.dayToAddOn ?? store.today) }
+
     /// Goes straight to an expense, the thing added most. Without an account there is nowhere to add it yet.
-    private func add() {
-        router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: router.dayToAddOn ?? store.today), isNew: true) : .account(nil)
+    private func add(on day: Day) {
+        router.sheet = hasAccounts ? .entry(store.ledger.draft(.expense, on: day), isNew: true) : .account(nil)
     }
 
     /// A reward to celebrate, once nothing covers the screen.

@@ -67,7 +67,7 @@ Every name and amount in these pictures is invented.
 **On the Home Screen**
 - Widgets for the money in bank, the card dues and this month's budget, and one with all three.
 - They change as soon as you save an entry, and stay right for a month without opening the app.
-- A tap opens the page behind the figure.
+- A tap opens a new entry, so a spend is noted right from the Home Screen.
 
 **Your data**
 - Import from the Excel file that Money Manager (by Realbyte) exports.

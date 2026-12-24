@@ -132,4 +132,19 @@ import Testing
         #expect(GlanceLink(URL(string: "https://example.com/budget")!) == nil)
         #expect(GlanceLink(URL(string: "\(GlanceLink.scheme)://weather")!) == nil)
     }
+
+    func glance(dues: Money?, budget: BudgetReport?) -> Glance { Glance(day: Sample.today, inBank: .zero, cardDues: dues, accountsNotSet: 0, limitsNotSet: 0, budget: budget) }
+
+    @Test func figuresLeadToANewEntry() {
+        let glance = glance(dues: .zero, budget: BudgetReport(budget: Money(rupees: 900), spent: Money(rupees: 950), today: Sample.today))
+        #expect(glance.duesLink == .add)
+        #expect(glance.budgetLink == .add)
+    }
+
+    /// A widget that asks for a budget has to lead to the budget.
+    @Test func whatIsMissingLeadsToWhereItIsAdded() {
+        let glance = glance(dues: nil, budget: nil)
+        #expect(glance.duesLink == .bills)
+        #expect(glance.budgetLink == .budget)
+    }
 }

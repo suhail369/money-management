@@ -60,6 +60,8 @@ enum SheetPage: Identifiable, Hashable {
     case report(Period?)
 
     var id: Self { self }
+
+    var isNewEntry: Bool { if case .entry(_, isNew: true) = self { true } else { false } }
 }
 
 /// Which page, sheet and message are showing.

@@ -8,7 +8,9 @@ struct GlanceFrame<Content: View>: View {
     private let link: GlanceLink
     private let content: (Glance) -> Content
 
-    init(_ glance: Glance?, link: GlanceLink, @ViewBuilder content: @escaping (Glance) -> Content) { (self.glance, self.link, self.content) = (glance, link, content) }
+    init(_ glance: Glance?, link: (Glance) -> GlanceLink = { _ in .add }, @ViewBuilder content: @escaping (Glance) -> Content) {
+        (self.glance, self.link, self.content) = (glance, glance.map(link) ?? .home, content)
+    }
 
     var body: some View {
         Group {
@@ -18,7 +20,7 @@ struct GlanceFrame<Content: View>: View {
         // A widget can't scroll, so very large text wouldn't fit.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .containerBackground(Color.card, for: .widget)
-        .widgetURL((glance == nil ? .home : link).url)
+        .widgetURL(link.url)
     }
 }
 
@@ -50,7 +52,6 @@ struct CardDuesCard: View {
     }
 }
 
-/// Card dues and the budget lead to their own pages. The rest leads to Home, like the widget as a whole.
 struct OverviewCard: View {
     @Environment(\.widgetRenderingMode) private var mode
     let glance: Glance
@@ -60,10 +61,11 @@ struct OverviewCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 InBankFigure(glance: glance)
                 Spacer(minLength: 0)
-                if let dues = glance.cardDues { Link(destination: GlanceLink.bills.url) { CardDuesFigure(dues: dues, notSet: glance.limitsNotSet) } }
+                if let dues = glance.cardDues { CardDuesFigure(dues: dues, notSet: glance.limitsNotSet) }
             }
             Rectangle().fill(mode == .fullColor ? Color.cardBorder : .white.opacity(0.35)).frame(width: 1)
-            Link(destination: GlanceLink.budget.url) { BudgetPart(report: glance.budget) }
+            // The rest of the widget always leads to a new entry.
+            Link(destination: glance.budgetLink.url) { BudgetPart(report: glance.budget) }
         }
     }
 }

@@ -27,6 +27,14 @@ public struct Glance: Hashable, Codable, Sendable {
 }
 
 extension Glance {
+    /// Without a card, the card dues ask for one.
+    public var duesLink: GlanceLink { cardDues == nil ? .bills : .add }
+
+    /// Without a budget, its widget asks to set one.
+    public var budgetLink: GlanceLink { budget == nil ? .budget : .add }
+}
+
+extension Glance {
     /// From `date` on a widget shows `glance`. Nil when it doesn't know any more, until the app is opened.
     public struct Turn: Hashable, Sendable {
         public let date: Date
@@ -66,9 +74,9 @@ public struct GlanceFile: Sendable {
     }
 }
 
-/// Where a tap on a widget leads.
+/// Where a tap on a widget leads: to a new entry, or to what the widget asks for while it has no figures.
 public enum GlanceLink: String, CaseIterable, Sendable {
-    case home, bills, budget
+    case add, home, bills, budget
 
     /// Not registered with the iPhone, so other apps can't use it.
     static let scheme = "mymoney-widget"

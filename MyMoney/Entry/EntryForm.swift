@@ -24,7 +24,8 @@ struct EntryForm: View {
     /// The row it comes from, and those that can follow.
     @State var row: Statement.Row?
     @State var waiting: [Statement.Row] = []
-    let original: EntryDraft
+    /// What it started with. Something was typed when `current` is no longer the same.
+    @State var original: EntryDraft
     @State var draft: EntryDraft
     @State var calculator: Calculator
     /// The amount as Copy or Quick add filled it in. Anything else was typed by the user.
@@ -56,7 +57,7 @@ struct EntryForm: View {
 
     init(_ draft: EntryDraft, isNew: Bool) {
         self.isNew = isNew
-        original = draft
+        _original = State(initialValue: draft)
         _draft = State(initialValue: draft)
         // A new entry that has an amount already is a copy.
         let isCopy = isNew && draft.amount > .zero, calculator = Calculator(draft.amount, isReplacedByTyping: isCopy)
@@ -148,6 +149,11 @@ struct EntryForm: View {
         }
         .onChange(of: draft) { problem = nil }
         .onChange(of: calculator) { problem = nil }
+        .onChange(of: store.today) { yesterday, today in
+            // A new entry for today that was left open. Once something is typed, its day stays.
+            guard isNew, row == nil, current == original, draft.day == yesterday else { return }
+            (original.day, draft.day) = (today, today)
+        }
         .onChange(of: draft.day) {
             resetTicks()
             if rule == nil, let next = draft.repeats?.next, next <= draft.day { draft.repeats?.next = nil }
@@ -577,7 +583,7 @@ struct EntryForm: View {
     func startAgain() {
         var next = EntryDraft(kind: draft.kind, day: draft.day)
         (next.accountID, next.toAccountID, next.emi) = (draft.accountID, draft.toAccountID, isOnEMI ? EMITerms() : nil)
-        (draft, calculator, filledIn, skipsCategory, active, isFixing) = (next, Calculator(), nil, false, .amount, false)
+        (original, draft, calculator, filledIn, skipsCategory, active, isFixing) = (next, next, Calculator(), nil, false, .amount, false)
     }
 }
 
