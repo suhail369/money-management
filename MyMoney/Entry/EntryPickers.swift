@@ -181,3 +181,20 @@ struct FittedScroll<Content: View>: View {
         .frame(minHeight: min(height, shrinks ? 120 : limit), maxHeight: min(height, limit))
     }
 }
+
+/// As tall as its one view, which gets no more room than this. A frame with a maximum would also stretch a short one.
+struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: capped(ProposedViewSize(bounds.size)))
+    }
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width, height: proposal.height.map { min($0, height) })
+    }
+}

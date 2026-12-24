@@ -49,9 +49,11 @@ struct FormLine<Value: View, Extra: View>: View {
     @ViewBuilder let extra: Extra
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .footnote) private var labelWidth: CGFloat = 72
+    /// Close to the names, so each one reads together with its value. Only the longest name gets a little smaller for it.
+    @ScaledMetric(relativeTo: .footnote) private var labelWidth: CGFloat = 62
+    private let labelGap: CGFloat = 8
     private var isStacked: Bool { typeSize.isAccessibilitySize }
-    private var indent: CGFloat { isStacked ? 0 : labelWidth + 14 }
+    private var indent: CGFloat { isStacked ? 0 : labelWidth + labelGap }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -72,8 +74,8 @@ struct FormLine<Value: View, Extra: View>: View {
                     .contentShape(Rectangle())
                     .onTapGesture { action?() }
                     .padding(.leading, indent)
-                    .padding(.top, -8)
-                    .padding(.bottom, 12)
+                    .padding(.top, -12)
+                    .padding(.bottom, 14)
             }
         }
         .overlay(alignment: .bottom) {
@@ -82,13 +84,15 @@ struct FormLine<Value: View, Extra: View>: View {
     }
 
     private var line: some View {
-        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 14))
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: labelGap))
         return layout {
-            Text(label).textStyle(.label).foregroundStyle(isActive ? Color.accentText : .textSecondary).frame(width: isStacked ? nil : labelWidth, alignment: .leading)
+            Text(label).textStyle(.label).foregroundStyle(isActive ? Color.accentText : .textSecondary)
+                .lineLimit(isStacked ? nil : 1).minimumScaleFactor(0.85)
+                .frame(width: isStacked ? nil : labelWidth, alignment: .leading)
             value.textStyle(.field).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, isStacked ? 8 : 10)
-        .frame(minHeight: 52)
+        .padding(.vertical, isStacked ? 14 : 10)
+        .frame(minHeight: 60)
         .contentShape(Rectangle())
     }
 }

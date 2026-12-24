@@ -378,45 +378,50 @@ struct EntryForm: View {
 
     /// Belongs to the line that is being filled in. Without one there are only the buttons to save.
     private var bottom: some View {
-        VStack(spacing: 0) {
-            switch active {
-            case .category:
-                choices {
-                    CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID, opened: $openedCategory, shrinks: true) { id in
-                        (draft.categoryID, skipsCategory) = (id, id == nil)
-                        active = nextRow
-                    } onCreate: { category in
-                        active = nil
-                        (newCategoryID, newCategory) = (category.id, category)
-                    }
-                }
-            case .from:
-                choices {
-                    AccountPicker(title: draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", selected: draft.accountID, excluded: nil, onlyCards: isOnEMI, shrinks: true) { id in
-                        (draft.accountID, choseAccount) = (id, true)
-                        if draft.toAccountID == id { draft.toAccountID = nil }
-                        active = nextRow
-                    }
-                }
-            case .to:
-                choices {
-                    AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true) { draft.toAccountID = $0; active = nextRow }
-                }
-            case .amount:
-                Keypad(calculator: $calculator, onHide: { active = nil }).padding(.horizontal, 14).padding(.top, 12)
-                saveButtons
-            case .note, nil:
-                saveButtons
-            }
+        // Not higher than this, so the lines down to the note stay in view above it. Large text makes the form scroll anyway.
+        AtMost(height: typeSize.isAccessibilitySize ? .infinity : 328) {
+            VStack(spacing: 0) { bottomContent }
         }
         .background(Color.card.ignoresSafeArea())
         .overlay(alignment: .top) { Rectangle().fill(Color.cardBorder).frame(height: 1) }
     }
 
+    @ViewBuilder private var bottomContent: some View {
+        switch active {
+        case .category:
+            choices {
+                CategoryPicker(kind: draft.kind.categoryKind ?? .expense, selected: draft.categoryID, opened: $openedCategory, shrinks: true) { id in
+                    (draft.categoryID, skipsCategory) = (id, id == nil)
+                    active = nextRow
+                } onCreate: { category in
+                    active = nil
+                    (newCategoryID, newCategory) = (category.id, category)
+                }
+            }
+        case .from:
+            choices {
+                AccountPicker(title: draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", selected: draft.accountID, excluded: nil, onlyCards: isOnEMI, shrinks: true) { id in
+                    (draft.accountID, choseAccount) = (id, true)
+                    if draft.toAccountID == id { draft.toAccountID = nil }
+                    active = nextRow
+                }
+            }
+        case .to:
+            choices {
+                AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true) { draft.toAccountID = $0; active = nextRow }
+            }
+        case .amount:
+            Keypad(calculator: $calculator, onHide: { active = nil }).padding(.horizontal, 14).padding(.top, 10)
+            saveButtons
+        case .note, nil:
+            saveButtons
+        }
+    }
+
     private func choices(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .padding(.horizontal, Metrics.margin)
-            .padding(.top, 16)
+            .padding(.top, 12)
             .padding(.bottom, 4)
             .overlay(alignment: .topTrailing) {
                 Button { active = nil } label: {
@@ -425,7 +430,7 @@ struct EntryForm: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close the choices")
                 .padding(.trailing, 14)
-                .padding(.top, 6)
+                .padding(.top, 2)
             }
     }
 
