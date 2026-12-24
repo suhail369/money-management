@@ -114,24 +114,45 @@ struct RootView: View {
                 backUpOnOpening()
                 reminders.clearShown()
                 reminders.plan(for: store)
+                Task { await store.updateWidgets() }
             case .background: backUpBeforeLeaving()
             default: break
             }
         }
-        .onChange(of: store.changes) { reminders.plan(for: store) }
+        .onChange(of: store.changes) {
+            reminders.plan(for: store)
+            Task { await store.updateWidgets() }
+        }
         .onChange(of: store.justAdded, initial: true) { tellWhatWasAdded() }
         .onChange(of: reminders.settings) { reminders.plan(for: store) }
         .onChange(of: reminders.tapped, initial: true) { openTapped() }
+        .onOpenURL { url in if let link = GlanceLink(url) { open(link) } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshToday() }
     }
 
-    /// Goes to the page of a reminder. A form that is open stays on top, so nothing typed is lost.
+    /// Goes to the page of a reminder.
     private func openTapped() {
         guard let page = reminders.tapped else { return }
         reminders.tapped = nil
+        go(to: [page])
+    }
+
+    /// Goes where the widget that was tapped leads.
+    private func open(_ link: GlanceLink) {
+        switch link {
+        case .home:
+            tab = .home
+            go(to: [])
+        case .bills: go(to: [.bills])
+        case .budget: go(to: [.budget])
+        }
+    }
+
+    /// From outside the app. A form that is open stays on top, so nothing typed is lost.
+    private func go(to path: [Page]) {
         (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
         router.editsHome = false
-        router.path = [page]
+        router.path = path
     }
 
     /// Says once what repeating entries added by themselves.
@@ -156,6 +177,7 @@ struct RootView: View {
         let time = ExtraTime()
         time.start()
         Task {
+            await store.updateWidgets()
             await backups.run()
             time.end()
         }

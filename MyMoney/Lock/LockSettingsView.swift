@@ -27,7 +27,7 @@ struct LockSettingsView: View {
                         }
                     }
                 }
-                Text("While the lock is on, the app switcher doesn't show your figures. Backup and spreadsheet files stay readable for anyone who has them.")
+                Text("While the lock is on, the app switcher doesn't show your figures. Widgets on your Home Screen still do, except while the iPhone itself is locked. Backup and spreadsheet files stay readable for anyone who has them.")
                     .textStyle(.label).foregroundStyle(Color.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

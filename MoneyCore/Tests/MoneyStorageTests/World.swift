@@ -312,7 +312,12 @@ extension Backup {
             return Undo(.starSaved(star))
         case .letTimePass:
             clock.now += Double(chance(1...40)) * 6 * 3_600
+            let ahead = store.state.glances(from: store.today, days: 11)
             store.refreshToday()
+            // Nobody opened the app meanwhile, so the widgets showed what was worked out before.
+            if trouble.struck == nil, let promised = ahead.first(where: { $0.day == store.today }), promised != Glance(ledger: store.ledger, budgets: store.budgets, today: store.today) {
+                fail("the widgets promised something else for today", log.count)
+            }
         case .openAgain: try openAgain()
         case .keepBackup: kept = store.backup()
         case .restoreBackup: if let kept { try store.restore(kept) }

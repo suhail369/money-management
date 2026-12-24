@@ -36,6 +36,19 @@ public struct MoneyState: Equatable, Sendable {
     /// Nothing worth a backup.
     var isEmpty: Bool { accounts.isEmpty && entries.isEmpty && categories.isEmpty && budgets.isEmpty && noSpendDays.isEmpty }
 
+    /// What the widgets show from `today` on, as long as the user changes nothing. Instalments and repeating entries come in on their day, by the same rules as in the app.
+    /// Empty without an account, because then there is nothing to show.
+    func glances(from today: Day, days: Int) -> [Glance] {
+        guard accounts.contains(where: { !$0.isHidden }) else { return [] }
+        let budgets = BudgetPlan(budgets)
+        var state = self, ledger = ledger
+        return (0..<days).map { offset in
+            let day = today.adding(days: offset)
+            if let next = try? state.after(.dayCame, at: Moment(now: day.date(), today: day, id: UUID())), next != state { (state, ledger) = (next, next.ledger) }
+            return Glance(ledger: ledger, budgets: budgets, today: day)
+        }
+    }
+
     /// Puts everything in its fixed order.
     mutating func tidy() {
         groups.keepSorted { ($0.name, $0.id) < ($1.name, $1.id) }

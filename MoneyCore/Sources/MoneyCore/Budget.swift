@@ -1,8 +1,8 @@
 import Foundation
 
 /// How this month's budget is going.
-public struct BudgetReport: Hashable, Sendable {
-    public enum Level: Sendable { case onTrack, watch, highAlert }
+public struct BudgetReport: Hashable, Codable, Sendable {
+    public enum Level: String, Codable, Sendable { case onTrack, watch, highAlert }
 
     public let budget: Money
     public let spent: Money
@@ -74,6 +74,11 @@ public struct BudgetPlan: Equatable, Sendable {
     public func amount(_ categoryID: UUID? = nil, in month: Month) -> Money? {
         steps[categoryID]?.last { $0.from <= month }.flatMap { $0.amount > .zero ? $0.amount : nil }
     }
+
+    /// How the monthly total is going, with this much spent. Nil when the month has none.
+    func report(spent: Money, in ledger: Ledger, today: Day) -> BudgetReport? {
+        amount(in: today.inMonth).flatMap { BudgetReport(budget: $0, spent: spent, stillDue: ledger.stillDue(after: today), today: today) }
+    }
 }
 
 /// How the month of `today` is going, in total and for every expense category.
@@ -110,9 +115,7 @@ public struct BudgetOverview: Hashable, Sendable {
         lines = categories.main(.expense).map { main in
             line(main, inside: categories.subcategories(of: main.id).map { line($0, inside: []) })
         }
-        total = plan.amount(in: month).flatMap {
-            BudgetReport(budget: $0, spent: spending.total, stillDue: ledger.stillDue(after: today), today: today)
-        }
+        total = plan.report(spent: spending.total, in: ledger, today: today)
         withoutCategory = spending.total - lines.map(\.spent).sum()
     }
 

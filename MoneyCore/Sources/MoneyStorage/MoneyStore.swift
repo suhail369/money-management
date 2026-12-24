@@ -335,6 +335,14 @@ public final class MoneyStore {
 
     public func unstar(_ id: UUID) throws { try send(.starRemoved(id)) }
 
+    // MARK: Widgets
+
+    /// What the widgets show from today on. Worked out away from the screen, because each day looks at every entry.
+    public func glances(days: Int) async -> [Glance] {
+        let state = state, today = today
+        return await Task.detached { state.glances(from: today, days: days) }.value
+    }
+
     // MARK: Import
 
     public var importedCount: Int { state.importedIDs.count }

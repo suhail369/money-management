@@ -32,6 +32,8 @@ struct TickBar: View {
     /// 0 to 1. Larger values fill the bar.
     let fraction: Double
     var color: Color = .textPrimary
+    /// The ticks that aren't filled.
+    var empty: Color = .tick
     /// Where today falls, for budgets.
     var marker: Double?
 
@@ -46,7 +48,7 @@ struct TickBar: View {
                 let height = isToday ? size.height : index < filled ? size.height * 0.7 : size.height * 0.45
                 let tick = CGRect(x: CGFloat(index) * step, y: size.height - height, width: 2, height: height)
                 context.fill(Path(roundedRect: tick, cornerRadius: 1),
-                             with: .color(isToday ? .textPrimary : index < filled ? color : .tick))
+                             with: .color(isToday ? .textPrimary : index < filled ? color : empty))
             }
         }
         .frame(height: 20)

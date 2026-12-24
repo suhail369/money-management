@@ -29,6 +29,12 @@ It is a native app written in Swift and SwiftUI, with no third-party code and no
     <td align="center">No-spend streak</td>
     <td align="center">Dark mode</td>
   </tr>
+  <tr>
+    <td colspan="4"><img src="docs/images/widgets.png" width="830" alt="Widgets for the money in bank, card dues and the budget, and one with all three, in light and dark mode"></td>
+  </tr>
+  <tr>
+    <td colspan="4" align="center">Widgets</td>
+  </tr>
 </table>
 
 Every name and amount in these pictures is invented.
@@ -58,6 +64,11 @@ Every name and amount in these pictures is invented.
 - A month summary: what changed since last month, the biggest spends, and where you could save.
 - No-spend streaks with rewards. Only spending you could avoid ends a streak.
 
+**On the Home Screen**
+- Widgets for the money in bank, the card dues and this month's budget, and one with all three.
+- They change as soon as you save an entry, and stay right for a month without opening the app.
+- A tap opens the page behind the figure.
+
 **Your data**
 - Import from the Excel file that Money Manager (by Realbyte) exports.
 - Check a bank or card statement (`.xlsx` or CSV) against your entries, to find what is missing.
@@ -83,6 +94,7 @@ The full rules, with the reasons, are in the [design document](docs/superpowers/
 - Everything stays on the iPhone. The app has no account, no ads, no tracking and no network code.
 - Data leaves the app only when you export it, or when you choose a folder for the daily backup. That folder can be in iCloud Drive.
 - Backup and export files aren't locked, so anyone who has one can read it.
+- Widgets show their amounts on the Home Screen, also while the app's Face ID lock is on. They are hidden while the iPhone itself is locked. The app leaves them only the totals they show.
 - Real financial data never belongs in this repository. Spreadsheets, backups and databases are ignored by git, and all sample data is invented.
 
 ## Build and run
@@ -98,7 +110,9 @@ To look around without adding your own data, open **Settings → Design gallery*
 ### On your own iPhone
 
 1. In Xcode, sign in with your Apple ID under **Settings → Accounts**.
-2. Select the MyMoney target, open **Signing & Capabilities** and choose your team. If Xcode says the bundle identifier is taken, change it to one of your own.
+2. Select the MyMoney target, open **Signing & Capabilities** and choose your team. Do the same for the MyMoneyWidgets target.
+   - If Xcode says a bundle identifier is taken, change it to one of your own. The one of the widgets must start with the one of the app.
+   - If it says the app group is taken, change `group.app.mymoney.MyMoney` in both `.entitlements` files and in [`Glance.swift`](MoneyCore/Sources/MoneyCore/Glance.swift).
 3. Connect the iPhone, then turn on **Developer Mode** on it, under **Settings → Privacy & Security**.
 4. Choose the iPhone in Xcode and press Run.
 5. If the iPhone says "Untrusted Developer", trust your Apple ID there under **Settings → General → VPN & Device Management**, then open the app again.
@@ -124,6 +138,7 @@ SIMULATED_LIVES=2000 SIMULATED_STEPS=300 swift test --package-path MoneyCore --f
 | Folder | What is in it |
 |---|---|
 | [`MyMoney/`](MyMoney) | The app: one folder per screen or feature, and the design system |
+| [`MyMoneyWidgets/`](MyMoneyWidgets) | The Home Screen widgets. They show figures the app leaves for them |
 | [`MoneyCore/Sources/MoneyCore/`](MoneyCore/Sources/MoneyCore) | Money rules, budgets, stats, note suggestions, file reading and export. No screens and no database |
 | [`MoneyCore/Sources/MoneyStorage/`](MoneyCore/Sources/MoneyStorage) | Saving with SwiftData, photos, import, backup and restore |
 | [`MoneyCore/Tests/`](MoneyCore/Tests) | The tests for both |
@@ -147,6 +162,7 @@ The middle step is a plain function. It reads no clock, file or database, so the
 - [Statements, currencies and photos](docs/superpowers/specs/2026-12-23-stage2-extras-design.md)
 - [Month summary](docs/superpowers/specs/2026-12-23-month-summary-design.md)
 - [PDF report](docs/superpowers/specs/2026-12-23-stage3-pdf-report-design.md)
+- [Widgets](docs/superpowers/specs/2026-12-24-widgets-design.md)
 - [iCloud sync](docs/superpowers/specs/2026-12-23-stage3-icloud-design.md), designed but not built
 
 ## Not there yet
