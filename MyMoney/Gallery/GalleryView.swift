@@ -4,10 +4,10 @@ import SwiftUI
 
 /// Shows every part of the design system on sample screens.
 struct GalleryView: View {
-    enum Page: String, CaseIterable { case home = "Home", streak = "Streak", parts = "Parts", entry = "New entry" }
+    enum Page: String, CaseIterable { case entry = "New entry", home = "Home", streak = "Streak", parts = "Parts" }
 
     @State private var store = SampleStore()
-    @State private var page = Page.home
+    @State private var page = Page.entry
     @State private var scheme: ColorScheme?
     @Environment(\.colorScheme) private var systemScheme
 
@@ -25,10 +25,10 @@ struct GalleryView: View {
             .padding(.vertical, 6)
 
             switch page {
+            case .entry: EntryStylePage()
             case .home: SampleHome(store: store) { page = .streak }
             case .streak: SampleStreak(store: store)
             case .parts: PartsPage()
-            case .entry: EntryStylePage()
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
@@ -53,6 +53,8 @@ private struct EntryStylePage: View {
                 }
                 .card()
                 Button("Try it") { router.sheet = .entry(store.ledger.draft(.expense, on: store.today), isNew: true) }.buttonStyle(.pill())
+                Text("The one you choose opens everywhere in the app. What you save with it is a real entry. The other pages here show invented numbers.")
+                    .textStyle(.label).foregroundStyle(Color.textSecondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, Metrics.margin)
             .padding(.vertical, 12)

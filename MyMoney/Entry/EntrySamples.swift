@@ -290,6 +290,13 @@ extension EntryForm {
         }
     }
 
+    /// What is filled in already, such as by Quick add. The other steps are not in view here.
+    private var known: String? {
+        let name = draft.kind == .transfer ? store.ledger.account(draft.toAccountID).map { "To \($0.name)" } : category.map { store.categories.fullName(of: $0) }
+        let parts = [draft.note, name ?? ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
     private var amountStep: some View {
         VStack(spacing: 0) {
             if rule == nil {
@@ -300,7 +307,9 @@ extension EntryForm {
                 Text(isOnEMI ? "Full price" : draft.kind == .expense ? "How much did you spend?" : draft.kind == .transfer ? "How much did you move?" : "How much did you get?")
                     .textStyle(.body).foregroundStyle(Color.textSecondary)
                 BigAmount(calculator: calculator, isActive: true, size: 60)
-                Text(amountDetail ?? " ").textStyle(.label).foregroundStyle(calculator.value == nil ? Color.danger : .accentText).multilineTextAlignment(.center)
+                Text(amountDetail ?? known ?? " ").textStyle(.label)
+                    .foregroundStyle(calculator.value == nil ? Color.danger : amountDetail == nil ? .textSecondary : .accentText)
+                    .multilineTextAlignment(.center).lineLimit(3)
             }
             .padding(.horizontal, Metrics.margin)
             Spacer(minLength: 0)

@@ -45,11 +45,9 @@ struct SettingsView: View {
                 ChoiceRow(title: "\(method.name) lock", detail: locker.lock.isOn ? "On, \(locker.delay.title.lowercased())" : "Off", symbol: method.symbol, color: .iconBlack) {
                     router.path.append(.lock)
                 }
-                #if DEBUG
-                ChoiceRow(title: "Design gallery", detail: "Sample screens with invented numbers", symbol: "paintpalette.fill", color: .iconBlack) {
+                ChoiceRow(title: "Design gallery", detail: "Try other screens for a new entry", symbol: "paintpalette.fill", color: .iconBlack) {
                     router.path.append(.gallery)
                 }
-                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Metrics.margin)

@@ -2,7 +2,7 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// The user's own categories. One with sub-categories opens to show them.
+/// The user's own categories. One with sub-categories opens to show them, and can be chosen itself there.
 struct CategoryPicker: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -27,7 +27,6 @@ struct CategoryPicker: View {
                 FittedScroll(limit: limit, shrinks: shrinks) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 132 : shrinks ? 76 : 88), spacing: 8, alignment: .top)], spacing: 16) {
                         if let opened {
-                            tile(opened, title: "Just \(opened.name)") { onPick(opened.id) }
                             ForEach(store.categories.subcategories(of: opened.id)) { item in tile(item, title: item.name) { onPick(item.id) } }
                         } else {
                             ForEach(store.categories.main(kind)) { item in
@@ -39,7 +38,10 @@ struct CategoryPicker: View {
                     }
                 }
             }
-            if opened == nil {
+            if let opened {
+                // The main category itself, in the place of the button that leads on.
+                Button { onPick(opened.id) } label: { Text("Use \(opened.name)").lineLimit(1) }.buttonStyle(.pill())
+            } else {
                 Button("No category") { onPick(nil) }
                     .textStyle(.label).fontWeight(.medium).foregroundStyle(Color.textSecondary).frame(maxWidth: .infinity, minHeight: 44)
             }

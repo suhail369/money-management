@@ -93,7 +93,7 @@ You need a Mac with Xcode. The app is built with Xcode 27.3 and Swift 6, and old
 2. Open `MyMoney.xcodeproj` in Xcode.
 3. Choose the **MyMoney** scheme and an iPhone simulator, then press Run.
 
-To look around without adding your own data, open **Settings → Design gallery** in the app. It is there only when the app is run from Xcode. It shows sample screens with invented numbers.
+To look around without adding your own data, open **Settings → Design gallery** in the app. It shows sample screens with invented numbers. Its first page is different: there you choose which screen opens for a new entry, and what you save with it is a real entry.
 
 ### On your own iPhone
 
