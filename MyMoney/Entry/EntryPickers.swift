@@ -14,6 +14,7 @@ struct CategoryPicker: View {
     /// Nil means without a category.
     /// Leaves room for what is above it, and scrolls sooner.
     var shrinks = false
+    var limit: CGFloat = 420
     let onPick: (UUID?) -> Void
     let onCreate: (MoneyCategory) -> Void
 
@@ -23,7 +24,7 @@ struct CategoryPicker: View {
             if store.categories.all.isEmpty {
                 empty
             } else {
-                FittedScroll(shrinks: shrinks) {
+                FittedScroll(limit: limit, shrinks: shrinks) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 132 : shrinks ? 76 : 88), spacing: 8, alignment: .top)], spacing: 16) {
                         if let opened {
                             tile(opened, title: "Just \(opened.name)") { onPick(opened.id) }
@@ -115,6 +116,7 @@ struct AccountPicker: View {
     var only: Set<UUID>?
     /// Leaves room for what is above it, and scrolls sooner.
     var shrinks = false
+    var limit: CGFloat = 420
     let onPick: (UUID) -> Void
 
     var body: some View {
@@ -125,7 +127,7 @@ struct AccountPicker: View {
             if accounts.isEmpty {
                 Text("A transfer needs a second account. Add one in Settings, Accounts and cards.").textStyle(.body).foregroundStyle(Color.textSecondary)
             }
-            FittedScroll(shrinks: shrinks) {
+            FittedScroll(limit: limit, shrinks: shrinks) {
                 VStack(spacing: 0) {
                     ForEach(accounts) { account in
                         ChoiceRow(title: account.name, detail: detail(account), symbol: account.group.symbol, color: account.group.color,

@@ -6,49 +6,53 @@ import SwiftUI
 /// Adds or changes an expense, income, transfer, refund or something bought on EMI.
 struct EntryForm: View {
     /// The line that is being filled in, with its keypad or choices at the bottom.
-    private enum Row { case amount, category, from, to, note }
-    private struct Room: Hashable { let row: Row?, height: CGFloat }
-    private enum Picker { case day, photos }
-    private enum Extra: String, Identifiable { case details, fee, emi, repeats, currency; var id: Self { self } }
+    enum Row { case amount, category, from, to, note }
+    struct Room: Hashable { let row: Row?, height: CGFloat }
+    enum Picker { case day, photos, more }
+    enum Extra: String, Identifiable { case details, fee, emi, repeats, currency; var id: Self { self } }
 
-    @Environment(MoneyStore.self) private var store
-    @Environment(Router.self) private var router
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(MoneyStore.self) var store
+    @Environment(Router.self) var router
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.dynamicTypeSize) var typeSize
 
     let isNew: Bool
     /// Set when it changes what a repeating entry adds from now on.
-    private var rule: RepeatRule?
+    var rule: RepeatRule?
     /// The account whose statement the entry comes from.
-    private var statementID: UUID?
+    var statementID: UUID?
     /// The row it comes from, and those that can follow.
-    @State private var row: Statement.Row?
-    @State private var waiting: [Statement.Row] = []
-    private let original: EntryDraft
-    @State private var draft: EntryDraft
-    @State private var calculator: Calculator
+    @State var row: Statement.Row?
+    @State var waiting: [Statement.Row] = []
+    let original: EntryDraft
+    @State var draft: EntryDraft
+    @State var calculator: Calculator
     /// The amount as Copy or Quick add filled it in. Anything else was typed by the user.
-    @State private var filledIn: Calculator?
-    @State private var picksFromBefore = false
-    @State private var choseAccount: Bool
+    @State var filledIn: Calculator?
+    @State var picksFromBefore = false
+    @State var choseAccount: Bool
     /// The user chose to save without a category.
-    @State private var skipsCategory: Bool
-    @State private var openedCategory: MoneyCategory?
-    @State private var active: Row?
-    @State private var picker: Picker?
-    @State private var extra: Extra?
-    @State private var usesCamera = false
-    @State private var choosesPhotos = false
-    @State private var chosenPhotos: [PhotosPickerItem] = []
+    @State var skipsCategory: Bool
+    @State var openedCategory: MoneyCategory?
+    @State var active: Row?
+    @State var picker: Picker?
+    @State var extra: Extra?
+    @State var usesCamera = false
+    @State var choosesPhotos = false
+    @State var chosenPhotos: [PhotosPickerItem] = []
     /// Photos that are still being made ready.
-    @State private var photosToCome = 0
-    @State private var newCategory: MoneyCategory?
-    @State private var newCategoryID: UUID?
-    @State private var notes = NoteIndex(uses: [])
-    @State private var problem: String?
+    @State var photosToCome = 0
+    @State var newCategory: MoneyCategory?
+    @State var newCategoryID: UUID?
+    @State var notes = NoteIndex(uses: [])
+    @State var problem: String?
     /// Of what scrolls.
-    @State private var height: CGFloat = 0
-    @FocusState private var editsNote: Bool
+    @State var height: CGFloat = 0
+    @FocusState var editsNote: Bool
+    /// Which of the entry screens shows, while the user decides.
+    @AppStorage("entryStyle") var style = EntryStyle.current
+    /// Step by step: a line of the summary is being changed, so going back leads there.
+    @State var isFixing = false
 
     init(_ draft: EntryDraft, isNew: Bool) {
         self.isNew = isNew
@@ -81,60 +85,29 @@ struct EntryForm: View {
         _active = State(initialValue: nil)
     }
 
-    private var current: EntryDraft {
+    var current: EntryDraft {
         var current = draft
         current.amount = calculator.value ?? .zero
         return current
     }
-    private var entry: LedgerEntry? { try? store.entry(from: current) }
-    private var isOnEMI: Bool { draft.emi != nil }
+    var entry: LedgerEntry? { try? store.entry(from: current) }
+    var isOnEMI: Bool { draft.emi != nil }
     /// Something on EMI, transfers and what repeats are always in rupees.
-    private var takesCurrency: Bool {
+    var takesCurrency: Bool {
         rule == nil && draft.kind != .transfer && !isOnEMI && (isNew || store.ledger.entries.first { $0.id == draft.id }?.isInstalment != true)
     }
-    private var isOnCard: Bool { store.ledger.account(draft.accountID)?.group == .creditCard }
-    private var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
+    var isOnCard: Bool { store.ledger.account(draft.accountID)?.group == .creditCard }
+    var category: MoneyCategory? { draft.categoryID.flatMap { store.categories[$0] } }
 
-    private var title: String { rule != nil ? "Edit repeat" : "\(isNew ? "New" : "Edit") \(isOnEMI ? "EMI purchase" : "entry")" }
+    var title: String { rule != nil ? "Edit repeat" : "\(isNew ? "New" : "Edit") \(isOnEMI ? "EMI purchase" : "entry")" }
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: title, extra: isNew && !isOnEMI && row == nil ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
-            ScrollViewReader { reader in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        if rule == nil {
-                            KindTabs(kinds: [.income, .expense, .transfer, .refund].filter { row?.kinds.contains($0) ?? true },
-                                     selection: Binding { draft.kind } set: { change(to: $0) }).padding(.bottom, 8)
-                        }
-                        if let row, !row.text.isEmpty {
-                            Text(row.text).textStyle(.label).foregroundStyle(Color.textPrimary).lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
-                                .accessibilityLabel("On the statement: \(row.text)")
-                        }
-                        rows
-                        // Tall enough to let the note move to the top, so there is room for them above the keyboard.
-                        if editsNote { suggestions.frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading) } else { more }
-                    }
-                    .padding(.horizontal, Metrics.margin)
-                    .padding(.top, 4)
-                    .padding(.bottom, 16)
-                    .id(Edge.top)
-                }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .task(id: Room(row: active, height: height)) {
-                    // Starts again until the keypad, choices or keyboard have come up.
-                    guard let active, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
-                    withAnimation {
-                        // The amount is near the top, so the whole beginning fits.
-                        if active == .amount, !typeSize.isAccessibilitySize { reader.scrollTo(Edge.top, anchor: .top) }
-                        else { reader.scrollTo(active, anchor: active == .note ? .top : nil) }
-                    }
-                }
+            switch style {
+            case .current: linesLayout
+            case .simple: simpleLayout
+            case .steps: stepsLayout
             }
-            if !editsNote { bottom }
         }
         .animation(.snappy(duration: 0.25), value: active)
         .floatingSheet(isPresented: Binding { picker != nil } set: { if !$0 { picker = nil } }) { pickerContent }
@@ -183,10 +156,53 @@ struct EntryForm: View {
         .onChange(of: draft.toAccountID) { resetTicks() }
     }
 
+    // MARK: The current layout
+
+    var linesLayout: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: title, extra: isNew && !isOnEMI && row == nil ? ("star", "Quick add", { editsNote = false; picksFromBefore = true }) : nil)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if rule == nil {
+                            KindTabs(kinds: [.income, .expense, .transfer, .refund].filter { row?.kinds.contains($0) ?? true },
+                                     selection: Binding { draft.kind } set: { change(to: $0) }).padding(.bottom, 8)
+                        }
+                        if let row, !row.text.isEmpty {
+                            Text(row.text).textStyle(.label).foregroundStyle(Color.textPrimary).lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                                .accessibilityLabel("On the statement: \(row.text)")
+                        }
+                        rows
+                        // Tall enough to let the note move to the top, so there is room for them above the keyboard.
+                        if editsNote { suggestions.frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading) } else { more }
+                    }
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+                    .id(Edge.top)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .task(id: Room(row: active, height: height)) {
+                    // Starts again until the keypad, choices or keyboard have come up.
+                    guard let active, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+                    withAnimation {
+                        // The amount is near the top, so the whole beginning fits.
+                        if active == .amount, !typeSize.isAccessibilitySize { reader.scrollTo(Edge.top, anchor: .top) }
+                        else { reader.scrollTo(active, anchor: active == .note ? .top : nil) }
+                    }
+                }
+            }
+            if !editsNote { bottom }
+        }
+    }
+
     // MARK: Amount
 
     /// The result of a sum, and what was paid in another currency.
-    private var amountDetail: String? {
+    var amountDetail: String? {
         guard calculator.value != nil else { return "Can't divide by zero" }
         let sum = calculator.hasOperator ? "= \(current.amount.formatted())" : nil
         let paid = takesCurrency && current.amount > .zero ? draft.original?.text(for: current.amount) : nil
@@ -195,14 +211,14 @@ struct EntryForm: View {
     }
 
     /// The day of the next one if it repeats like this.
-    private func next(_ terms: RepeatTerms) -> Day {
+    func next(_ terms: RepeatTerms) -> Day {
         rule.map { $0.changed(to: $0.entry, terms, today: store.today).next } ?? terms.first(after: draft.day, today: store.today)
     }
 
-    private var repeatDetail: String? { draft.repeats.map { "Next one: \(next($0).title(today: store.today))" } }
+    var repeatDetail: String? { draft.repeats.map { "Next one: \(next($0).title(today: store.today))" } }
 
     /// What the entry does to the account on this side, or what that has now.
-    private func accountDetail(_ side: LedgerEntry.Side) -> String? {
+    func accountDetail(_ side: LedgerEntry.Side) -> String? {
         guard rule == nil, let account = store.ledger.account(side == .from ? draft.accountID : draft.toAccountID), let text = figure(side, of: account) else { return nil }
         // Its name is on the line already. A shared limit has another one, which stays.
         guard text.hasPrefix("\(account.name) ") else { return text }
@@ -210,14 +226,14 @@ struct EntryForm: View {
         return rest.prefix(1).uppercased() + rest.dropFirst()
     }
 
-    private func figure(_ side: LedgerEntry.Side, of account: Account) -> String? {
+    func figure(_ side: LedgerEntry.Side, of account: Account) -> String? {
         if side == .from, let terms = draft.emi, terms.count > 0, current.amount > .zero {
             do { return store.outcomeText(of: try store.plan(from: current)) } catch { return error.localizedDescription }
         }
         return entry.map { store.outcomeText(of: $0, side) } ?? store.figureText(for: account)
     }
 
-    private func change(to kind: EntryKind) {
+    func change(to kind: EntryKind) {
         draft.kind = kind
         if category?.kind != kind.categoryKind { draft.categoryID = nil }
         skipsCategory = false
@@ -236,7 +252,7 @@ struct EntryForm: View {
     }
 
     /// Everything but the day, and an amount or repeat the user chose already.
-    private func fill(from entry: EntryTemplate) {
+    func fill(from entry: EntryTemplate) {
         let hasTyped = !calculator.isEmpty && calculator != filledIn
         var next = store.ledger.draft(entry, on: draft.day, categories: store.categories)
         next.repeats = next.kind == .refund ? nil : draft.repeats
@@ -250,7 +266,7 @@ struct EntryForm: View {
     }
 
     /// An answer belongs to one account and day. Going back to the saved ones brings the saved answer back.
-    private func resetTicks() {
+    func resetTicks() {
         let isSameDay = draft.day == original.day
         draft.isInFromFigure = isSameDay && draft.accountID == original.accountID && original.isInFromFigure
         draft.isInToFigure = isSameDay && draft.toAccountID == original.toAccountID && original.isInToFigure
@@ -258,7 +274,7 @@ struct EntryForm: View {
 
     // MARK: Lines
 
-    @ViewBuilder private var rows: some View {
+    @ViewBuilder var rows: some View {
         dateRow
         FormLine(label: isOnEMI ? "Full price" : "Amount", spoken: calculator.isEmpty ? "not entered" : current.amount.formatted(), isActive: active == .amount,
                  detail: amountDetail, isProblem: calculator.value == nil, action: { open(.amount) }) {
@@ -285,7 +301,7 @@ struct EntryForm: View {
         noteRow
     }
 
-    @ViewBuilder private var dateRow: some View {
+    @ViewBuilder var dateRow: some View {
         if rule != nil {
             FormLine(label: "Repeats", spoken: draft.repeats?.frequency.title ?? "", detail: repeatDetail.map { "\($0)\nEarlier ones stay as they are" }, action: { extra = .repeats }) {
                 LineValue(text: draft.repeats?.frequency.title, hint: "Choose")
@@ -304,7 +320,7 @@ struct EntryForm: View {
         }
     }
 
-    private func accountRow(_ label: String, _ side: LedgerEntry.Side, _ id: UUID?) -> some View {
+    func accountRow(_ label: String, _ side: LedgerEntry.Side, _ id: UUID?) -> some View {
         let row = side == .from ? Row.from : .to, name = store.ledger.account(id)?.name, months = draft.emi?.count ?? 0
         return FormLine(label: label, spoken: name ?? "not chosen", isActive: active == row, detail: accountDetail(side), action: { open(row) }) {
             LineValue(text: name, hint: "Choose")
@@ -317,7 +333,7 @@ struct EntryForm: View {
         .id(row)
     }
 
-    private var noteRow: some View {
+    var noteRow: some View {
         FormLine(label: "Note", isActive: editsNote, isLast: true) {
             TextField("Note", text: $draft.note, prompt: Text("What was it for?").foregroundStyle(Color.textLargeMuted))
                 .fontWeight(.medium)
@@ -340,7 +356,7 @@ struct EntryForm: View {
     }
 
     /// What most entries don't need.
-    @ViewBuilder private var more: some View {
+    @ViewBuilder var more: some View {
         Rectangle().fill(Color.track).frame(height: 8).padding(.horizontal, -Metrics.margin).padding(.vertical, 12)
         FormLine(label: "Description", spoken: draft.details, isLast: true, action: { extra = .details }) {
             LineValue(text: draft.details.isEmpty ? nil : draft.details, hint: "Anything more")
@@ -357,17 +373,17 @@ struct EntryForm: View {
         }
     }
 
-    private var asksIfIncluded: Bool {
+    var asksIfIncluded: Bool {
         rule == nil && [draft.accountID, draft.kind == .transfer ? draft.toAccountID : nil].compactMap(\.self).contains { store.asksIfIncluded(accountID: $0, day: draft.day) }
     }
 
-    private func open(_ row: Row) {
+    func open(_ row: Row) {
         editsNote = false
         active = row
     }
 
     /// The next line that needs something, or nil when all have it.
-    private var nextRow: Row? {
+    var nextRow: Row? {
         if current.amount <= .zero { return .amount }
         if draft.kind != .transfer, draft.categoryID == nil, !skipsCategory { return .category }
         if draft.accountID == nil { return .from }
@@ -377,7 +393,7 @@ struct EntryForm: View {
     // MARK: Keypad and choices
 
     /// Belongs to the line that is being filled in. Without one there are only the buttons to save.
-    private var bottom: some View {
+    var bottom: some View {
         // Not higher than this, so the lines down to the note stay in view above it. Large text makes the form scroll anyway.
         AtMost(height: typeSize.isAccessibilitySize ? .infinity : 328) {
             VStack(spacing: 0) { bottomContent }
@@ -386,7 +402,7 @@ struct EntryForm: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.cardBorder).frame(height: 1) }
     }
 
-    @ViewBuilder private var bottomContent: some View {
+    @ViewBuilder var bottomContent: some View {
         switch active {
         case .category:
             choices {
@@ -418,7 +434,7 @@ struct EntryForm: View {
         }
     }
 
-    private func choices(@ViewBuilder _ content: () -> some View) -> some View {
+    func choices(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .padding(.horizontal, Metrics.margin)
             .padding(.top, 12)
@@ -434,19 +450,20 @@ struct EntryForm: View {
             }
     }
 
-    @ViewBuilder private var pickerContent: some View {
+    @ViewBuilder var pickerContent: some View {
         switch picker {
         case .day: DayPicker(day: draft.day) { draft.day = $0; picker = nil }
         case .photos:
             PhotoChoices(photoIDs: draft.photoIDs, onCamera: openCamera, onLibrary: { (picker, choosesPhotos) = (nil, true) }) { id in
                 draft.photoIDs.removeAll { $0 == id }
             }
+        case .more: moreChoices
         case nil: EmptyView()
         }
     }
 
     /// A category made from here is chosen right away.
-    private func pickNewCategory() {
+    func pickNewCategory() {
         guard let id = newCategoryID else { return }
         newCategoryID = nil
         if store.categories[id]?.kind == draft.kind.categoryKind {
@@ -459,12 +476,12 @@ struct EntryForm: View {
 
     // MARK: Photos
 
-    private func openCamera() {
+    func openCamera() {
         picker = nil
         if Camera.isAllowed { usesCamera = true } else { router.say("Allow the camera in the Settings app, under MyMoney", isProblem: true) }
     }
 
-    private func addChosenPhotos() {
+    func addChosenPhotos() {
         guard !chosenPhotos.isEmpty else { return }
         let chosen = chosenPhotos
         chosenPhotos = []
@@ -478,7 +495,7 @@ struct EntryForm: View {
         }
     }
 
-    private func add(_ files: [Data], of count: Int = 1) async {
+    func add(_ files: [Data], of count: Int = 1) async {
         let entryID = draft.id
         photosToCome += count
         let ids = await store.addPhotos(files)
@@ -492,7 +509,7 @@ struct EntryForm: View {
     // MARK: Note
 
     /// Fills the note only, never the category, account or amount.
-    private var suggestions: some View {
+    var suggestions: some View {
         let found = notes.suggestions(for: draft.note)
         return VStack(alignment: .leading, spacing: 4) {
             if !found.isEmpty {
@@ -506,7 +523,7 @@ struct EntryForm: View {
     // MARK: Saving
 
     /// The next thing to fill in, or nil when the entry can be saved.
-    private var missing: (title: String, fix: (() -> Void)?)? {
+    var missing: (title: String, fix: (() -> Void)?)? {
         if photosToCome > 0 { return ("Adding the photo…", nil) }
         if current.amount <= .zero { return (isOnEMI ? "Enter the full price" : "Enter an amount", active == .amount ? nil : { open(.amount) }) }
         switch nextRow {
@@ -520,7 +537,7 @@ struct EntryForm: View {
         return active == .amount && asksIfIncluded ? ("Next", { active = nil }) : nil
     }
 
-    @ViewBuilder private var saveButtons: some View {
+    @ViewBuilder var saveButtons: some View {
         if let missing {
             SaveButton(title: missing.title, isEnabled: missing.fix != nil, problem: $problem) { missing.fix?() }
         } else {
@@ -532,13 +549,13 @@ struct EntryForm: View {
     }
 
     /// Saves and goes on with the next one, here without closing the form.
-    private var another: (title: String, action: () throws -> Void)? {
+    var another: (title: String, action: () throws -> Void)? {
         guard isNew else { return nil }
         guard row != nil else { return ("Save, add more", { try save(); startAgain() }) }
         return waiting.isEmpty ? nil : ("Save, next", { try save(); goOn() })
     }
 
-    private func save() throws {
+    func save() throws {
         if let rule {
             let undo = store.undo(ofRepeat: rule.id)
             try store.save(store.repeatRule(from: current))
@@ -549,7 +566,7 @@ struct EntryForm: View {
         router.say(isNew ? "\(current.amount.formatted()) saved" : "Changed") { [store, router] in router.attempt { try store.send(undo) } }
     }
 
-    private func goOn() {
+    func goOn() {
         guard let statementID, !waiting.isEmpty else { return }
         let next = waiting.removeFirst()
         let nextDraft = store.ledger.draft(next, as: store.ledger.kind(of: next, accountID: statementID), accountID: statementID)
@@ -557,10 +574,10 @@ struct EntryForm: View {
     }
 
     /// The same kind, account and day, because several spends are often added in one go.
-    private func startAgain() {
+    func startAgain() {
         var next = EntryDraft(kind: draft.kind, day: draft.day)
         (next.accountID, next.toAccountID, next.emi) = (draft.accountID, draft.toAccountID, isOnEMI ? EMITerms() : nil)
-        (draft, calculator, filledIn, skipsCategory, active) = (next, Calculator(), nil, false, .amount)
+        (draft, calculator, filledIn, skipsCategory, active, isFixing) = (next, Calculator(), nil, false, .amount, false)
     }
 }
 

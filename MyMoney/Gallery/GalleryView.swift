@@ -1,9 +1,10 @@
 import MoneyCore
+import MoneyStorage
 import SwiftUI
 
 /// Shows every part of the design system on sample screens.
 struct GalleryView: View {
-    enum Page: String, CaseIterable { case home = "Home", streak = "Streak", parts = "Parts" }
+    enum Page: String, CaseIterable { case home = "Home", streak = "Streak", parts = "Parts", entry = "New entry" }
 
     @State private var store = SampleStore()
     @State private var page = Page.home
@@ -27,10 +28,35 @@ struct GalleryView: View {
             case .home: SampleHome(store: store) { page = .streak }
             case .streak: SampleStreak(store: store)
             case .parts: PartsPage()
+            case .entry: EntryStylePage()
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
         .preferredColorScheme(scheme)
+    }
+}
+
+/// Lets the user try the entry screens. The chosen one opens everywhere in the app.
+private struct EntryStylePage: View {
+    @Environment(MoneyStore.self) private var store
+    @Environment(Router.self) private var router
+    @AppStorage("entryStyle") private var style = EntryStyle.current
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 0) {
+                    ForEach(EntryStyle.allCases, id: \.self) { item in
+                        ChoiceRow(title: item.title, detail: item.detail, symbol: item == .steps ? "square.stack" : item == .simple ? "circle" : "list.bullet",
+                                  color: .accent, isSelected: item == style) { style = item }
+                    }
+                }
+                .card()
+                Button("Try it") { router.sheet = .entry(store.ledger.draft(.expense, on: store.today), isNew: true) }.buttonStyle(.pill())
+            }
+            .padding(.horizontal, Metrics.margin)
+            .padding(.vertical, 12)
+        }
     }
 }
 
