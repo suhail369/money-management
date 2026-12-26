@@ -64,6 +64,9 @@ struct RootView: View {
         .floatingSheet(isPresented: Binding { router.openedRepeat != nil } set: { if !$0 { router.openedRepeat = nil } }) {
             if let rule = router.openedRepeat { RepeatDetail(rule: rule) }
         }
+        .floatingSheet(isPresented: Binding { router.openedPast != nil } set: { if !$0 { router.openedPast = nil } }) {
+            if let past = router.openedPast { PastSubscriptionDetail(past: past) }
+        }
         .floatingSheet(isPresented: Binding { router.found != nil } set: { if !$0 { router.found = nil } }) {
             if let found = router.found { RestoreSheet(restorer: found) }
         }
@@ -83,6 +86,7 @@ struct RootView: View {
                 case .repeatEntry(let entry): RepeatEntryForm(entry: entry)
                 case .changeRepeat(let rule): EntryForm(changing: rule, in: store.ledger)
                 case .subscription(let draft): SubscriptionForm(draft)
+                case .pastSubscription(let past, let isNew): PastSubscriptionForm(past, isNew: isNew)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
                 case .report(let period): ReportView(period: period)
                 }
@@ -173,7 +177,7 @@ struct RootView: View {
 
     /// Closes what is over the page and holds nothing typed.
     private func uncover() {
-        (router.opened, router.openedRepeat, router.found, choosesAdd) = (nil, nil, nil, false)
+        (router.opened, router.openedRepeat, router.openedPast, router.found, choosesAdd) = (nil, nil, nil, nil, false)
         (router.photos, celebrates) = (nil, nil)
     }
 
@@ -214,7 +218,7 @@ struct RootView: View {
 
     /// A reward to celebrate, once nothing covers the screen.
     private var dueReward: Int? {
-        router.sheet == nil && router.opened == nil && router.openedRepeat == nil && router.found == nil && !choosesAdd && !locker.lock.isLocked ? store.newReward : nil
+        router.sheet == nil && router.opened == nil && router.openedRepeat == nil && router.openedPast == nil && router.found == nil && !choosesAdd && !locker.lock.isLocked ? store.newReward : nil
     }
 
     /// A week, a month and a year fill the screen. The smaller rewards only get a message.

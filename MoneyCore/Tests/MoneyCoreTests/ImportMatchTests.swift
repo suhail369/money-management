@@ -45,7 +45,7 @@ private struct App {
     @Test(arguments: [
         ("Blue Bank", .bank), ("Salary Account", .bank), ("Cash", .cash), ("Petty cash box", .cash), ("Blue Bank CC", .creditCard), ("Blue Card CC", .creditCard),
         ("Travel Mastercard", .creditCard), ("Green Bank Rupay Card", .creditCard), ("Gold AmEx", .creditCard), ("Blue Debit Card", .debitCard),
-        ("Paytm", .prepaid), ("My wallet", .prepaid), ("Mutual fund", .investment), ("Car loan", .loan), ("Accord", .bank), ("Successor Bank", .bank),
+        ("Paytm", .prepaid), ("GPay", .prepaid), ("Google Pay", .prepaid), ("PhonePe", .prepaid), ("Amazon Pay", .prepaid), ("Pay Roll Bank", .bank), ("My wallet", .prepaid), ("Mutual fund", .investment), ("Car loan", .loan), ("Accord", .bank), ("Successor Bank", .bank),
     ] as [(String, AccountGroup)])
     func theTypeIsGuessedFromTheName(name: String, group: AccountGroup) {
         #expect(AccountGroup.guess(from: name) == group)

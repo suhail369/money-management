@@ -59,7 +59,8 @@ Every name and amount in these pictures is invented.
 
 **Subscriptions and EMIs**
 - Every subscription on one screen: when it started, the next payment, the discount, the price after it and the renewal date.
-- One that renews within a week turns red, and a reminder comes in time to cancel it.
+- One that renews within a week turns red, and a reminder comes in time to cancel it. Also when a free trial ends.
+- The ones you cancelled stay in a history, with their dates, prices and sign-up email. Start one again with a tap.
 - Every EMI on one screen, with what goes out each month and what is still to pay.
 
 **Seeing where the money goes**
@@ -169,6 +170,7 @@ The middle step is a plain function. It reads no clock, file or database, so the
 - [PDF report](docs/superpowers/specs/2026-12-23-stage3-pdf-report-design.md)
 - [Widgets](docs/superpowers/specs/2026-12-24-widgets-design.md)
 - [Subscriptions and EMIs](docs/superpowers/specs/2026-12-26-subscriptions-design.md)
+- [Past subscriptions, sign-up email and UPI wallets](docs/superpowers/specs/2026-12-26-subscription-history-design.md)
 - [iCloud sync](docs/superpowers/specs/2026-12-23-stage3-icloud-design.md), designed but not built
 
 ## Not there yet

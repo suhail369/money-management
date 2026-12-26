@@ -6,9 +6,6 @@ import SwiftUI
 struct SubscriptionForm: View {
     private enum Choice { case account, category }
 
-    /// More often than weekly is no subscription. One that is there keeps what it has.
-    private static let usual: [Frequency] = [.weekly, .twoWeekly, .fourWeekly, .monthly, .monthEnd, .twoMonthly, .threeMonthly, .fourMonthly, .sixMonthly, .yearly]
-
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -17,11 +14,12 @@ struct SubscriptionForm: View {
     @State private var openedCategory: MoneyCategory?
     @State private var newCategory: MoneyCategory?
     @State private var newCategoryID: UUID?
+    /// One that is there keeps what it has.
     private let frequencies: [Frequency]
 
     init(_ draft: SubscriptionDraft) {
         _draft = State(initialValue: draft)
-        frequencies = Frequency.allCases.filter { Self.usual.contains($0) || $0 == draft.frequency }
+        frequencies = Frequency.allCases.filter { Frequency.ofSubscriptions.contains($0) || $0 == draft.frequency }
     }
 
     /// Nil for a new one.
@@ -32,32 +30,33 @@ struct SubscriptionForm: View {
             FormField(label: "Name") {
                 TextField("", text: $draft.name, prompt: Text("Such as Music or Gym").foregroundStyle(Color.textSecondary)).submitLabel(.done).accessibilityLabel("Name")
             }
-            MoneyField(label: "Price now", hint: "What each payment costs today, with any discount.", amount: $draft.price)
-            box {
+            MoneyField(label: "Price now", hint: "What each payment costs today, with any discount. 0 while it is free.", amount: $draft.price)
+            FormBox {
                 MenuRow(title: "How often", options: frequencies, selection: $draft.frequency, name: \.title)
                 DashedLine()
-                date("Started", since, in: ...store.today.date())
+                DateLine(title: "Started", date: since, range: .distantPast ... store.today.date())
                 DashedLine()
-                date("Next payment", next, in: draft.earliestNext(today: store.today).date()...)
+                DateLine(title: "Next payment", date: next, range: draft.earliestNext(today: store.today).date() ... .distantFuture)
             }
             VStack(alignment: .leading, spacing: 10) {
-                box {
-                    Toggle(isOn: $draft.hasDiscount.animation(.snappy)) { Text("I have a discount").textStyle(.row).foregroundStyle(Color.textPrimary) }
+                FormBox {
+                    Toggle(isOn: $draft.hasDiscount.animation(.snappy)) { Text("Discount or free time").textStyle(.row).foregroundStyle(Color.textPrimary) }
                         .tint(.accent).padding(.vertical, 4).frame(minHeight: 48)
                     if draft.hasDiscount {
                         DashedLine()
-                        date("Full price starts", fullPriceFrom, in: min(draft.fullPriceDay(today: store.today), store.today.adding(days: 1)).date()...)
+                        DateLine(title: "Full price starts", date: fullPriceFrom, range: min(draft.fullPriceDay(today: store.today), store.today.adding(days: 1)).date() ... .distantFuture)
                     }
                 }
                 if draft.hasDiscount {
                     MoneyField(label: "Price after the discount", hint: discountHint, amount: $draft.fullPrice)
                 }
             }
-            box {
+            FormBox {
                 pick("Paid from", store.ledger.account(draft.accountID)?.name ?? "Choose") { choose(.account) }
                 DashedLine()
                 pick("Category", category) { choose(.category) }
             }
+            SignUpFields(email: $draft.email, notes: $draft.notes)
             Text(explanation).textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
             if let old, old.subscription != nil {
                 Button("Not a subscription") { keepAsRepeat(old) }.buttonStyle(.pill(.secondary))
@@ -104,39 +103,12 @@ struct SubscriptionForm: View {
         Binding { draft.fullPriceDay(today: store.today).date() } set: { draft.fullPriceFrom = Day($0) }
     }
 
-    // MARK: Lines
-
-    private func box(@ViewBuilder content: () -> some View) -> some View {
-        VStack(spacing: 0, content: content).padding(.vertical, 4).padding(.horizontal, 14).card(padding: 0)
-    }
-
-    private func date(_ title: String, _ day: Binding<Date>, in range: ClosedRange<Date>) -> some View {
-        dateLine(title) { DatePicker(title, selection: day, in: range, displayedComponents: .date).labelsHidden() }
-    }
-
-    private func date(_ title: String, _ day: Binding<Date>, in range: PartialRangeFrom<Date>) -> some View {
-        dateLine(title) { DatePicker(title, selection: day, in: range, displayedComponents: .date).labelsHidden() }
-    }
-
-    private func date(_ title: String, _ day: Binding<Date>, in range: PartialRangeThrough<Date>) -> some View {
-        dateLine(title) { DatePicker(title, selection: day, in: range, displayedComponents: .date).labelsHidden() }
-    }
-
-    private func dateLine(_ title: String, @ViewBuilder picker: () -> some View) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { heading(title); Spacer(minLength: 0); picker() }
-            VStack(alignment: .leading, spacing: 2) { heading(title); picker() }.frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 4)
-        .frame(minHeight: 48)
-    }
-
-    private func heading(_ title: String) -> some View { Text(title).textStyle(.row).foregroundStyle(Color.textPrimary) }
+    // MARK: Choosing
 
     private func pick(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                heading(title)
+                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary)
                 Spacer(minLength: 8)
                 Text(value).textStyle(.row).foregroundStyle(Color.accentText).multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.textLargeMuted).accessibilityHidden(true)
@@ -147,8 +119,6 @@ struct SubscriptionForm: View {
         }
         .buttonStyle(.plain)
     }
-
-    // MARK: Choosing
 
     /// The keyboard goes first, or else it stays over half of the choices.
     private func choose(_ new: Choice) {

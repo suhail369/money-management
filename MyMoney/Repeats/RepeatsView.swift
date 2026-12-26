@@ -106,7 +106,7 @@ struct RepeatDetail: View {
         let entry = rule.entry, isSubscription = rule.subscription != nil
         VStack(alignment: .leading, spacing: 14) {
             Text(store.title(of: entry)).textStyle(.title).foregroundStyle(Color.textPrimary).padding(.trailing, 40).accessibilityAddTraits(.isHeader)
-            AmountText(amount: rule.currentAmount)
+            PriceText(price: rule.currentAmount)
             if !store.ledger.renewingSoon(within: reminders.settings.renewalDaysBefore, on: store.today).filter({ $0.id == rule.id }).isEmpty { RenewalAlert(rule: rule) }
             VStack(spacing: 8) {
                 DetailLine(title: "Repeats", value: rule.frequency.title)
@@ -116,14 +116,16 @@ struct RepeatDetail: View {
                     DetailLine(title: "Next one", value: store.ledger.isPaused(rule) ? "Paused" : rule.next.title(today: store.today))
                 }
                 EntryFacts(entry: entry, showsKind: !isSubscription)
+                if let email = rule.subscription?.email, !email.isEmpty { DetailLine(title: "Email", value: email) }
             }
             if let paused = store.pauseText(of: rule) { Text(paused).textStyle(.label).foregroundStyle(Color.warning) }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
-            if isSubscription { Text("Removing it here doesn't cancel it with the seller.").textStyle(.label).foregroundStyle(Color.textSecondary) }
+            if let notes = rule.subscription?.notes, !notes.isEmpty { Text(notes).textStyle(.body).foregroundStyle(Color.textPrimary) }
+            if isSubscription { Text("Cancel it with the seller first. Here it moves to your past subscriptions.").textStyle(.label).foregroundStyle(Color.textSecondary) }
             VStack(spacing: 10) {
                 if !isSubscription, entry.kind == .expense { Button("Make it a subscription", action: change).buttonStyle(.pill(.secondary)) }
                 HStack(spacing: 10) {
-                    Button(isSubscription ? "Remove" : "Stop repeating", action: stop).buttonStyle(.pill(.blocked))
+                    Button(isSubscription ? "I cancelled it" : "Stop repeating", action: stop).buttonStyle(.pill(.blocked))
                     Button("Edit") { if isSubscription { change() } else { (router.openedRepeat, router.sheet) = (nil, .changeRepeat(rule)) } }.buttonStyle(.pill())
                 }
             }
@@ -139,8 +141,9 @@ struct RepeatDetail: View {
         router.openedRepeat = nil
         router.attempt {
             let undo = store.undo(ofRepeat: rule.id)
-            try store.stopRepeat(rule.id)
-            router.say(rule.subscription == nil ? "Stopped. Earlier ones stay." : "Removed. Earlier payments stay.") { router.attempt { try store.send(undo) } }
+            let isSubscription = rule.subscription != nil
+            if isSubscription { try store.cancelSubscription(rule.id) } else { try store.stopRepeat(rule.id) }
+            router.say(isSubscription ? "Moved to past subscriptions" : "Stopped. Earlier ones stay.") { router.attempt { try store.send(undo) } }
         }
     }
 }

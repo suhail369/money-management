@@ -59,6 +59,8 @@ enum SheetPage: Identifiable, Hashable {
     case changeRepeat(RepeatRule)
     /// A new one, one to change, or a repeating entry to make one.
     case subscription(SubscriptionDraft)
+    /// One that is over.
+    case pastSubscription(PastSubscription, isNew: Bool)
     /// Nil for the monthly total.
     case budget(categoryID: UUID?)
     /// Nil starts with the last full month.
@@ -87,6 +89,8 @@ final class Router {
     var photos: ShownPhotos?
     /// The same for a repeating entry.
     var openedRepeat: RepeatRule?
+    /// The same for a subscription that is over.
+    var openedPast: PastSubscription?
     /// The backup file that was picked, shown over the screen.
     var found: Restorer? {
         // Closing it before anything was replaced stops the restore.

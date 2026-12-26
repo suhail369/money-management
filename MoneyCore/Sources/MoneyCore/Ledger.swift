@@ -18,7 +18,7 @@ public enum AccountGroup: String, Codable, CaseIterable, Sendable {
         case .creditCard: "Credit card"
         case .debitCard: "Debit card"
         case .savings: "Savings"
-        case .prepaid: "Wallet"
+        case .prepaid: "UPI wallet"
         case .investment: "Investment"
         case .overdraft: "Overdraft"
         case .loan: "Loan"

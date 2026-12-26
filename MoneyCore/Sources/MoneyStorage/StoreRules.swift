@@ -7,7 +7,7 @@ public enum StoreError: LocalizedError, Equatable {
     case categoryNameTaken, parentNotAllowed, categoryInUse
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
-    case hasRepeats, categoryRepeats, cannotRepeat
+    case hasRepeats, categoryRepeats, cannotRepeat, subscriptionGone
     case accountGone, changedSince, importOutdated
 
     public var errorDescription: String? {
@@ -34,6 +34,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .hasRepeats: "A repeating entry uses this account. Stop it first, or hide the account instead."
         case .categoryRepeats: "A repeating entry uses this category. Stop it or change it first."
         case .cannotRepeat: "A refund or an EMI can't repeat."
+        case .subscriptionGone: "This subscription isn't there any more."
         case .accountGone: "Its account was deleted, so it can't come back."
         case .changedSince: "Something else was changed since, so this can't be undone."
         case .importOutdated: "An account was deleted meanwhile. Choose the file again."
@@ -125,8 +126,20 @@ extension MoneyState {
             try requireAccounts(rule.entry.accountID, rule.entry.toAccountID)
             rule.entry.categoryID = existing(rule.entry.categoryID)
             if rule.entry.kind != .expense { rule.subscription = nil }
+            pastSubscriptions.removeAll { $0.id == rule.id }
             repeats.put([rule])
         case .repeatStopped(let id): repeats.removeAll { $0.id == id }
+        case .subscriptionCancelled(let id):
+            guard let past = repeats.first(where: { $0.id == id })?.cancelled(on: moment.today) else { throw StoreError.subscriptionGone }
+            repeats.removeAll { $0.id == id }
+            pastSubscriptions.put([past])
+        case .pastSubscriptionSaved(let past):
+            var past = try past.checked()
+            if !accounts.contains(where: { $0.id == past.accountID }) { past.accountID = nil }
+            past.categoryID = existing(past.categoryID)
+            repeats.removeAll { $0.id == past.id }
+            pastSubscriptions.put([past])
+        case .pastSubscriptionRemoved(let id): pastSubscriptions.removeAll { $0.id == id }
         case .starSaved(let star):
             try requireAccounts(star.entry.accountID, star.entry.toAccountID)
             stars.put([star])
@@ -203,6 +216,7 @@ extension MoneyState {
         (accounts, groups, checkpoints, entries, plans) = (left.accounts, left.groups, left.checkpoints, left.entries, left.plans)
         (billAnswers, repeats) = (left.billAnswers, left.repeats)
         stars = stars.compactMap { $0.moved(from: id, to: place) }
+        for index in pastSubscriptions.indices where pastSubscriptions[index].accountID == id { pastSubscriptions[index].accountID = place }
     }
 
     private func checked(_ group: LimitGroup, available: Money?) throws -> LimitGroup {
@@ -300,6 +314,7 @@ extension MoneyState {
         guard !ledger.hasRepeats(in: ids) else { throw StoreError.categoryRepeats }
         categories.removeAll { ids.contains($0.id) }
         budgets.removeAll { $0.categoryID.map(ids.contains) ?? false }
+        for index in pastSubscriptions.indices { pastSubscriptions[index].categoryID = existing(pastSubscriptions[index].categoryID) }
     }
 
     /// No amount removes the budget. Earlier months keep the one they had.

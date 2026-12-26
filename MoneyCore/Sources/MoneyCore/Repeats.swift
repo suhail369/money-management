@@ -163,9 +163,9 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     }
 
     /// The entries it adds up to `last`. IDs are fixed for each day, so adding twice can't make a double.
-    /// They count as added at midnight, before anything the user did that day.
+    /// They count as added at midnight, before anything the user did that day. A day that costs nothing adds nothing.
     public func entries(through last: Day) -> [LedgerEntry] {
-        days(after: doneThrough, through: last).map { day in
+        days(after: doneThrough, through: last).filter { amount(on: $0) > .zero }.map { day in
             LedgerEntry(id: UUID(hashing: "\(id.uuidString)@\(day.isoText)"), kind: entry.kind, day: day, createdAt: day.date().addingTimeInterval(-12 * 3600),
                         amount: amount(on: day), fee: entry.fee, accountID: entry.accountID, toAccountID: entry.toAccountID, categoryID: entry.categoryID,
                         note: entry.note, details: entry.details, repeatID: id)
@@ -200,9 +200,8 @@ extension Ledger {
     public func dueRepeats(on day: Day) -> (entries: [LedgerEntry], rules: [RepeatRule]) {
         var entries: [LedgerEntry] = [], rules: [RepeatRule] = []
         for var rule in repeats {
-            let due = rule.entries(through: day)
-            guard !due.isEmpty else { continue }
-            if !isPaused(rule) { entries += due }
+            guard rule.next <= day else { continue }
+            if !isPaused(rule) { entries += rule.entries(through: day) }
             rule.doneThrough = day
             rules.append(rule)
         }

@@ -123,6 +123,11 @@ private struct BackupFile: Codable {
         let id: UUID, createdAt: Date, frequency: Frequency, start: Int, doneThrough: Int, entry: TemplateRow
         /// Only for a subscription. The last two both or none.
         let since: Int?, fullPrice: Int64?, fullPriceFrom: Int?
+        let email: String?, notes: String?
+    }
+    struct PastSubscriptionRow: Codable {
+        let id: UUID, name: String, since: Int, cancelled: Int?, paidUntil: Int?, price: Int64, renewalPrice: Int64?, frequency: Frequency?
+        let email: String?, notes: String?, accountID: UUID?, categoryID: UUID?
     }
     struct StarRow: Codable { let id: UUID, addedAt: Date, entry: TemplateRow }
     struct CategoryRow: Codable {
@@ -135,7 +140,7 @@ private struct BackupFile: Codable {
     let format: String, version: Int, madeAt: Date
     let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
     let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?, bills: [BillRow]?
-    let repeats: [RepeatRow]?, stars: [StarRow]?
+    let repeats: [RepeatRow]?, stars: [StarRow]?, pastSubscriptions: [PastSubscriptionRow]?
 
     init(_ backup: Backup) {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
@@ -170,9 +175,15 @@ private struct BackupFile: Codable {
         bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
         repeats = backup.repeats.map {
             RepeatRow(id: $0.id, createdAt: $0.createdAt, frequency: $0.frequency, start: $0.start.stored, doneThrough: $0.doneThrough.stored, entry: TemplateRow($0.entry),
-                      since: $0.subscription?.since.stored, fullPrice: $0.subscription?.discount?.fullPrice.paise, fullPriceFrom: $0.subscription?.discount?.from.stored)
+                      since: $0.subscription?.since.stored, fullPrice: $0.subscription?.discount?.fullPrice.paise, fullPriceFrom: $0.subscription?.discount?.from.stored,
+                      email: $0.subscription?.email.nonEmpty, notes: $0.subscription?.notes.nonEmpty)
         }
         stars = backup.stars.map { StarRow(id: $0.id, addedAt: $0.addedAt, entry: TemplateRow($0.entry)) }
+        pastSubscriptions = backup.pastSubscriptions.map {
+            PastSubscriptionRow(id: $0.id, name: $0.name, since: $0.since.stored, cancelled: $0.cancelled?.stored, paidUntil: $0.paidUntil?.stored, price: $0.price.paise,
+                                renewalPrice: $0.renewalPrice?.paise, frequency: $0.frequency, email: $0.email.nonEmpty, notes: $0.notes.nonEmpty,
+                                accountID: $0.accountID, categoryID: $0.categoryID)
+        }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
         rewards = backup.rewards.map { RewardRow(days: $0.days, streakStart: $0.streakStart.stored) }
@@ -220,18 +231,24 @@ private extension MoneyState {
                        subscription: try subscription($0))
         }
         stars = try (file.stars ?? []).map { Star(id: $0.id, addedAt: $0.addedAt, entry: try template($0.entry)) }
+        pastSubscriptions = try (file.pastSubscriptions ?? []).map {
+            PastSubscription(id: $0.id, name: $0.name, since: try day($0.since), cancelled: try $0.cancelled.map(day), paidUntil: try $0.paidUntil.map(day), price: try money($0.price),
+                             renewalPrice: try $0.renewalPrice.map(money), frequency: $0.frequency, email: $0.email ?? "", notes: $0.notes ?? "",
+                             accountID: $0.accountID, categoryID: $0.categoryID)
+        }
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
         noSpendDays = try file.noSpendDays.map(day)
         rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
 
         for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id), billAnswers.map(\.id),
-                    repeats.map(\.id), stars.map(\.id)] {
+                    repeats.map(\.id) + pastSubscriptions.map(\.id), stars.map(\.id)] {
             guard Set(ids).count == ids.count else { throw BackupError.damaged }
         }
         let known = Set(accounts.map(\.id))
         guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }),
               plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }),
-              repeats.allSatisfy({ known.contains($0.entry.accountID) && ($0.entry.toAccountID.map(known.contains) ?? true) }) else { throw BackupError.damaged }
+              repeats.allSatisfy({ known.contains($0.entry.accountID) && ($0.entry.toAccountID.map(known.contains) ?? true) }),
+              pastSubscriptions.allSatisfy({ $0.accountID.map(known.contains) ?? true }) else { throw BackupError.damaged }
     }
 }
 
@@ -253,11 +270,16 @@ private func template(_ row: BackupFile.TemplateRow) throws -> EntryTemplate {
 }
 
 private func subscription(_ row: BackupFile.RepeatRow) throws -> Subscription? {
-    guard row.since != nil || row.fullPrice != nil || row.fullPriceFrom != nil else { return nil }
+    guard row.since != nil || row.fullPrice != nil || row.fullPriceFrom != nil || row.email != nil || row.notes != nil else { return nil }
     guard let since = row.since, (row.fullPrice == nil) == (row.fullPriceFrom == nil) else { throw BackupError.damaged }
-    var subscription = Subscription(since: try day(since))
+    var subscription = Subscription(since: try day(since), email: row.email ?? "", notes: row.notes ?? "")
     if let price = row.fullPrice, let from = row.fullPriceFrom { subscription.discount = Subscription.Discount(fullPrice: try money(price), from: try day(from)) }
     return subscription
+}
+
+private extension String {
+    /// Left out of the file when there is nothing in it.
+    var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 private func billDays(_ statement: Int?, _ due: Int?, since: Int?) throws -> BillDays? {

@@ -258,6 +258,8 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     var since = 0
     var fullPrice: Int64 = 0
     var fullPriceFrom = 0
+    var email = ""
+    var notes = ""
 
     init(_ rule: RepeatRule) {
         id = rule.id
@@ -284,6 +286,7 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
         since = rule.subscription?.since.stored ?? 0
         fullPrice = discount?.fullPrice.paise ?? 0
         fullPriceFrom = discount?.from.stored ?? 0
+        (email, notes) = (rule.subscription?.email ?? "", rule.subscription?.notes ?? "")
     }
 
     /// Nil for a frequency of a newer version, which must not turn into another one.
@@ -293,7 +296,51 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
                                   categoryID: categoryID, note: note, details: details)
         let discount = fullPriceFrom == 0 ? nil : Subscription.Discount(fullPrice: Money(paise: fullPrice), from: Day(stored: fullPriceFrom))
         return RepeatRule(id: id, createdAt: createdAt, entry: entry, frequency: frequency, start: Day(stored: start), doneThrough: Day(stored: doneThrough),
-                          subscription: since == 0 ? nil : Subscription(since: Day(stored: since), discount: discount))
+                          subscription: since == 0 ? nil : Subscription(since: Day(stored: since), discount: discount, email: email, notes: notes))
+    }
+}
+
+/// A subscription that is over.
+@Model final class PastSubscriptionRecord: StoredRecord {
+    var id = UUID()
+    var name = ""
+    var since = 0
+    /// Days, or 0 when they aren't known.
+    var cancelled = 0
+    var paidUntil = 0
+    var price: Int64 = 0
+    var renewalPrice: Int64?
+    /// Empty for one that was paid once.
+    var frequency = ""
+    var email = ""
+    var notes = ""
+    var accountID: UUID?
+    var categoryID: UUID?
+
+    init(_ past: PastSubscription) {
+        id = past.id
+        update(past)
+    }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<PastSubscriptionRecord> { #Predicate { $0.id == id } }
+
+    func update(_ past: PastSubscription) {
+        name = past.name
+        (since, cancelled, paidUntil) = (past.since.stored, past.cancelled?.stored ?? 0, past.paidUntil?.stored ?? 0)
+        (price, renewalPrice) = (past.price.paise, past.renewalPrice?.paise)
+        frequency = past.frequency?.rawValue ?? ""
+        (email, notes) = (past.email, past.notes)
+        (accountID, categoryID) = (past.accountID, past.categoryID)
+    }
+
+    /// Nil for a frequency of a newer version, which must not turn into another one.
+    var value: PastSubscription? {
+        let often = Frequency(rawValue: frequency)
+        guard often != nil || frequency.isEmpty else { return nil }
+        return PastSubscription(id: id, name: name, since: Day(stored: since), cancelled: cancelled == 0 ? nil : Day(stored: cancelled), paidUntil: paidUntil == 0 ? nil : Day(stored: paidUntil),
+                                price: Money(paise: price), renewalPrice: renewalPrice.map { Money(paise: $0) }, frequency: often, email: email, notes: notes,
+                                accountID: accountID, categoryID: categoryID)
     }
 }
 

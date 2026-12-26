@@ -32,7 +32,7 @@ extension Backup {
             return "\(name): \(extra.map { "\($0)" } ?? "-") instead of \(missing.map { "\($0)" } ?? "-, or only another order")"
         }
         let parts = [first("accounts", \.state.accounts), first("groups", \.state.groups), first("checkpoints", \.state.checkpoints), first("entries", \.state.entries), first("categories", \.state.categories),
-                     first("plans", \.state.plans), first("bills", \.state.billAnswers), first("repeats", \.state.repeats), first("stars", \.state.stars), first("budgets", \.state.budgets),
+                     first("plans", \.state.plans), first("bills", \.state.billAnswers), first("repeats", \.state.repeats), first("stars", \.state.stars), first("past subscriptions", \.state.pastSubscriptions), first("budgets", \.state.budgets),
                      first("no-spend days", \.state.noSpendDays), first("rewards", \.state.rewards), state.corrections == other.state.corrections ? nil : "corrections"]
         return parts.compactMap(\.self).joined(separator: "; ")
     }
@@ -68,7 +68,7 @@ extension Backup {
         case addAccount, changeAccount, hideAccount, takeOffHome, orderAccounts, deleteAccount, shareLimit, confirm
         case setBillDays, answerBill, payBill
         case addCategory, changeCategory, orderCategories, deleteCategory, setBudgets, answerNoSpend, seeRewards
-        case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, subscribe, changeSubscription, star, unstar
+        case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, subscribe, changeSubscription, cancelSubscription, savePast, deletePast, star, unstar
         case letTimePass, openAgain, keepBackup, restoreBackup, undo, bringIn, removeImport
 
         /// How often it happens, compared with the others.
@@ -81,8 +81,8 @@ extension Backup {
             case .buyOnEMI: 5
             case .addRepeating, .subscribe, .payBill, .openAgain: 4
             case .answerBill, .addCategory, .deleteCategory, .setBillDays, .changeAccount, .shareLimit: 3
-            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .changeSubscription, .star, .keepBackup, .bringIn: 2
-            case .orderCategories, .seeRewards, .unstar, .restoreBackup, .removeImport: 1
+            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .changeSubscription, .cancelSubscription, .savePast, .star, .keepBackup, .bringIn: 2
+            case .orderCategories, .seeRewards, .deletePast, .unstar, .restoreBackup, .removeImport: 1
             }
         }
         static let all = allCases.flatMap { Array(repeating: $0, count: $0.weight) }
@@ -313,6 +313,22 @@ extension Backup {
             var draft = store.ledger.draft(subscription: rule)
             if coin() { fill(&draft) }
             return try subscribe(draft)
+        case .cancelSubscription:
+            guard let rule = pick(store.ledger.repeats.sorted { $0.id < $1.id }) else { return nil }
+            let back = store.undo(ofRepeat: rule.id)
+            try store.cancelSubscription(rule.id)
+            return back
+        case .savePast:
+            var past = (coin() ? pick(store.pastSubscriptions) : nil) ?? PastSubscription(id: random.id(), name: "", since: store.today, price: .zero)
+            fill(&past)
+            let back = store.undo(ofPast: past.id)
+            try store.save(past)
+            return back
+        case .deletePast:
+            guard let past = pick(store.pastSubscriptions) else { return nil }
+            let back = store.undo(ofPast: past.id)
+            try store.deletePastSubscription(past.id)
+            return back
         case .star:
             guard let entry = pick(store.ledger.entries.sorted { $0.id < $1.id }) else { return nil }
             try store.save(Star(id: random.id(), addedAt: clock.now, entry: EntryTemplate(entry)))
@@ -360,11 +376,21 @@ extension Backup {
     }
 
     private func fill(_ draft: inout SubscriptionDraft) {
-        (draft.name, draft.price, draft.frequency) = (pick(["", "Music", "Video", "Cloud"])!, coin() ? money(1...900) : draft.price, pick(Frequency.allCases)!)
+        (draft.name, draft.price, draft.frequency) = (pick(["", "Music", "Video", "Cloud"])!, coin() ? money(0...900) : draft.price, pick(Frequency.allCases)!)
         (draft.accountID, draft.categoryID) = (pick(store.ledger.accounts)?.id, coin() ? pick(store.categories.main(.expense))?.id : nil)
         (draft.hasDiscount, draft.fullPrice) = (coin(), coin() ? money(1...2_000) : nil)
         if coin() { draft.next = store.today.adding(days: chance(-2...20)) }
         if coin() { draft.fullPriceFrom = store.today.adding(days: chance(-10...60)) }
+        if coin() { (draft.email, draft.notes) = ("me@example.com", "Offer") }
+        if chance(1...4) == 1 { (draft.price, draft.hasDiscount) = (.zero, true) }
+    }
+
+    private func fill(_ past: inout PastSubscription) {
+        (past.name, past.since, past.price) = (pick(["", "Films", "News"])!, store.today.adding(days: -chance(100...900)), money(0...900))
+        past.cancelled = coin() ? past.since.adding(days: chance(-3...90)) : nil
+        past.paidUntil = coin() ? past.since.adding(days: chance(0...400)) : nil
+        (past.renewalPrice, past.frequency) = (coin() ? money(1...900) : nil, coin() ? pick(Frequency.allCases) : nil)
+        (past.accountID, past.categoryID) = (coin() ? pick(store.ledger.accounts)?.id : nil, coin() ? pick(store.categories.all)?.id : nil)
     }
 
     private func subscribe(_ draft: SubscriptionDraft) throws -> Undo {
@@ -394,10 +420,14 @@ extension Backup {
         let used = ledger.activity.map(EntryTemplate.init) + ledger.repeats.map(\.entry)
         if (used + store.stars.map(\.entry)).contains(where: { !accounts.contains($0.accountID) || !($0.toAccountID.map(accounts.contains) ?? true) }) { fail("something uses an account that is gone", step) }
         if used.contains(where: { !($0.categoryID.map(categories.contains) ?? true) }) { fail("something uses a category that is gone", step) }
+        if store.pastSubscriptions.contains(where: { !($0.accountID.map(accounts.contains) ?? true) || !($0.categoryID.map(categories.contains) ?? true) }) { fail("a past subscription uses something that is gone", step) }
+        if !Set(store.pastSubscriptions.map(\.id)).isDisjoint(with: ledger.repeats.map(\.id)) { fail("a subscription is running and past", step) }
+        if ledger.repeats.contains(where: { $0.next <= store.today }) { fail("a repeat stays in the past", step) }
+        if ledger.entries.contains(where: { $0.repeatID != nil && $0.amount == .zero }) { fail("something free was added", step) }
         if ledger.billAnswers.contains(where: { !accounts.contains($0.cardID) }) { fail("a bill has no card", step) }
         if ledger.accounts.contains(where: { account in account.limitGroupID.map { id in !ledger.groups.contains { $0.id == id } } ?? false }) { fail("a shared limit is gone", step) }
         if ledger.groups.contains(where: { group in !ledger.accounts.contains { $0.limitGroupID == group.id } }) { fail("nobody uses a shared limit", step) }
-        for ids in [ledger.activity.map(\.id), ledger.accounts.map(\.id), ledger.checkpoints.map(\.id), store.categories.all.map(\.id), store.stars.map(\.id)] where Set(ids).count != ids.count { fail("two things have one ID", step) }
+        for ids in [ledger.activity.map(\.id), ledger.accounts.map(\.id), ledger.checkpoints.map(\.id), store.categories.all.map(\.id), store.stars.map(\.id), store.pastSubscriptions.map(\.id)] where Set(ids).count != ids.count { fail("two things have one ID", step) }
         if ledger.entries.contains(where: { $0.emi.map { ledger.plan($0.planID) == nil } ?? false }) { fail("an instalment has no EMI", step) }
         do {
             if step % 10 == 0 { checkStored(step) }

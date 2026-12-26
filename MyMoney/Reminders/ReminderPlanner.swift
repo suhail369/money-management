@@ -101,7 +101,7 @@ extension Reminder {
         case .renewals(let ids, let renewal):
             let rules = ids.compactMap { id in ledger.repeats.first { $0.id == id } }, names = rules.map(\.entry.note), isOne = names.count == 1
             let rises = rules.contains { $0.discountEnd == renewal }
-            let what = isOne ? "\(rises ? "The price goes up" : "It renews") on \(renewal.nearTitle)." : "They renew on \(renewal.nearTitle)\(rises ? ", at least one at a higher price" : "")."
+            let what = isOne ? "\(!rises ? "It renews" : rules[0].isFree ? "The free time ends" : "The price goes up") on \(renewal.nearTitle)." : "They renew on \(renewal.nearTitle)\(rises ? ", at least one at a higher price" : "")."
             let advice = "Cancel before then if you don't need \(isOne ? "it" : "them")."
             return ("\(isOne ? names[0] : "\(names.count) subscriptions") \(isOne ? "renews" : "renew") \(when(renewal))", [list(names), what, advice].compactMap(\.self).joined(separator: " "))
         }

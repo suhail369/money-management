@@ -14,8 +14,13 @@ public struct Subscription: Hashable, Sendable {
     /// The day the user signed up, which can be long before the app knew about it.
     public var since: Day
     public var discount: Discount?
+    /// The one used to sign up.
+    public var email: String
+    public var notes: String
 
-    public init(since: Day, discount: Discount? = nil) { (self.since, self.discount) = (since, discount) }
+    public init(since: Day, discount: Discount? = nil, email: String = "", notes: String = "") {
+        (self.since, self.discount, self.email, self.notes) = (since, discount, email, notes)
+    }
 }
 
 extension RepeatRule {
@@ -41,10 +46,10 @@ extension RepeatRule {
     public var renewal: Day { discountEnd ?? next }
     public var renewalAmount: Money { amount(on: renewal) }
 
-    /// The same payments as an ordinary repeating entry. That has one price, so it takes the one of the next payment.
+    /// The same payments as an ordinary repeating entry. That has one price, so it takes the one of the next payment. It can't be free.
     public var withoutSubscription: RepeatRule {
         var rule = self
-        (rule.subscription, rule.entry.amount) = (nil, nextAmount)
+        (rule.subscription, rule.entry.amount) = (nil, nextAmount > .zero ? nextAmount : renewalAmount)
         return rule
     }
 }
@@ -168,15 +173,16 @@ extension EMIPlan {
 // MARK: - The form
 
 public enum SubscriptionProblem: LocalizedError, Equatable {
-    case nameMissing, priceMissing, accountMissing, fullPriceMissing, fullPriceTooLow
+    case nameMissing, priceMissing, accountMissing, fullPriceMissing, fullPriceTooLow, endedBeforeItStarted
 
     public var errorDescription: String? {
         switch self {
         case .nameMissing: "Enter a name."
-        case .priceMissing: "Enter what each payment costs now. For a free trial, enter the price after it, and the day you first pay."
+        case .priceMissing: "Enter what each payment costs now. If it is free at first, enter 0, turn on the discount and enter the price after it."
         case .accountMissing: "Choose the account or card that pays."
         case .fullPriceMissing: "Enter the price after the discount."
         case .fullPriceTooLow: "The price after the discount must be higher than the price now."
+        case .endedBeforeItStarted: "It can't have ended before it started."
         }
     }
 }
@@ -187,6 +193,7 @@ public struct SubscriptionDraft: Hashable, Sendable {
     /// Not one that is there already, also not as a repeating entry.
     public let isNew: Bool
     public var name = ""
+    /// Zero while it is free, which needs a discount.
     public var price: Money?
     public var frequency = Frequency.monthly
     public var since: Day
@@ -198,6 +205,8 @@ public struct SubscriptionDraft: Hashable, Sendable {
     public var fullPriceFrom: Day?
     public var accountID: UUID?
     public var categoryID: UUID?
+    public var email = ""
+    public var notes = ""
 
     /// The first day the next payment can be on. Whatever is due today on one that is there was added already.
     public func earliestNext(today: Day) -> Day { isNew ? today : today.adding(days: 1) }
@@ -220,10 +229,10 @@ public struct SubscriptionDraft: Hashable, Sendable {
     public func rule(replacing old: RepeatRule?, now: Date, today: Day) throws -> RepeatRule {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw SubscriptionProblem.nameMissing }
-        guard let price, price > .zero else { throw SubscriptionProblem.priceMissing }
+        guard let price, price > .zero || hasDiscount else { throw SubscriptionProblem.priceMissing }
         guard let accountID else { throw SubscriptionProblem.accountMissing }
         let nextDay = nextDay(today: today)
-        var subscription = Subscription(since: since)
+        var subscription = Subscription(since: since, email: email.trimmingCharacters(in: .whitespacesAndNewlines), notes: notes.trimmingCharacters(in: .whitespacesAndNewlines))
         if hasDiscount {
             guard let fullPrice, fullPrice > .zero else { throw SubscriptionProblem.fullPriceMissing }
             guard fullPrice > price else { throw SubscriptionProblem.fullPriceTooLow }
@@ -252,6 +261,7 @@ extension Ledger {
         var draft = SubscriptionDraft(id: rule.id, isNew: false, since: rule.subscription?.since ?? min(rule.start, Day(rule.createdAt)))
         (draft.name, draft.price, draft.frequency, draft.next) = (rule.entry.note, rule.currentAmount, rule.frequency, rule.next)
         (draft.accountID, draft.categoryID) = (rule.entry.accountID, rule.entry.categoryID)
+        (draft.email, draft.notes) = (rule.subscription?.email ?? "", rule.subscription?.notes ?? "")
         // One that has ended is simply the price by now.
         if rule.discountEnd != nil, let discount = rule.subscription?.discount { (draft.hasDiscount, draft.fullPrice, draft.fullPriceFrom) = (true, discount.fullPrice, discount.from) }
         return draft

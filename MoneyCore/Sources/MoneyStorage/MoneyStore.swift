@@ -19,6 +19,7 @@ public final class MoneyStore {
     public private(set) var budgets = BudgetPlan()
     /// Days the user said nothing avoidable was spent on. An avoidable spend on the same day wins.
     public private(set) var noSpendDays: Set<Day> = []
+    public private(set) var pastSubscriptions: [PastSubscription] = []
     /// In the order they were starred.
     public private(set) var stars: [Star] = []
     public private(set) var today: Day
@@ -51,7 +52,7 @@ public final class MoneyStore {
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self, PhotoRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self, PhotoRecord.self, PastSubscriptionRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -89,6 +90,7 @@ public final class MoneyStore {
         categories = CategoryTree(new.categories)
         budgets = BudgetPlan(new.budgets)
         noSpendDays = Set(new.noSpendDays)
+        pastSubscriptions = new.pastSubscriptions
         stars = new.stars
     }
 
@@ -329,6 +331,17 @@ public final class MoneyStore {
         guard !ledger.repeats.contains(where: { $0.id == rule.id }) else { return undo(ofRepeat: rule.id) }
         return Undo(events: [.repeatStopped(rule.id)] + rule.entries(through: today).map { .entryDeleted($0.id, stopsRepeat: false) })
     }
+
+    /// Moves it to the history, with today as the day it was cancelled. `undo(ofRepeat:)` brings it back.
+    public func cancelSubscription(_ id: UUID) throws { try send(.subscriptionCancelled(id)) }
+
+    /// Adds one that is over, or changes it.
+    public func save(_ past: PastSubscription) throws { try send(.pastSubscriptionSaved(past)) }
+
+    public func deletePastSubscription(_ id: UUID) throws { try send(.pastSubscriptionRemoved(id)) }
+
+    /// Ask before a change. It brings back the one in the history as it was, or removes it if there was none.
+    public func undo(ofPast id: UUID) -> Undo { Undo(pastSubscriptions.first { $0.id == id }.map(StoreEvent.pastSubscriptionSaved) ?? .pastSubscriptionRemoved(id)) }
 
     // MARK: Stars
 

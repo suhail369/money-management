@@ -44,7 +44,7 @@ struct AccountForm: View {
         FormSheet(title: "\(isNew ? "Add" : "Edit") \(isCard ? "card" : "account")", buttonTitle: "Save",
                   edited: [draft, limit, figure, sameAs, statementDay, dueDay], save: save) {
             FormField(label: "Name") {
-                TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
+                TextField("", text: $draft.name, prompt: Text(isCard ? "Such as Travel Card" : draft.group == .prepaid ? "Such as Google Pay" : "Such as Main Bank").foregroundStyle(Color.textSecondary))
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .accessibilityLabel("Name")
@@ -56,6 +56,7 @@ struct AccountForm: View {
                     }
                 }
             }
+            if draft.group == .prepaid { wallet }
             VStack(alignment: .leading, spacing: 6) {
                 SegmentedPill(options: [Owner.mine, .family], selection: $draft.owner) { $0 == .mine ? "Mine" : "Family" }
                 if draft.owner == .family {
@@ -79,9 +80,21 @@ struct AccountForm: View {
         .sheet(isPresented: $isSharing) { ShareLimitForm(from: store.ledger.lineNow(.account(draft.id)), in: store.ledger).appSheet() }
     }
 
+    /// The usual names, and when it is right to use one.
+    private var wallet: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let left = ["Google Pay", "PhonePe", "Paytm", "Amazon Pay"].filter { name in !store.ledger.accounts.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame } }
+            if isNew, !left.isEmpty {
+                ChipRow { ForEach(left, id: \.self) { name in ChoiceChip(title: name, isSelected: draft.name == name) { draft.name = name } } }
+            }
+            Text("For money you keep in the app itself. When a UPI payment goes straight from your bank, choose the bank for it, so that its balance stays right.")
+                .textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+        }
+    }
+
     private var balanceField: some View {
         MoneyField(label: draft.group.isDebt ? "Amount you owe now" : "Balance now",
-                   hint: "Copy it from your bank app. Leave empty to set it later.", amount: $figure)
+                   hint: "Copy it from \(draft.group == .prepaid ? "the wallet" : "your bank") app. Leave empty to set it later.", amount: $figure)
     }
 
     // MARK: Card limit

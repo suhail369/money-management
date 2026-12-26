@@ -308,10 +308,12 @@ private extension String {
 extension AccountGroup {
     /// What an account most likely is, to begin with. The user checks it.
     static func guess(from name: String) -> AccountGroup {
-        let words = Set(name.lowercased().split { !$0.isLetter }.map(String.init))
+        let all = name.lowercased().split { !$0.isLetter }.map(String.init)
+        // Also two words together, such as `google pay`.
+        let words = Set(all + zip(all, all.dropFirst()).map { "\($0) \($1)" })
         let hints: [(AccountGroup, Set<String>)] = [
             (.debitCard, ["debit"]), (.creditCard, ["cc", "credit", "card", "amex", "visa", "mastercard", "rupay"]),
-            (.prepaid, ["wallet", "paytm", "phonepe", "prepaid"]), (.cash, ["cash"]), (.loan, ["loan"]), (.insurance, ["insurance"]),
+            (.prepaid, ["wallet", "upi", "paytm", "phonepe", "gpay", "google pay", "amazon pay", "prepaid"]), (.cash, ["cash"]), (.loan, ["loan"]), (.insurance, ["insurance"]),
             (.investment, ["fund", "funds", "stocks", "shares", "investment", "investments", "demat"]), (.savings, ["savings"]),
         ]
         return hints.first { !$0.1.isDisjoint(with: words) }?.0 ?? .bank

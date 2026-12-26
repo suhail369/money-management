@@ -31,7 +31,7 @@ extension AccountGroup {
     /// Money owed, so its balance is stored below zero.
     var isDebt: Bool { self == .loan || self == .overdraft }
 
-    static let bankKinds: [AccountGroup] = [.bank, .savings, .cash, .debitCard, .prepaid, .investment, .loan, .overdraft, .insurance, .other]
+    static let bankKinds: [AccountGroup] = [.bank, .prepaid, .cash, .savings, .debitCard, .investment, .loan, .overdraft, .insurance, .other]
 }
 
 extension MoneyStore {

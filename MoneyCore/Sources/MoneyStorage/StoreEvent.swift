@@ -45,6 +45,10 @@ public enum StoreEvent: Equatable, Sendable {
     case entryRepeats(LedgerEntry, RepeatTerms)
     case repeatSaved(RepeatRule)
     case repeatStopped(UUID)
+    /// Moves a subscription to the history. Saving its repeat brings it back from there.
+    case subscriptionCancelled(UUID)
+    case pastSubscriptionSaved(PastSubscription)
+    case pastSubscriptionRemoved(UUID)
     case starSaved(Star)
     case starRemoved(UUID)
 

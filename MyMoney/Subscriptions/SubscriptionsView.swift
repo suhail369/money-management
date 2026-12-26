@@ -2,7 +2,7 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// Every subscription with its dates and prices. Those that renew soon are first, in red.
+/// Every subscription with its dates and prices. Those that renew soon are first, in red. The ones that are over are last.
 struct SubscriptionsView: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -25,6 +25,7 @@ struct SubscriptionsView: View {
                     if !others.isEmpty { TitledSection(title: soon.isEmpty ? "All subscriptions" : "The others") { cards(others, isSoon: false) } }
                     if hasOtherRepeats { hint }
                 }
+                PastSubscriptionList()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Metrics.margin)

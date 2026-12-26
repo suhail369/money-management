@@ -20,6 +20,7 @@ public struct MoneyState: Equatable, Sendable {
     var plans: [EMIPlan] = []
     var billAnswers: [BillAnswer] = []
     var repeats: [RepeatRule] = []
+    var pastSubscriptions: [PastSubscription] = []
     /// In the order they were starred.
     var stars: [Star] = []
     var budgets: [Budget] = []
@@ -34,7 +35,7 @@ public struct MoneyState: Equatable, Sendable {
     var photoIDs: Set<UUID> { Set(entries.flatMap(\.photoIDs) + plans.flatMap(\.photoIDs)) }
 
     /// Nothing worth a backup.
-    var isEmpty: Bool { accounts.isEmpty && entries.isEmpty && categories.isEmpty && budgets.isEmpty && noSpendDays.isEmpty }
+    var isEmpty: Bool { accounts.isEmpty && entries.isEmpty && categories.isEmpty && budgets.isEmpty && noSpendDays.isEmpty && pastSubscriptions.isEmpty }
 
     /// What the widgets show from `today` on, as long as the user changes nothing. Instalments and repeating entries come in on their day, by the same rules as in the app.
     /// Empty without an account, because then there is nothing to show.
@@ -57,6 +58,7 @@ public struct MoneyState: Equatable, Sendable {
         plans.keepSorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
         billAnswers.keepSorted { ($0.month, $0.id) < ($1.month, $1.id) }
         repeats.keepSorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        pastSubscriptions.keepSorted { ($0.since, $0.id) < ($1.since, $1.id) }
         stars.keepSorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) }
         budgets = BudgetPlan(budgets).all
         noSpendDays.keepSorted(by: <)

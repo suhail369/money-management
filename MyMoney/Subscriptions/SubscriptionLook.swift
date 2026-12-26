@@ -2,6 +2,20 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
+extension Money {
+    /// Nothing to pay is said in words.
+    var asPrice: String { self == .zero ? "Free" : formatted() }
+}
+
+/// The price in the large text of a sheet.
+struct PriceText: View {
+    let price: Money
+
+    var body: some View {
+        if price > .zero { AmountText(amount: price) } else { Text("Free").textStyle(.bigNumber).foregroundStyle(Color.textPrimary) }
+    }
+}
+
 extension MoneyStore {
     /// The day of a payment, which is never in the past. Such as `Mon 28 Dec`, or `10 Nov 2027` when it is far away. It stays on one line.
     func text(ofComing day: Day) -> String {
@@ -9,7 +23,7 @@ extension MoneyStore {
     }
 
     /// Such as `Renews in 3 days`.
-    func renewalText(of rule: RepeatRule) -> String { "Renews \(renewalWhen(of: rule))" }
+    func renewalText(of rule: RepeatRule) -> String { "\(rule.isFree ? "First payment" : "Renews") \(renewalWhen(of: rule))" }
 
     /// Such as `in 3 days`.
     func renewalWhen(of rule: RepeatRule) -> String {
@@ -25,17 +39,21 @@ extension MoneyStore {
         let discount = switch (subscription.discount, rule.discountEnd) {
         case (nil, _): "No"
         case (_, nil): "Ended"
+        case _ where rule.isFree: "Free until then"
         case (let discount?, _): "Yes, \((discount.fullPrice - rule.entry.amount).formatted()) off"
         }
-        // A cheaper payment before the renewal costs less than the renewal does.
-        return [("Started", subscription.since.date().formatted(.dateTime.day().month(.abbreviated).year())), ("Next payment", "\(rule.nextAmount.formatted()), \(text(ofComing: rule.next))"),
+        // A cheaper payment before the renewal costs less than the renewal does. A free one is no payment.
+        let next = rule.isFree ? rule.renewal : rule.next
+        return [("Started", subscription.since.fullTitle), ("Next payment", "\(rule.amount(on: next).formatted()), \(text(ofComing: next))"),
                 ("Discount", discount), ("Renewal price", rule.renewalAmount.formatted()), ("Renewal date", text(ofComing: rule.renewal))]
     }
 }
 
 extension RepeatRule {
-    /// Such as `₹199 instead of ₹99`. Nil when the price stays.
-    var priceRise: String? { discountEnd == nil ? nil : "\(renewalAmount.formatted()) instead of \(entry.amount.formatted())" }
+    var isFree: Bool { currentAmount == .zero }
+
+    /// Such as `₹199 instead of ₹99`, or `₹199 every month`. Nil when the price stays.
+    var priceRise: String? { discountEnd == nil ? nil : "\(renewalAmount.formatted()) \(isFree ? frequency.titleInside : "instead of \(entry.amount.formatted())")" }
 }
 
 /// One subscription with all its dates and prices. A red line down its side when it renews soon.
@@ -46,7 +64,7 @@ struct SubscriptionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PayingHeader(name: store.title(of: rule.entry), amount: rule.currentAmount, often: rule.frequency.titleInside) { SubscriptionIcon(rule: rule) }
+            PayingHeader(name: store.title(of: rule.entry), amount: rule.currentAmount, often: rule.isFree ? "until \(store.text(ofComing: rule.renewal))" : rule.frequency.titleInside) { SubscriptionIcon(rule: rule) }
             if isSoon { RenewalAlert(rule: rule) }
             VStack(spacing: 7) {
                 ForEach(store.subscriptionFacts(of: rule), id: \.title) { fact in
@@ -83,7 +101,7 @@ struct PayingHeader<Icon: View>: View {
 
     private func price(_ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 1) {
-            Text(amount.formatted()).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.textPrimary)
+            Text(amount.asPrice).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.textPrimary)
             Text(often).textStyle(.caption).foregroundStyle(Color.textSecondary)
         }
         .lineLimit(1)
