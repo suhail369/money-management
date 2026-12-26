@@ -119,7 +119,11 @@ private struct BackupFile: Codable {
             (toAccountID, categoryID, note, details) = (entry.toAccountID, entry.categoryID, entry.note, entry.details)
         }
     }
-    struct RepeatRow: Codable { let id: UUID, createdAt: Date, frequency: Frequency, start: Int, doneThrough: Int, entry: TemplateRow }
+    struct RepeatRow: Codable {
+        let id: UUID, createdAt: Date, frequency: Frequency, start: Int, doneThrough: Int, entry: TemplateRow
+        /// Only for a subscription. The last two both or none.
+        let since: Int?, fullPrice: Int64?, fullPriceFrom: Int?
+    }
     struct StarRow: Codable { let id: UUID, addedAt: Date, entry: TemplateRow }
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
@@ -165,7 +169,8 @@ private struct BackupFile: Codable {
         }
         bills = backup.billAnswers.map { BillRow(cardID: $0.cardID, month: $0.month.stored, amount: $0.amount?.paise, dueDay: $0.dueDay?.stored, isPaid: $0.isPaid) }
         repeats = backup.repeats.map {
-            RepeatRow(id: $0.id, createdAt: $0.createdAt, frequency: $0.frequency, start: $0.start.stored, doneThrough: $0.doneThrough.stored, entry: TemplateRow($0.entry))
+            RepeatRow(id: $0.id, createdAt: $0.createdAt, frequency: $0.frequency, start: $0.start.stored, doneThrough: $0.doneThrough.stored, entry: TemplateRow($0.entry),
+                      since: $0.subscription?.since.stored, fullPrice: $0.subscription?.discount?.fullPrice.paise, fullPriceFrom: $0.subscription?.discount?.from.stored)
         }
         stars = backup.stars.map { StarRow(id: $0.id, addedAt: $0.addedAt, entry: TemplateRow($0.entry)) }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
@@ -211,7 +216,8 @@ private extension MoneyState {
             BillAnswer(cardID: $0.cardID, month: try month($0.month), amount: try $0.amount.map(money), dueDay: try $0.dueDay.map(day), isPaid: $0.isPaid)
         }
         repeats = try (file.repeats ?? []).map {
-            RepeatRule(id: $0.id, createdAt: $0.createdAt, entry: try template($0.entry), frequency: $0.frequency, start: try day($0.start), doneThrough: try day($0.doneThrough))
+            RepeatRule(id: $0.id, createdAt: $0.createdAt, entry: try template($0.entry), frequency: $0.frequency, start: try day($0.start), doneThrough: try day($0.doneThrough),
+                       subscription: try subscription($0))
         }
         stars = try (file.stars ?? []).map { Star(id: $0.id, addedAt: $0.addedAt, entry: try template($0.entry)) }
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
@@ -244,6 +250,14 @@ private func money(_ paise: Int64) throws -> Money {
 private func template(_ row: BackupFile.TemplateRow) throws -> EntryTemplate {
     EntryTemplate(kind: row.kind, amount: try money(row.amount), fee: try money(row.fee), accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID,
                   note: row.note, details: row.details)
+}
+
+private func subscription(_ row: BackupFile.RepeatRow) throws -> Subscription? {
+    guard row.since != nil || row.fullPrice != nil || row.fullPriceFrom != nil else { return nil }
+    guard let since = row.since, (row.fullPrice == nil) == (row.fullPriceFrom == nil) else { throw BackupError.damaged }
+    var subscription = Subscription(since: try day(since))
+    if let price = row.fullPrice, let from = row.fullPriceFrom { subscription.discount = Subscription.Discount(fullPrice: try money(price), from: try day(from)) }
+    return subscription
 }
 
 private func billDays(_ statement: Int?, _ due: Int?, since: Int?) throws -> BillDays? {

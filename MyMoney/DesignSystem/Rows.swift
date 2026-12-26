@@ -152,12 +152,13 @@ struct DashedLine: View {
 struct DetailLine: View {
     let title: String
     let value: String
+    var color = Color.textPrimary
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).foregroundStyle(Color.textSecondary)
             Spacer(minLength: 16)
-            Text(value).foregroundStyle(Color.textPrimary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            Text(value).foregroundStyle(color).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
         }
         .textStyle(.body)
         .accessibilityElement(children: .combine)

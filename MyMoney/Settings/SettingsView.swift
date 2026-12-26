@@ -30,6 +30,12 @@ struct SettingsView: View {
                 ChoiceRow(title: "Card bills", detail: "What is due, statement and due days", symbol: "creditcard.fill", color: .iconBlack) {
                     router.path.append(.bills)
                 }
+                ChoiceRow(title: "Subscriptions", detail: subscriptionsDetail, symbol: "play.square.stack.fill", color: .iconViolet) {
+                    router.path.append(.subscriptions)
+                }
+                ChoiceRow(title: "EMIs", detail: emisDetail, symbol: "calendar.badge.clock", color: .iconOrange) {
+                    router.path.append(.emis)
+                }
                 ChoiceRow(title: "Repeating entries", detail: repeatsDetail, symbol: "repeat", color: .iconGreen) {
                     router.path.append(.repeats)
                 }
@@ -60,8 +66,18 @@ struct SettingsView: View {
         return open == 0 ? "Every account and card in one list" : "\(open) still to set"
     }
 
+    private var subscriptionsDetail: String {
+        let count = store.ledger.subscriptions.count
+        return count == 0 ? "When each one renews, and its price" : "\(count) in all, \(store.ledger.subscriptionTotals.perMonth.inWholeRupees.formatted()) a month"
+    }
+
+    private var emisDetail: String {
+        let list = store.ledger.emis(on: store.today)
+        return list.running.isEmpty ? "What you pay off monthly" : "\(list.running.count) running, \(list.left.inWholeRupees.formatted()) still to pay"
+    }
+
     private var repeatsDetail: String {
-        guard let next = store.repeatsInOrder.first else { return "Rent, salary, subscriptions" }
+        guard let next = store.repeatsInOrder.first else { return "Rent, salary and more" }
         return "\(store.title(of: next.entry)), \(store.ledger.isPaused(next) ? "paused" : "next \(next.next.title(today: store.today))")"
     }
 

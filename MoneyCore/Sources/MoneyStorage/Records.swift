@@ -254,6 +254,10 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     var categoryID: UUID?
     var note = ""
     var details = ""
+    /// Only for a subscription, or else 0. The last two only with a discount.
+    var since = 0
+    var fullPrice: Int64 = 0
+    var fullPriceFrom = 0
 
     init(_ rule: RepeatRule) {
         id = rule.id
@@ -276,6 +280,10 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
         categoryID = rule.entry.categoryID
         note = rule.entry.note
         details = rule.entry.details
+        let discount = rule.subscription?.discount
+        since = rule.subscription?.since.stored ?? 0
+        fullPrice = discount?.fullPrice.paise ?? 0
+        fullPriceFrom = discount?.from.stored ?? 0
     }
 
     /// Nil for a frequency of a newer version, which must not turn into another one.
@@ -283,7 +291,9 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
         guard let frequency = Frequency(rawValue: frequency), let kind = EntryKind(rawValue: kind) else { return nil }
         let entry = EntryTemplate(kind: kind, amount: Money(paise: amount), fee: Money(paise: fee), accountID: accountID, toAccountID: toAccountID,
                                   categoryID: categoryID, note: note, details: details)
-        return RepeatRule(id: id, createdAt: createdAt, entry: entry, frequency: frequency, start: Day(stored: start), doneThrough: Day(stored: doneThrough))
+        let discount = fullPriceFrom == 0 ? nil : Subscription.Discount(fullPrice: Money(paise: fullPrice), from: Day(stored: fullPriceFrom))
+        return RepeatRule(id: id, createdAt: createdAt, entry: entry, frequency: frequency, start: Day(stored: start), doneThrough: Day(stored: doneThrough),
+                          subscription: since == 0 ? nil : Subscription(since: Day(stored: since), discount: discount))
     }
 }
 

@@ -72,5 +72,6 @@ public struct Undo: Equatable, Sendable {
     /// Set when it only fits as long as nothing else was changed.
     var onlyAfter: Int?
 
-    init(_ events: StoreEvent..., onlyAfter: Int? = nil) { (self.events, self.onlyAfter) = (events, onlyAfter) }
+    init(_ events: StoreEvent..., onlyAfter: Int? = nil) { self.init(events: events, onlyAfter: onlyAfter) }
+    init(events: [StoreEvent], onlyAfter: Int? = nil) { (self.events, self.onlyAfter) = (events, onlyAfter) }
 }

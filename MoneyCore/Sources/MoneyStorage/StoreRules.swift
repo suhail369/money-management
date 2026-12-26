@@ -124,6 +124,7 @@ extension MoneyState {
             guard rule.entry.kind != .refund else { throw StoreError.cannotRepeat }
             try requireAccounts(rule.entry.accountID, rule.entry.toAccountID)
             rule.entry.categoryID = existing(rule.entry.categoryID)
+            if rule.entry.kind != .expense { rule.subscription = nil }
             repeats.put([rule])
         case .repeatStopped(let id): repeats.removeAll { $0.id == id }
         case .starSaved(let star):

@@ -110,10 +110,10 @@ final class HomeDrag {
 }
 
 extension HomeDrag.Item {
-    /// Sections are dragged by their title. Bills and budget are one card each.
+    /// Sections are dragged by their title. The others are one card each.
     var isSection: Bool {
         switch self {
-        case .card, .part(.bills), .part(.budget): false
+        case .card, .part(.bills), .part(.budget), .part(.regular): false
         case .part: true
         }
     }

@@ -68,7 +68,7 @@ extension Backup {
         case addAccount, changeAccount, hideAccount, takeOffHome, orderAccounts, deleteAccount, shareLimit, confirm
         case setBillDays, answerBill, payBill
         case addCategory, changeCategory, orderCategories, deleteCategory, setBudgets, answerNoSpend, seeRewards
-        case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, star, unstar
+        case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, subscribe, changeSubscription, star, unstar
         case letTimePass, openAgain, keepBackup, restoreBackup, undo, bringIn, removeImport
 
         /// How often it happens, compared with the others.
@@ -79,9 +79,9 @@ extension Backup {
             case .deleteEntry, .letTimePass: 9
             case .changeEntry, .confirm, .deleteAccount, .addAccount: 7
             case .buyOnEMI: 5
-            case .addRepeating, .payBill, .openAgain: 4
+            case .addRepeating, .subscribe, .payBill, .openAgain: 4
             case .answerBill, .addCategory, .deleteCategory, .setBillDays, .changeAccount, .shareLimit: 3
-            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .star, .keepBackup, .bringIn: 2
+            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .changeSubscription, .star, .keepBackup, .bringIn: 2
             case .orderCategories, .seeRewards, .unstar, .restoreBackup, .removeImport: 1
             }
         }
@@ -143,7 +143,7 @@ extension Backup {
         if isTrouble { trouble.next = pick(Trouble.Kind.allCases) }
         do {
             if let back = try perform(act) { ways = ways.suffix(4) + [Way(back: back, before: before, step: log.count)] }
-        } catch is StoreError {
+        } catch where error is StoreError || error is SubscriptionProblem {
             refused += 1
             log[log.count - 1] += " (refused)"
             if contents != before { fail("something changed although it was refused", number, contents.differences(from: before)) }
@@ -303,6 +303,16 @@ extension Backup {
             let back = store.undo(ofRepeat: rule.id)
             try store.stopRepeat(rule.id)
             return back
+        case .subscribe:
+            var draft = store.ledger.newSubscription(on: store.today.adding(days: -chance(0...90)), id: random.id())
+            fill(&draft)
+            return try subscribe(draft)
+        case .changeSubscription:
+            // Also makes a repeating entry one.
+            guard let rule = pick(store.ledger.repeats.sorted { $0.id < $1.id }) else { return nil }
+            var draft = store.ledger.draft(subscription: rule)
+            if coin() { fill(&draft) }
+            return try subscribe(draft)
         case .star:
             guard let entry = pick(store.ledger.entries.sorted { $0.id < $1.id }) else { return nil }
             try store.save(Star(id: random.id(), addedAt: clock.now, entry: EntryTemplate(entry)))
@@ -346,6 +356,20 @@ extension Backup {
     private func save(_ draft: EntryDraft) throws -> Undo {
         let back = store.undo(of: draft.id)
         if draft.emi == nil { try store.save(store.entry(from: draft)) } else { try store.save(store.plan(from: draft)) }
+        return back
+    }
+
+    private func fill(_ draft: inout SubscriptionDraft) {
+        (draft.name, draft.price, draft.frequency) = (pick(["", "Music", "Video", "Cloud"])!, coin() ? money(1...900) : draft.price, pick(Frequency.allCases)!)
+        (draft.accountID, draft.categoryID) = (pick(store.ledger.accounts)?.id, coin() ? pick(store.categories.main(.expense))?.id : nil)
+        (draft.hasDiscount, draft.fullPrice) = (coin(), coin() ? money(1...2_000) : nil)
+        if coin() { draft.next = store.today.adding(days: chance(-2...20)) }
+        if coin() { draft.fullPriceFrom = store.today.adding(days: chance(-10...60)) }
+    }
+
+    private func subscribe(_ draft: SubscriptionDraft) throws -> Undo {
+        let rule = try store.subscription(from: draft), back = store.undo(ofSaving: rule)
+        try store.save(rule)
         return back
     }
 

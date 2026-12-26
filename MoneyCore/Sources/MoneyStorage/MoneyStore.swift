@@ -317,6 +317,19 @@ public final class MoneyStore {
     /// Ask before a change. It brings back the repeat as it was, or removes it if there was none.
     public func undo(ofRepeat id: UUID) -> Undo { Undo(ledger.repeats.first { $0.id == id }.map(StoreEvent.repeatSaved) ?? .repeatStopped(id)) }
 
+    // MARK: Subscriptions
+
+    /// The subscription this draft would save. It takes the place of the one with its ID, which can also be an ordinary repeating entry.
+    public func subscription(from draft: SubscriptionDraft) throws -> RepeatRule {
+        try draft.rule(replacing: ledger.repeats.first { $0.id == draft.id }, now: now(), today: today)
+    }
+
+    /// Ask before saving it. For a new one it also takes away the payment that is due today, which is added at once.
+    public func undo(ofSaving rule: RepeatRule) -> Undo {
+        guard !ledger.repeats.contains(where: { $0.id == rule.id }) else { return undo(ofRepeat: rule.id) }
+        return Undo(events: [.repeatStopped(rule.id)] + rule.entries(through: today).map { .entryDeleted($0.id, stopsRepeat: false) })
+    }
+
     // MARK: Stars
 
     /// The star that adds exactly this entry again.

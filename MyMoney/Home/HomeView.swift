@@ -115,7 +115,7 @@ struct HomeView: View {
         return layout.parts.filter { part in
             switch part {
             case .bills: isEditing ? !store.cardsInUse.isEmpty : !layout.offHome.contains(part) && DueSoon.hasSomething(in: store, hidesTip: hidesBillTip)
-            case .budget: isEditing || !layout.offHome.contains(part)
+            case .budget, .regular: isEditing || !layout.offHome.contains(part)
             default: !cards(in: part).isEmpty
             }
         }
@@ -153,9 +153,9 @@ struct HomeView: View {
         }
     }
 
-    /// Bills and the budget, which are one card each.
+    /// The parts that are one card each.
     @ViewBuilder private func look(of part: HomeLayout.Part) -> some View {
-        if part == .budget { HomeBudget() } else if isEditing { BillsPlace() } else { DueSoon() }
+        if part == .budget { HomeBudget() } else if part == .regular { HomeRegular() } else if isEditing { BillsPlace() } else { DueSoon() }
     }
 
     private func addButton(_ group: AccountGroup) -> some View {
@@ -300,6 +300,7 @@ extension HomeLayout.Part {
         switch self {
         case .bills: "Due soon"
         case .budget: "Budget"
+        case .regular: "Subscriptions and EMIs"
         case .accounts: "Accounts"
         case .cards: "Cards"
         case .others: "Other"

@@ -32,6 +32,9 @@ enum Page: Hashable {
     case reminders
     /// Every repeating entry.
     case repeats
+    case subscriptions
+    /// Everything bought on EMI.
+    case emis
     case lock
     case gallery
 }
@@ -54,6 +57,8 @@ enum SheetPage: Identifiable, Hashable {
     /// Makes an entry that is there already repeat.
     case repeatEntry(LedgerEntry)
     case changeRepeat(RepeatRule)
+    /// A new one, one to change, or a repeating entry to make one.
+    case subscription(SubscriptionDraft)
     /// Nil for the monthly total.
     case budget(categoryID: UUID?)
     /// Nil starts with the last full month.

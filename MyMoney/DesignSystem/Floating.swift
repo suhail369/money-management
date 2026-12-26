@@ -76,7 +76,7 @@ struct StatusPill: View {
             Text(message).foregroundStyle(Color.textPrimary)
             if let actionTitle {
                 Button(action: action) {
-                    Text(actionTitle).foregroundStyle(Color.accentText).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                    Text(actionTitle).foregroundStyle(Color.accentText).fixedSize().padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, -8)

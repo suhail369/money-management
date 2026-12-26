@@ -63,10 +63,10 @@ final class ReminderPlanner: NSObject {
         let content = UNMutableNotificationContent()
         (content.title, content.body) = reminder.text(in: ledger)
         content.sound = .default
-        if case .bills(let ids, _) = reminder.about {
-            content.userInfo = ids.count == 1 ? ["bill": ids[0].uuidString] : ["bills": true]
-        } else {
-            content.userInfo = ["balances": true]
+        content.userInfo = switch reminder.about {
+        case .bills(let ids, _): ids.count == 1 ? ["bill": ids[0].uuidString] : ["bills": true]
+        case .balances: ["balances": true]
+        case .renewals: ["renewals": true]
         }
         let day = reminder.day
         let time = DateComponents(calendar: Calendar(identifier: .gregorian), year: day.year, month: day.month, day: day.day, hour: reminder.hour, minute: reminder.minute)
@@ -84,7 +84,7 @@ extension ReminderPlanner: @preconcurrency UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        tapped = (info["bill"] as? String).flatMap(UUID.init).map { .bill($0) } ?? (info["bills"] == nil ? .balances : .bills)
+        tapped = (info["bill"] as? String).flatMap(UUID.init).map { .bill($0) } ?? (info["bills"] != nil ? .bills : info["renewals"] != nil ? .subscriptions : .balances)
         completionHandler()
     }
 }
@@ -92,16 +92,29 @@ extension ReminderPlanner: @preconcurrency UNUserNotificationCenterDelegate {
 extension Reminder {
     /// Never an amount, because others can see a lock screen.
     func text(in ledger: Ledger) -> (title: String, body: String) {
-        guard case .bills(let ids, let due) = about else { return ("Check your balances", "Compare each account and card with your bank apps.") }
-        let names = ids.compactMap { ledger.account($0)?.name }
-        let who = names.count == 1 ? names[0] : "\(names.count) cards"
-        let when = switch day.days(until: due) {
+        switch about {
+        case .balances: return ("Check your balances", "Compare each account and card with your bank apps.")
+        case .bills(let ids, let due):
+            let names = ids.compactMap { ledger.account($0)?.name }
+            let what = day == due ? "Tap to see it, or to mark it as paid." : "Pay by \(due.nearTitle)."
+            return ("\(names.count == 1 ? names[0] : "\(names.count) cards") \(names.count == 1 ? "is" : "are") due \(when(due))", [list(names), what].compactMap(\.self).joined(separator: " "))
+        case .renewals(let ids, let renewal):
+            let rules = ids.compactMap { id in ledger.repeats.first { $0.id == id } }, names = rules.map(\.entry.note), isOne = names.count == 1
+            let rises = rules.contains { $0.discountEnd == renewal }
+            let what = isOne ? "\(rises ? "The price goes up" : "It renews") on \(renewal.nearTitle)." : "They renew on \(renewal.nearTitle)\(rises ? ", at least one at a higher price" : "")."
+            let advice = "Cancel before then if you don't need \(isOne ? "it" : "them")."
+            return ("\(isOne ? names[0] : "\(names.count) subscriptions") \(isOne ? "renews" : "renew") \(when(renewal))", [list(names), what, advice].compactMap(\.self).joined(separator: " "))
+        }
+    }
+
+    private func when(_ other: Day) -> String {
+        switch day.days(until: other) {
         case 0: "today"
         case 1: "tomorrow"
         case let days: "in \(days) days"
         }
-        let list = names.count == 1 ? nil : names.formatted(.list(type: .and)) + "."
-        let what = day == due ? "Tap to see it, or to mark it as paid." : "Pay by \(due.nearTitle)."
-        return ("\(who) \(names.count == 1 ? "is" : "are") due \(when)", [list, what].compactMap(\.self).joined(separator: " "))
     }
+
+    /// Nil for a single one, which the title names.
+    private func list(_ names: [String]) -> String? { names.count == 1 ? nil : names.formatted(.list(type: .and)) + "." }
 }

@@ -57,6 +57,11 @@ Every name and amount in these pictures is invented.
 - Photos of bills, made small enough to store and still easy to read.
 - Amounts in other currencies.
 
+**Subscriptions and EMIs**
+- Every subscription on one screen: when it started, the next payment, the discount, the price after it and the renewal date.
+- One that renews within a week turns red, and a reminder comes in time to cancel it.
+- Every EMI on one screen, with what goes out each month and what is still to pay.
+
 **Seeing where the money goes**
 - Entries by day, calendar or month, with search and filters.
 - A monthly budget, in total and per category, with a warning before it runs out.
@@ -163,6 +168,7 @@ The middle step is a plain function. It reads no clock, file or database, so the
 - [Month summary](docs/superpowers/specs/2026-12-23-month-summary-design.md)
 - [PDF report](docs/superpowers/specs/2026-12-23-stage3-pdf-report-design.md)
 - [Widgets](docs/superpowers/specs/2026-12-24-widgets-design.md)
+- [Subscriptions and EMIs](docs/superpowers/specs/2026-12-26-subscriptions-design.md)
 - [iCloud sync](docs/superpowers/specs/2026-12-23-stage3-icloud-design.md), designed but not built
 
 ## Not there yet

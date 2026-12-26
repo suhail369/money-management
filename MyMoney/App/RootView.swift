@@ -82,6 +82,7 @@ struct RootView: View {
                 case .entry(let draft, let isNew): EntryForm(draft, isNew: isNew)
                 case .repeatEntry(let entry): RepeatEntryForm(entry: entry)
                 case .changeRepeat(let rule): EntryForm(changing: rule, in: store.ledger)
+                case .subscription(let draft): SubscriptionForm(draft)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
                 case .report(let period): ReportView(period: period)
                 }
@@ -258,6 +259,8 @@ struct RootView: View {
         case .billDays: BillDaysView()
         case .reminders: RemindersView()
         case .repeats: RepeatsView()
+        case .subscriptions: SubscriptionsView()
+        case .emis: EMIsView()
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }
@@ -286,7 +289,7 @@ private struct AddChoices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Add").textStyle(.title).foregroundStyle(Color.textPrimary).padding(.bottom, 8)
-            FittedScroll(limit: 480) {
+            FittedScroll(limit: 520, shrinks: true) {
                 VStack(spacing: 4) {
                     if canAddEntry {
                         ForEach(EntryKind.offered, id: \.self) { kind in
@@ -298,6 +301,11 @@ private struct AddChoices: View {
                     if canBuyOnEMI {
                         ChoiceRow(title: "EMI purchase", detail: "Bought on a card, paid monthly", symbol: "calendar.badge.clock", color: .iconOrange) {
                             onPick(.entry(store.ledger.emiDraft(on: day), isNew: true))
+                        }
+                    }
+                    if canAddEntry {
+                        ChoiceRow(title: "Subscription", detail: "Shows when it renews, and warns you", symbol: "play.square.stack.fill", color: .iconViolet) {
+                            onPick(.subscription(store.ledger.newSubscription(on: store.today)))
                         }
                     }
                     if canPayBill {

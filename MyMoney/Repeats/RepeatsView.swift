@@ -66,7 +66,7 @@ struct RepeatsView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(rules) { rule in
                             Button { router.openedRepeat = rule } label: {
-                                EntryRow(icon: store.icon(of: rule.entry), title: store.title(of: rule.entry), subtitle: store.shortText(of: rule), amount: rule.entry.amount, kind: rule.entry.kind)
+                                EntryRow(icon: store.icon(of: rule.entry), title: store.title(of: rule.entry), subtitle: store.shortText(of: rule), amount: rule.nextAmount, kind: rule.entry.kind)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Shows the details")
@@ -99,35 +99,48 @@ struct RepeatsView: View {
 struct RepeatDetail: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(ReminderPlanner.self) private var reminders
     let rule: RepeatRule
 
     var body: some View {
-        let entry = rule.entry
+        let entry = rule.entry, isSubscription = rule.subscription != nil
         VStack(alignment: .leading, spacing: 14) {
             Text(store.title(of: entry)).textStyle(.title).foregroundStyle(Color.textPrimary).padding(.trailing, 40).accessibilityAddTraits(.isHeader)
-            AmountText(amount: entry.amount)
+            AmountText(amount: rule.currentAmount)
+            if !store.ledger.renewingSoon(within: reminders.settings.renewalDaysBefore, on: store.today).filter({ $0.id == rule.id }).isEmpty { RenewalAlert(rule: rule) }
             VStack(spacing: 8) {
                 DetailLine(title: "Repeats", value: rule.frequency.title)
-                DetailLine(title: "Next one", value: store.ledger.isPaused(rule) ? "Paused" : rule.next.title(today: store.today))
-                EntryFacts(entry: entry)
+                if isSubscription {
+                    ForEach(store.subscriptionFacts(of: rule), id: \.title) { DetailLine(title: $0.title, value: $0.value) }
+                } else {
+                    DetailLine(title: "Next one", value: store.ledger.isPaused(rule) ? "Paused" : rule.next.title(today: store.today))
+                }
+                EntryFacts(entry: entry, showsKind: !isSubscription)
             }
             if let paused = store.pauseText(of: rule) { Text(paused).textStyle(.label).foregroundStyle(Color.warning) }
             if !entry.details.isEmpty { Text(entry.details).textStyle(.body).foregroundStyle(Color.textPrimary) }
-            HStack(spacing: 10) {
-                Button("Stop repeating", action: stop).buttonStyle(.pill(.blocked))
-                Button("Edit") { (router.openedRepeat, router.sheet) = (nil, .changeRepeat(rule)) }.buttonStyle(.pill())
+            if isSubscription { Text("Removing it here doesn't cancel it with the seller.").textStyle(.label).foregroundStyle(Color.textSecondary) }
+            VStack(spacing: 10) {
+                if !isSubscription, entry.kind == .expense { Button("Make it a subscription", action: change).buttonStyle(.pill(.secondary)) }
+                HStack(spacing: 10) {
+                    Button(isSubscription ? "Remove" : "Stop repeating", action: stop).buttonStyle(.pill(.blocked))
+                    Button("Edit") { if isSubscription { change() } else { (router.openedRepeat, router.sheet) = (nil, .changeRepeat(rule)) } }.buttonStyle(.pill())
+                }
             }
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Opens the form of a subscription.
+    private func change() { (router.openedRepeat, router.sheet) = (nil, .subscription(store.ledger.draft(subscription: rule))) }
+
     private func stop() {
         router.openedRepeat = nil
         router.attempt {
             let undo = store.undo(ofRepeat: rule.id)
             try store.stopRepeat(rule.id)
-            router.say("Stopped. Earlier ones stay.") { router.attempt { try store.send(undo) } }
+            router.say(rule.subscription == nil ? "Stopped. Earlier ones stay." : "Removed. Earlier payments stay.") { router.attempt { try store.send(undo) } }
         }
     }
 }
@@ -136,10 +149,11 @@ struct RepeatDetail: View {
 struct EntryFacts: View {
     @Environment(MoneyStore.self) private var store
     let entry: EntryTemplate
+    var showsKind = true
 
     var body: some View {
         let category = entry.categoryID.flatMap { store.categories[$0] }
-        DetailLine(title: "Kind", value: entry.kind.title)
+        if showsKind { DetailLine(title: "Kind", value: entry.kind.title) }
         if entry.kind != .transfer { DetailLine(title: "Category", value: category.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None") }
         DetailLine(title: entry.kind == .transfer ? "Accounts" : "Account", value: store.accountNames(of: entry))
         if entry.fee > .zero { DetailLine(title: "Fee", value: entry.fee.formatted()) }

@@ -2,7 +2,7 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// When the iPhone reminds of card bills and balances.
+/// When the iPhone reminds of card bills, subscriptions and balances.
 struct RemindersView: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -37,6 +37,19 @@ struct RemindersView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(spacing: 0) {
+                        toggle("Subscriptions", isOn: turning(\.subscriptions))
+                        DashedLine()
+                        MenuRow(title: "Before it renews", options: [1, 2, 3, 5, 7, 10, 14], selection: $planner.settings.renewalDaysBefore) { $0 == 1 ? "1 day" : "\($0) days" }
+                        if planner.settings.subscriptions, planner.settings.renewalDaysBefore > 1 {
+                            DashedLine()
+                            toggle("Also the day before", isOn: $planner.settings.dayBeforeRenewal)
+                        }
+                    }
+                    .card(padding: 14)
+                    note("The app also shows a subscription in red from that many days before.")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(spacing: 0) {
                         toggle("Check my balances", isOn: turning(\.balances))
                         if planner.settings.balances {
                             DashedLine()
@@ -49,7 +62,7 @@ struct RemindersView: View {
                 if planner.settings.isOn {
                     VStack(alignment: .leading, spacing: 8) {
                         line("Time") { DatePicker("Time", selection: time, displayedComponents: .hourAndMinute).labelsHidden() }.card(padding: 14)
-                        note("Reminders name the card and the day, never an amount. Open the app now and then, because it plans about two months ahead.")
+                        note("Reminders name the card or subscription and the day, never an amount. Open the app now and then, because it plans about two months ahead.")
                     }
                 }
             }
@@ -115,11 +128,7 @@ struct RemindersView: View {
 extension ReminderSettings {
     /// Such as `Card bills and balances`.
     var summary: String {
-        switch (bills, balances) {
-        case (true, true): "Card bills and balances"
-        case (true, false): "Card bills"
-        case (false, true): "Balances, once a month"
-        case (false, false): "Off"
-        }
+        let names = [bills ? "card bills" : nil, subscriptions ? "subscriptions" : nil, balances ? "balances" : nil].compactMap(\.self).formatted(.list(type: .and))
+        return names.isEmpty ? "Off" : names.prefix(1).uppercased() + names.dropFirst()
     }
 }

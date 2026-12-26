@@ -1,6 +1,6 @@
 import Foundation
 
-/// When the iPhone reminds of bills and balances. Everything is off until the user turns it on.
+/// When the iPhone reminds of bills, balances and subscriptions. Everything is off until the user turns it on.
 public struct ReminderSettings: Codable, Hashable, Sendable {
     public var bills: Bool
     /// Zero for none before the due day.
@@ -9,20 +9,39 @@ public struct ReminderSettings: Codable, Hashable, Sendable {
     public var balances: Bool
     /// Day of the month. A shorter month uses its last day.
     public var balanceDay: Int
+    public var subscriptions: Bool
+    /// Also how long before a renewal the app shows it in red, whether it reminds or not.
+    public var renewalDaysBefore: Int
+    /// Once more on the day before.
+    public var dayBeforeRenewal: Bool
     public var hour: Int
     public var minute: Int
 
-    public init(bills: Bool = false, daysBefore: Int = 3, onDueDay: Bool = true, balances: Bool = false, balanceDay: Int = 1, hour: Int = 9, minute: Int = 0) {
+    public init(bills: Bool = false, daysBefore: Int = 3, onDueDay: Bool = true, balances: Bool = false, balanceDay: Int = 1,
+                subscriptions: Bool = false, renewalDaysBefore: Int = 7, dayBeforeRenewal: Bool = true, hour: Int = 9, minute: Int = 0) {
         self.bills = bills
         self.daysBefore = daysBefore
         self.onDueDay = onDueDay
         self.balances = balances
         self.balanceDay = balanceDay
+        self.subscriptions = subscriptions
+        self.renewalDaysBefore = renewalDaysBefore
+        self.dayBeforeRenewal = dayBeforeRenewal
         self.hour = hour
         self.minute = minute
     }
 
-    public var isOn: Bool { bills || balances }
+    /// Settings of an older version don't have everything yet. What is missing gets its usual value, so the rest stays.
+    public init(from decoder: any Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self), usual = ReminderSettings()
+        func value<Value: Decodable>(_ key: CodingKeys, or usual: Value) throws -> Value { try saved.decodeIfPresent(Value.self, forKey: key) ?? usual }
+        self.init(bills: try value(.bills, or: usual.bills), daysBefore: try value(.daysBefore, or: usual.daysBefore), onDueDay: try value(.onDueDay, or: usual.onDueDay),
+                  balances: try value(.balances, or: usual.balances), balanceDay: try value(.balanceDay, or: usual.balanceDay),
+                  subscriptions: try value(.subscriptions, or: usual.subscriptions), renewalDaysBefore: try value(.renewalDaysBefore, or: usual.renewalDaysBefore),
+                  dayBeforeRenewal: try value(.dayBeforeRenewal, or: usual.dayBeforeRenewal), hour: try value(.hour, or: usual.hour), minute: try value(.minute, or: usual.minute))
+    }
+
+    public var isOn: Bool { bills || balances || subscriptions }
 }
 
 /// One planned reminder. It holds no amount, because others can see a lock screen and the amount can still change.
@@ -31,6 +50,8 @@ public struct Reminder: Identifiable, Hashable, Sendable {
         /// Cards whose bill is due on the same day.
         case bills(cardIDs: [UUID], due: Day)
         case balances
+        /// Subscriptions that renew on the same day.
+        case renewals(ruleIDs: [UUID], day: Day)
     }
 
     /// The iPhone keeps 64 for each app and may drop any above that.
@@ -45,6 +66,7 @@ public struct Reminder: Identifiable, Hashable, Sendable {
         switch about {
         case .bills(_, let due): "bills \(due.isoText) on \(day.isoText)"
         case .balances: "balances \(day.isoText)"
+        case .renewals(_, let renewal): "renewals \(renewal.isoText) on \(day.isoText)"
         }
     }
 }
@@ -64,10 +86,25 @@ extension Ledger {
         if settings.balances, accounts.contains(where: { !$0.isHidden }) {
             subjects += (0...3).map { (BillDays.day(settings.balanceDay, in: today.inMonth.adding($0)), .balances) }
         }
+        if settings.subscriptions { subjects += renewals(settings, on: today) }
         let isLater = settings.hour * 60 + settings.minute > time
         return subjects.filter { $0.day > today || $0.day == today && isLater }
             .map { Reminder(about: $0.about, day: $0.day, hour: settings.hour, minute: settings.minute) }
             .sorted { ($0.day, $0.id) < ($1.day, $1.id) }
             .prefix(Reminder.most).map(\.self)
+    }
+
+    /// Two months of renewals, and the first of each however far away it is. The app may not be opened before that.
+    private func renewals(_ settings: ReminderSettings, on today: Day) -> [(day: Day, about: Reminder.Subject)] {
+        struct Key: Hashable { let day, renewal: Day }
+        var found: [Key: [UUID]] = [:]
+        for rule in subscriptions where !isPaused(rule) {
+            let warning = rule.frequency.warningDays(settings.renewalDaysBefore)
+            guard warning > 0 else { continue }
+            for renewal in [rule.renewal] + rule.days(after: rule.renewal, through: today.adding(days: 62)) {
+                for days in Set(settings.dayBeforeRenewal ? [warning, 1] : [warning]) { found[Key(day: renewal.adding(days: -days), renewal: renewal), default: []].append(rule.id) }
+            }
+        }
+        return found.map { ($0.key.day, .renewals(ruleIDs: $0.value, day: $0.key.renewal)) }
     }
 }

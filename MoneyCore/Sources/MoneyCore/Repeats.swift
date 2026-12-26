@@ -121,14 +121,17 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     public var start: Day
     /// Every day up to here is dealt with. That is why one that was deleted doesn't come back.
     public var doneThrough: Day
+    /// Set when it is a subscription, which can change its price.
+    public var subscription: Subscription?
 
-    public init(id: UUID, createdAt: Date, entry: EntryTemplate, frequency: Frequency, start: Day, doneThrough: Day) {
+    public init(id: UUID, createdAt: Date, entry: EntryTemplate, frequency: Frequency, start: Day, doneThrough: Day, subscription: Subscription? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.entry = entry
         self.frequency = frequency
         self.start = start
         self.doneThrough = doneThrough
+        self.subscription = subscription
     }
 
     /// `entry` is the first one. The next is always after `today`.
@@ -164,7 +167,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     public func entries(through last: Day) -> [LedgerEntry] {
         days(after: doneThrough, through: last).map { day in
             LedgerEntry(id: UUID(hashing: "\(id.uuidString)@\(day.isoText)"), kind: entry.kind, day: day, createdAt: day.date().addingTimeInterval(-12 * 3600),
-                        amount: entry.amount, fee: entry.fee, accountID: entry.accountID, toAccountID: entry.toAccountID, categoryID: entry.categoryID,
+                        amount: amount(on: day), fee: entry.fee, accountID: entry.accountID, toAccountID: entry.toAccountID, categoryID: entry.categoryID,
                         note: entry.note, details: entry.details, repeatID: id)
         }
     }
