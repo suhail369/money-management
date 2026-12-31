@@ -7,6 +7,8 @@ struct MyMoneyApp: App {
     @State private var locker = Locker()
     @State private var reminders = ReminderPlanner()
 
+    init() { Appearance.followWindows() }
+
     var body: some Scene {
         WindowGroup {
             switch storage {

@@ -82,7 +82,7 @@ Every name and amount in these pictures is invented.
 - Export to PDF, Excel and CSV.
 - Face ID lock.
 
-It works in light and dark mode and follows the iPhone's text size.
+It works in light and dark mode, the same as the iPhone or your own choice in Settings, and follows the iPhone's text size.
 
 ## How the money is counted
 
