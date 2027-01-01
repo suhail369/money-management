@@ -200,6 +200,56 @@ import Testing
         #expect(store.ledger.owed(on: loanID, today) == Money(rupees: 2_400_000))
     }
 
+    @Test func onesWithALastDayGoAfterIt() throws {
+        let container = try MoneyStore.container(at: nil), store = try makeStore(container)
+        try store.save(draft)
+        var payment = weekly()
+        payment.last = Day(2027, 1, 18)
+        try store.save(payment)
+        let rule = try #require(store.ledger.repeats.first { $0.id == payment.id })
+        #expect(rule.last == Day(2027, 1, 18) && LoanPaymentDraft(rule).last == rule.last)
+        #expect(try open(container).backup().state == store.backup().state)
+        #expect(try Backup(data: store.backup().data()).state == store.backup().state)
+
+        pass(to: Day(2027, 1, 11), store)
+        let late = store.undo(ofRepeat: rule.id)
+        #expect(store.ledger.repeats.contains { $0.id == rule.id })
+        pass(to: Day(2027, 1, 18), store)
+        #expect(store.ledger.entries.count { $0.repeatID == rule.id } == 3)
+        #expect(store.ledger.payments(to: loanID).map(\.id) == [Loan.emiRuleID(of: loanID)])
+        pass(to: Day(2027, 3, 1), store)
+        // An old Undo can't start it again.
+        try store.send(late)
+        #expect(store.ledger.entries.count { $0.repeatID == rule.id } == 3)
+        #expect(!store.ledger.repeats.contains { $0.id == rule.id })
+    }
+
+    @Test func theLastDayCanBeChangedAndTakenAway() throws {
+        let store = try makeStore()
+        try store.save(draft)
+        var payment = weekly()
+        payment.last = Day(2027, 1, 3)
+        #expect(throws: LoanProblem.lastTooEarly) { try store.save(payment) }
+        payment.last = Day(2027, 1, 4)
+        try store.save(payment)
+        let before = store.backup().state
+        var changed = LoanPaymentDraft(try #require(store.ledger.repeats.first { $0.id == payment.id }))
+        changed.last = nil
+        let undo = try store.save(changed)
+        #expect(store.ledger.repeats.first { $0.id == payment.id }?.last == nil)
+        try store.send(undo)
+        #expect(store.backup().state == before)
+        // One that comes once has no end, and an EMI goes on until the loan is paid off.
+        var once = weekly()
+        (once.frequency, once.last) = (nil, Day(2027, 1, 1))
+        try store.save(once)
+        #expect(store.ledger.entries.map(\.day) == [Day(2027, 1, 4)])
+        var emi = try #require(store.ledger.emiRule(of: loanID))
+        emi.last = Day(2027, 6, 5)
+        try store.save(emi)
+        #expect(store.ledger.emiRule(of: loanID)?.last == nil)
+    }
+
     @Test func oneThatComesOnce() throws {
         let store = try makeStore()
         try store.save(draft)

@@ -20,15 +20,20 @@ extension MoneyStore {
         entry.categoryID.flatMap { categories[$0] }.map { .emoji(categories.icon(for: $0)) } ?? .symbol(entry.kind.symbol, entry.kind.color)
     }
 
-    /// Such as `Every month, next Sat, 23 Jan`.
+    /// Such as `Every month, next Sat, 23 Jan`. One that ends also has its last day.
     func text(of rule: RepeatRule) -> String {
-        "\(rule.frequency.title), \(ledger.isPaused(rule) ? "paused" : "next \(rule.next.title(today: today))")"
+        "\(rule.frequency.title)\(ending(of: rule)), \(ledger.isPaused(rule) ? "paused" : "next \(rule.next.title(today: today))")"
     }
 
     /// The same with the day first, for a row that cuts off its end. Such as `Next Sat 26 Dec, every month`.
     func shortText(of rule: RepeatRule) -> String {
         let next = rule.next.year == today.year ? rule.next.nearTitle : rule.next.title(today: today)
-        return "\(ledger.isPaused(rule) ? "Paused" : "Next \(next)"), \(rule.frequency.titleInside)"
+        return "\(ledger.isPaused(rule) ? "Paused" : "Next \(next)"), \(rule.frequency.titleInside)\(ending(of: rule))"
+    }
+
+    /// Such as ` until 25 Dec`, or nothing for one that goes on.
+    func ending(of rule: RepeatRule) -> String {
+        rule.last.map { " until \($0.year == today.year ? $0.shortDate : $0.title(today: today))" } ?? ""
     }
 
     /// Why nothing is added now.
@@ -66,7 +71,8 @@ struct RepeatsView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(rules) { rule in
                             Button { router.openedRepeat = rule } label: {
-                                EntryRow(icon: store.icon(of: rule.entry), title: store.title(of: rule.entry), subtitle: store.shortText(of: rule), amount: rule.nextAmount, kind: rule.entry.kind)
+                                EntryRow(icon: store.icon(of: rule.entry), title: store.title(of: rule.entry), subtitle: store.shortText(of: rule), amount: rule.nextAmount, kind: rule.entry.kind,
+                                         subtitleLines: rule.last == nil ? 1 : 2)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Shows the details")
@@ -114,6 +120,10 @@ struct RepeatDetail: View {
                     ForEach(store.subscriptionFacts(of: rule), id: \.title) { DetailLine(title: $0.title, value: $0.value) }
                 } else {
                     DetailLine(title: "Next one", value: store.ledger.isPaused(rule) ? "Paused" : rule.next.title(today: store.today))
+                }
+                if let last = rule.last, let left = rule.left {
+                    DetailLine(title: "Last one", value: last.title(today: store.today))
+                    DetailLine(title: "Left", value: "\(left), \(Money(paise: rule.entry.amount.paise * Int64(left)).formatted()) in all")
                 }
                 EntryFacts(entry: entry, showsKind: !isSubscription)
                 if let email = rule.subscription?.email, !email.isEmpty { DetailLine(title: "Email", value: email) }

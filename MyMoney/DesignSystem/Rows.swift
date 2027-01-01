@@ -32,6 +32,8 @@ struct EntryRow: View {
     let kind: EntryKind
     /// Adds a small sign after the title.
     var repeats = false
+    /// More for one whose end must not be cut off.
+    var subtitleLines = 1
 
     var body: some View {
         HStack(spacing: 12) {
@@ -41,10 +43,10 @@ struct EntryRow: View {
             }
             // Very large text needs the whole width, so the amount goes below.
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) { words.lineLimit(3); figure }
+                VStack(alignment: .leading, spacing: 2) { name.lineLimit(3); detail.lineLimit(3); figure }
                 Spacer(minLength: 0)
             } else {
-                VStack(alignment: .leading, spacing: 2) { words.lineLimit(1) }
+                VStack(alignment: .leading, spacing: 2) { name.lineLimit(1); detail.lineLimit(subtitleLines).multilineTextAlignment(.leading) }
                 Spacer(minLength: 8)
                 figure.layoutPriority(1)
             }
@@ -60,11 +62,12 @@ struct EntryRow: View {
         if let amount { EntryAmount(amount: amount, kind: kind) }
     }
 
-    @ViewBuilder private var words: some View {
+    private var name: some View {
         Text("\(Text(AttributedString(title, marking: typed.matches(in: title))))\(RepeatSign.text(repeats))").textStyle(.row).foregroundStyle(Color.textPrimary)
             .accessibilityLabel(repeats ? "\(title), repeats" : title)
-        Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary)
     }
+
+    private var detail: some View { Text(subtitle).textStyle(.label).foregroundStyle(Color.textSecondary) }
 }
 
 /// The small sign after the name of an entry that repeats.

@@ -245,6 +245,21 @@ private typealias S = LoanSample
         #expect(outlook?.interest == Money(rupees: 1_032_541))
     }
 
+    /// 52 payments, and then only the EMI again.
+    @Test func withExtraPaymentsThatEnd() {
+        var ending = S.weekly
+        ending.last = Day(2027, 12, 27)
+        let ledger = S.ledger(repeats: [S.emi, ending]), outlook = closes(ledger)
+        #expect(outlook?.closes == Day(2039, 7, 5))
+        #expect(outlook?.emisLeft == 151)
+        #expect(outlook?.interest == Money(rupees: 1_446_121))
+        // The day before the last one leaves it out.
+        ending.last = Day(2027, 12, 26)
+        #expect(closes(S.ledger(repeats: [S.emi, ending]))!.interest > outlook!.interest)
+        // Twice as much for ever would be no fair comparison.
+        #expect(!ledger.waysToSave(on: S.home, today: S.start).contains { $0.kind == .doubleExtras })
+    }
+
     @Test func financialYearsAddUp() throws {
         let outlook = try #require(closes(S.ledger(repeats: [S.emi, S.weekly])))
         #expect(outlook.years.first == LoanYear(startYear: 2026, interest: Money(rupees: 49_465), paid: Money(rupees: 94_500), owedAtEnd: Money(rupees: 2_354_965)))
@@ -384,6 +399,17 @@ private typealias S = LoanSample
 }
 
 @Suite struct LoanDueTests {
+    @Test func onesWithALastDayStopAfterIt() {
+        var ending = S.weekly
+        ending.last = Day(2027, 1, 18)
+        #expect(ending.left == 3 && !ending.hasEnded)
+        let due = S.ledger(repeats: [ending]).dueRepeats(on: Day(2027, 3, 1))
+        #expect(due.entries.map(\.day) == [Day(2027, 1, 4), Day(2027, 1, 11), Day(2027, 1, 18)])
+        #expect(due.rules.first?.hasEnded == true && due.rules.first?.left == 0)
+        #expect(S.ledger(repeats: [ending]).stillToCome(after: Day(2027, 1, 11)).count == 1)
+        #expect(S.weekly.left == nil && !S.weekly.hasEnded)
+    }
+
     @Test func theLastOneTakesOnlyWhatIsOwedAndNothingFollows() {
         let ledger = S.ledger([], [S.figure(40_000)], repeats: [S.emi]), due = ledger.dueRepeats(on: Day(2027, 4, 30))
         // 25,000 in January, then the rest with its interest in February.

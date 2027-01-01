@@ -25,13 +25,15 @@ struct DateLine: View {
     }
 }
 
-/// A day that may not be known.
+/// A day that may not be known, or not be there at all.
 struct OptionalDateLine: View {
     let title: String
     @Binding var day: Day?
     /// Shown first when a day is added.
     let usual: Day
     let earliest: Day
+    /// What it says without a day.
+    var none = "Not known"
 
     var body: some View {
         FormLineLayout(title: title) {
@@ -46,10 +48,10 @@ struct OptionalDateLine: View {
                 }
             } else {
                 Button { withAnimation(.snappy) { day = max(usual, earliest) } } label: {
-                    Text("Not known").textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44).contentShape(Rectangle())
+                    Text(none).textStyle(.row).foregroundStyle(Color.accentText).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(title): not known")
+                .accessibilityLabel("\(title): \(none.lowercased())")
                 .accessibilityHint("Chooses a day")
             }
         }

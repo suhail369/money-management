@@ -135,6 +135,8 @@ extension MoneyState {
             rule.entry.categoryID = existing(rule.entry.categoryID)
             if rule.entry.kind == .expense { rule.entry.toAccountID = existingLoan(rule.entry.toAccountID) }
             if rule.entry.kind != .expense || rule.entry.toAccountID != nil { rule.subscription = nil }
+            // An EMI goes on until the loan is paid off.
+            if !rule.entry.paysLoan || rule.entry.toAccountID.map(Loan.emiRuleID(of:)) == rule.id { rule.last = nil }
             // Only a subscription can be free for a while.
             guard rule.entry.amount > .zero || rule.subscription != nil else { throw StoreError.amountMissing }
             // The EMI can also be changed where repeating entries are.
@@ -175,10 +177,13 @@ extension MoneyState {
     private mutating func addWhatIsDue(on today: Day) {
         let instalments = plans.flatMap { $0.missingEntries(posted: entries, through: today) }
         if !instalments.isEmpty { entries.put(instalments) }
-        guard repeats.contains(where: { $0.next <= today }) else { return }
-        let due = ledger.dueRepeats(on: today)
-        entries.put(due.entries)
-        repeats.put(due.rules)
+        if repeats.contains(where: { $0.next <= today }) {
+            let due = ledger.dueRepeats(on: today)
+            entries.put(due.entries)
+            repeats.put(due.rules)
+        }
+        // What it added stays.
+        repeats.removeAll(where: \.hasEnded)
     }
 
     // MARK: Accounts and cards

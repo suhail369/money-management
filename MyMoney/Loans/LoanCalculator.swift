@@ -109,7 +109,7 @@ struct LoanCalculator: View {
         Toggle(isOn: $keepsExtras) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep my extra payments").textStyle(.row).foregroundStyle(Color.textPrimary)
-                Text(extras.map { "\($0.entry.amount.formatted()) \($0.frequency.titleInside)" }.formatted(.list(type: .and))).textStyle(.label).foregroundStyle(Color.textSecondary)
+                Text(extras.map { "\($0.entry.amount.formatted()) \($0.frequency.titleInside)\(store.ending(of: $0))" }.formatted(.list(type: .and))).textStyle(.label).foregroundStyle(Color.textSecondary)
             }
         }
         .tint(.accent)

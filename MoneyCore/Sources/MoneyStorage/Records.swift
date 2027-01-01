@@ -260,6 +260,8 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     var fullPriceFrom = 0
     var email = ""
     var notes = ""
+    /// Or 0 while it goes on.
+    var lastDay = 0
 
     init(_ rule: RepeatRule) {
         id = rule.id
@@ -287,6 +289,7 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
         fullPrice = discount?.fullPrice.paise ?? 0
         fullPriceFrom = discount?.from.stored ?? 0
         (email, notes) = (rule.subscription?.email ?? "", rule.subscription?.notes ?? "")
+        lastDay = rule.last?.stored ?? 0
     }
 
     /// Nil for a frequency of a newer version, which must not turn into another one.
@@ -296,7 +299,8 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
                                   categoryID: categoryID, note: note, details: details)
         let discount = fullPriceFrom == 0 ? nil : Subscription.Discount(fullPrice: Money(paise: fullPrice), from: Day(stored: fullPriceFrom))
         return RepeatRule(id: id, createdAt: createdAt, entry: entry, frequency: frequency, start: Day(stored: start), doneThrough: Day(stored: doneThrough),
-                          subscription: since == 0 ? nil : Subscription(since: Day(stored: since), discount: discount, email: email, notes: notes))
+                          subscription: since == 0 ? nil : Subscription(since: Day(stored: since), discount: discount, email: email, notes: notes),
+                          last: lastDay == 0 ? nil : Day(stored: lastDay))
     }
 }
 

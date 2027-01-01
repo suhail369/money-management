@@ -124,6 +124,8 @@ private struct BackupFile: Codable {
         /// Only for a subscription. The last two both or none.
         let since: Int?, fullPrice: Int64?, fullPriceFrom: Int?
         let email: String?, notes: String?
+        /// Only for one that ends on a day.
+        let last: Int?
     }
     struct PastSubscriptionRow: Codable {
         let id: UUID, name: String, since: Int, cancelled: Int?, paidUntil: Int?, price: Int64, renewalPrice: Int64?, frequency: Frequency?
@@ -186,7 +188,7 @@ private struct BackupFile: Codable {
         repeats = backup.repeats.map {
             RepeatRow(id: $0.id, createdAt: $0.createdAt, frequency: $0.frequency, start: $0.start.stored, doneThrough: $0.doneThrough.stored, entry: TemplateRow($0.entry),
                       since: $0.subscription?.since.stored, fullPrice: $0.subscription?.discount?.fullPrice.paise, fullPriceFrom: $0.subscription?.discount?.from.stored,
-                      email: $0.subscription?.email.nonEmpty, notes: $0.subscription?.notes.nonEmpty)
+                      email: $0.subscription?.email.nonEmpty, notes: $0.subscription?.notes.nonEmpty, last: $0.last?.stored)
         }
         stars = backup.stars.map { StarRow(id: $0.id, addedAt: $0.addedAt, entry: TemplateRow($0.entry)) }
         pastSubscriptions = backup.pastSubscriptions.map {
@@ -244,7 +246,7 @@ private extension MoneyState {
         }
         repeats = try (file.repeats ?? []).map {
             RepeatRule(id: $0.id, createdAt: $0.createdAt, entry: try template($0.entry), frequency: $0.frequency, start: try day($0.start), doneThrough: try day($0.doneThrough),
-                       subscription: try subscription($0))
+                       subscription: try subscription($0), last: try $0.last.map(day))
         }
         stars = try (file.stars ?? []).map { Star(id: $0.id, addedAt: $0.addedAt, entry: try template($0.entry)) }
         pastSubscriptions = try (file.pastSubscriptions ?? []).map {

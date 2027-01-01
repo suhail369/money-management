@@ -123,8 +123,10 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     public var doneThrough: Day
     /// Set when it is a subscription, which can change its price.
     public var subscription: Subscription?
+    /// Nothing comes after this day. Nil while it goes on. Only an extra payment to a loan has one.
+    public var last: Day?
 
-    public init(id: UUID, createdAt: Date, entry: EntryTemplate, frequency: Frequency, start: Day, doneThrough: Day, subscription: Subscription? = nil) {
+    public init(id: UUID, createdAt: Date, entry: EntryTemplate, frequency: Frequency, start: Day, doneThrough: Day, subscription: Subscription? = nil, last: Day? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.entry = entry
@@ -132,6 +134,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
         self.start = start
         self.doneThrough = doneThrough
         self.subscription = subscription
+        self.last = last
     }
 
     /// `entry` is the first one. The next is always after `today`.
@@ -143,6 +146,12 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     /// The day of the next one.
     public var next: Day { frequency.first(from: start, after: doneThrough) }
 
+    /// Its last one is there already.
+    public var hasEnded: Bool { last.map { next > $0 } ?? false }
+
+    /// How many are still to come until its last day. Nil when it has none.
+    public var left: Int? { last.map { days(after: doneThrough, through: $0).count } }
+
     /// The next day stays the same until the user picks another one.
     public func changed(to entry: EntryTemplate, _ terms: RepeatTerms, today: Day) -> RepeatRule {
         var new = self
@@ -153,9 +162,10 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     }
 
     /// Its days still to come after `day`.
-    public func days(after day: Day, through last: Day) -> [Day] {
+    public func days(after day: Day, through end: Day) -> [Day] {
+        let end = last.map { min($0, end) } ?? end
         var days: [Day] = [], next = frequency.first(from: start, after: max(day, doneThrough))
-        while next <= last {
+        while next <= end {
             days.append(next)
             next = frequency.first(from: start, after: next)
         }

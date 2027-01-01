@@ -89,6 +89,8 @@ public struct LoanShortfall: Hashable, Sendable {
 private struct PaymentStream {
     let frequency: Frequency?
     let start: Day
+    /// Nothing comes after this day.
+    let last: Day?
     var next: Day?
     var amount: Money
     var isEMI = false
@@ -97,15 +99,17 @@ private struct PaymentStream {
     /// Until the first one, it can still change how things go.
     private(set) var hasBegun = false
 
-    init(_ amount: Money, _ frequency: Frequency?, start: Day, after day: Day, isEMI: Bool = false, rise: Int = 0) {
-        (self.amount, self.frequency, self.start, self.isEMI, self.rise) = (amount, frequency, start, isEMI, rise)
-        next = frequency.map { $0.first(from: start, after: day) } ?? (start > day ? start : nil)
+    init(_ amount: Money, _ frequency: Frequency?, start: Day, after day: Day, last: Day? = nil, isEMI: Bool = false, rise: Int = 0) {
+        (self.amount, self.frequency, self.start, self.last, self.isEMI, self.rise) = (amount, frequency, start, last, isEMI, rise)
+        next = inTime(frequency.map { $0.first(from: start, after: day) } ?? (start > day ? start : nil))
     }
+
+    private func inTime(_ day: Day?) -> Day? { day.flatMap { day in last.map { day > $0 } ?? false ? nil : day } }
 
     mutating func moveOn() {
         guard let day = next else { return }
         hasBegun = true
-        next = frequency?.first(from: start, after: day)
+        next = inTime(frequency?.first(from: start, after: day))
         if rise > 0, let next, next.year > day.year { amount = Money(paise: amount.paise * Int64(100 + rise) / 100).inWholeRupees }
     }
 }
@@ -176,7 +180,7 @@ extension Ledger {
         let others = change.dropsExtras ? [] : payments(to: loan.id).filter { $0.id != rule?.id && !isPaused($0) }
         var streams = [PaymentStream(change.emi ?? rule?.entry.amount ?? loan.emi, rule?.frequency ?? .monthly, start: rule?.start ?? Day(day.year, 1, loan.emiDay),
                                      after: max(day, rule?.doneThrough ?? loan.firstEMI?.adding(days: -1) ?? day), isEMI: true, rise: change.emiRise)]
-        streams += others.map { PaymentStream($0.entry.amount, $0.frequency, start: $0.start, after: max(day, $0.doneThrough)) }
+        streams += others.map { PaymentStream($0.entry.amount, $0.frequency, start: $0.start, after: max(day, $0.doneThrough), last: $0.last) }
         // Entered for a later day by hand.
         streams += entries.filter { $0.toAccountID == loan.id && $0.day > day }.map { PaymentStream($0.amount, nil, start: $0.day, after: day) }
         if let extra = change.extra { streams.append(PaymentStream(extra.amount, extra.frequency, start: extra.first, after: day)) }
@@ -215,8 +219,8 @@ extension Ledger {
 
         var tries: [(LoanWay.Kind, LoanChange)] = amounts.map { (.extra($0, .monthly), LoanChange(extra: ExtraPayment($0, .monthly, from: nextEMI))) }
         if let once { tries.append((.extra(once, nil), LoanChange(extra: ExtraPayment(once, nil, from: today.adding(days: 1))))) }
-        // Only one payment can be added here, so this is for the usual case of one.
-        if extras.count == 1, let extra = extras.first {
+        // Only one payment can be added here, and it goes on until the end. So this is for the usual case of one that does too.
+        if extras.count == 1, let extra = extras.first, extra.last == nil {
             tries.append((.doubleExtras, LoanChange(extra: ExtraPayment(extra.entry.amount, extra.frequency, from: extra.next))))
         }
         let april = Day(nextEMI.month <= 4 ? nextEMI.year : nextEMI.year + 1, 4, min(nextEMI.day, 30))

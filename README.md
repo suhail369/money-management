@@ -66,7 +66,7 @@ Every name and amount in these pictures is invented.
 **Loans**
 - What you still owe on a home, car or personal loan, the month it closes and the interest until then. Interest is added each month, like the bank does.
 - Change the rate, EMI or tenure, and see the new closing date before you save.
-- EMIs and extra payments from your account add themselves, and come off the loan.
+- EMIs and extra payments from your account add themselves, and come off the loan. Extra ones can end on a day you choose.
 - A calculator: what paying more saves, what it takes to finish by a month, and what another rate does.
 - A warning when the account won't have enough for the next EMI.
 - The history of a loan: payments, interest, fees and rate changes since its first day, with the totals of each financial year.

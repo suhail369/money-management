@@ -62,6 +62,8 @@ public struct LoanPaymentDraft: Hashable, Sendable {
     /// Nil for one payment.
     public var frequency: Frequency?
     public var first: Day
+    /// The day a repeating one ends. Nil goes on until the loan is paid off.
+    public var last: Day?
     public var accountID: UUID?
     public var categoryID: UUID?
     /// Empty gets the usual one.
@@ -75,7 +77,7 @@ public struct LoanPaymentDraft: Hashable, Sendable {
     /// To change one that repeats.
     public init(_ rule: RepeatRule) {
         (id, loanID, first, isNew) = (rule.id, rule.entry.toAccountID ?? rule.id, rule.next, false)
-        (amount, frequency, accountID, categoryID, note) = (rule.entry.amount, rule.frequency, rule.entry.accountID, rule.entry.categoryID, rule.entry.note)
+        (amount, frequency, last, accountID, categoryID, note) = (rule.entry.amount, rule.frequency, rule.last, rule.entry.accountID, rule.entry.categoryID, rule.entry.note)
     }
 
     /// The EMI itself comes once a month.
@@ -88,14 +90,17 @@ public struct LoanPaymentDraft: Hashable, Sendable {
     }
 
     /// The payment as it repeats. Nil for one that comes once.
-    public func rule(_ entry: EntryTemplate, replacing old: RepeatRule?, now: Date, today: Day) -> RepeatRule? {
+    public func rule(_ entry: EntryTemplate, replacing old: RepeatRule?, now: Date, today: Day) throws -> RepeatRule? {
         guard let frequency else { return nil }
+        var rule = RepeatRule(id: id, createdAt: now, entry: entry, frequency: frequency, start: max(first, today), doneThrough: max(first, today).adding(days: -1))
         if let old {
             // Keeps its place at the end of the month when its day stays the same.
             let terms = RepeatTerms(frequency, next: first == old.next && frequency == old.frequency ? nil : max(first, today.adding(days: 1)))
-            return old.changed(to: entry, terms, today: today)
+            rule = old.changed(to: entry, terms, today: today)
         }
-        return RepeatRule(id: id, createdAt: now, entry: entry, frequency: frequency, start: max(first, today), doneThrough: max(first, today).adding(days: -1))
+        rule.last = last
+        guard !rule.hasEnded else { throw LoanProblem.lastTooEarly }
+        return rule
     }
 }
 

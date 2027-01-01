@@ -122,7 +122,7 @@ struct LoanPage: View {
                 ForEach(rules) { rule in
                     Button { router.openedRepeat = rule } label: {
                         EntryRow(icon: store.icon(of: rule.entry), title: store.title(of: rule.entry), subtitle: isPaidOff ? "Stopped, the loan is paid off" : store.shortText(of: rule),
-                                 amount: rule.nextAmount, kind: .expense)
+                                 amount: rule.nextAmount, kind: .expense, subtitleLines: rule.last == nil ? 1 : 2)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Shows more, to change or stop it")

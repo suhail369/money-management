@@ -425,6 +425,7 @@ extension Backup {
         payment.amount = money(0...9_000)
         if !payment.isEMI { payment.frequency = coin() ? pick(Frequency.allCases) : payment.isNew ? nil : .weekly }
         (payment.first, payment.accountID) = (store.today.adding(days: chance(0...9)), coin() ? payment.accountID : pick(store.ledger.accounts)?.id)
+        payment.last = coin() ? payment.first.adding(days: chance(-2...90)) : nil
         (payment.isInLoanFigure, payment.isInAccountFigure, payment.note) = (coin(), coin(), pick(["", "Extra"])!)
     }
 
@@ -486,6 +487,7 @@ extension Backup {
             if outlook.years.map(\.principal).sum() != ledger.owed(on: loan.id, store.today) { fail("the years of a loan don't add up", step) }
         }
         if ledger.repeats.contains(where: { $0.next <= store.today }) { fail("a repeat stays in the past", step) }
+        if ledger.repeats.contains(where: { $0.hasEnded || ($0.last != nil && !$0.entry.paysLoan) }) { fail("a repeat goes on after its last day", step) }
         if ledger.entries.contains(where: { $0.repeatID != nil && $0.amount == .zero }) { fail("something free was added", step) }
         if ledger.billAnswers.contains(where: { !accounts.contains($0.cardID) }) { fail("a bill has no card", step) }
         if ledger.accounts.contains(where: { account in account.limitGroupID.map { id in !ledger.groups.contains { $0.id == id } } ?? false }) { fail("a shared limit is gone", step) }

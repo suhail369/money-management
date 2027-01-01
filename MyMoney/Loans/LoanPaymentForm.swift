@@ -22,6 +22,10 @@ struct LoanPaymentForm: View {
                     DashedLine()
                 }
                 DateLine(title: draft.frequency == nil ? "Date" : draft.isNew ? "First payment" : "Next payment", date: Binding { draft.first.date() } set: { draft.first = Day($0) }, range: days)
+                if draft.frequency != nil, !draft.isEMI {
+                    DashedLine()
+                    OptionalDateLine(title: "Last payment", day: $draft.last, usual: draft.first.adding(months: 12), earliest: draft.first, none: "No end")
+                }
             }
             FormBox { PayingLines(accountID: draft.accountID, categoryID: draft.categoryID, choice: $choice) }
             FormField(label: "Note") {
@@ -54,7 +58,7 @@ struct LoanPaymentForm: View {
     }
 
     private var explanation: String {
-        draft.frequency == nil ? "It counts as spending, and comes off the loan." : "Each one adds itself on its day. It counts as spending, and comes off the loan. They stop when the loan is paid off."
+        draft.frequency == nil ? "It counts as spending, and comes off the loan." : "Each one adds itself on its day. It counts as spending, and comes off the loan. They stop when the loan is paid off\(draft.last == nil ? "" : ", or after the last payment")."
     }
 
     private func resetAnswers() { (draft.isInAccountFigure, draft.isInLoanFigure) = (false, false) }

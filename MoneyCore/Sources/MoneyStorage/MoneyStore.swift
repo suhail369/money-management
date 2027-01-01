@@ -379,7 +379,7 @@ public final class MoneyStore {
         typed.fill(from: entry)
         (typed.isInFromFigure, typed.isInToFigure) = (draft.isInAccountFigure, draft.isInLoanFigure)
         var single = try self.entry(from: typed)
-        guard let rule = draft.rule(entry, replacing: old, now: now(), today: today) else {
+        guard let rule = try draft.rule(entry, replacing: old, now: now(), today: today) else {
             let back = undo(of: single.id)
             try save(single)
             return back
