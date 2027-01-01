@@ -300,6 +300,51 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     }
 }
 
+/// The details of a loan account.
+@Model final class LoanRecord: StoredRecord {
+    /// That of its account.
+    var id = UUID()
+    var sanctioned: Int64?
+    var disbursed: Int64 = 0
+    /// Such as `20230101:850,20270201:875`: the day and the rate in hundredths of a percent.
+    var rates = ""
+    var emi: Int64 = 0
+    var emiDay = 1
+    /// Days, or 0 when they aren't known.
+    var firstEMI = 0
+    var bankMonths: Int?
+    var bankMonthsOn = 0
+    var answeredCheckpointID: UUID?
+    var hasInterest = false
+
+    init(_ loan: Loan) {
+        id = loan.id
+        update(loan)
+    }
+
+    var key: UUID { id }
+    static func matching(_ id: UUID) -> Predicate<LoanRecord> { #Predicate { $0.id == id } }
+
+    func update(_ loan: Loan) {
+        (sanctioned, disbursed, emi, emiDay) = (loan.sanctioned?.paise, loan.disbursed.paise, loan.emi.paise, loan.emiDay)
+        rates = loan.rates.map { "\($0.from.stored):\($0.hundredths)" }.joined(separator: ",")
+        (firstEMI, bankMonths, bankMonthsOn) = (loan.firstEMI?.stored ?? 0, loan.bankMonths, loan.bankMonthsOn?.stored ?? 0)
+        (answeredCheckpointID, hasInterest) = (loan.interestAnswer?.checkpointID, loan.interestAnswer?.isIncluded ?? false)
+    }
+
+    /// Nil without a rate that can be read, because then no interest would be added.
+    var value: Loan? {
+        let rates = rates.split(separator: ",").compactMap { rate -> LoanRate? in
+            let parts = rate.split(separator: ":").compactMap { Int($0) }
+            return parts.count == 2 ? LoanRate(from: Day(stored: parts[0]), hundredths: parts[1]) : nil
+        }
+        guard !rates.isEmpty else { return nil }
+        return Loan(id: id, sanctioned: sanctioned.map { Money(paise: $0) }, disbursed: Money(paise: disbursed), rates: rates, emi: Money(paise: emi), emiDay: emiDay,
+                    firstEMI: firstEMI == 0 ? nil : Day(stored: firstEMI), bankMonths: bankMonths, bankMonthsOn: bankMonthsOn == 0 ? nil : Day(stored: bankMonthsOn),
+                    interestAnswer: answeredCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: hasInterest) })
+    }
+}
+
 /// A subscription that is over.
 @Model final class PastSubscriptionRecord: StoredRecord {
     var id = UUID()

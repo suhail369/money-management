@@ -20,6 +20,7 @@ public struct MoneyState: Equatable, Sendable {
     var plans: [EMIPlan] = []
     var billAnswers: [BillAnswer] = []
     var repeats: [RepeatRule] = []
+    var loans: [Loan] = []
     var pastSubscriptions: [PastSubscription] = []
     /// In the order they were starred.
     var stars: [Star] = []
@@ -29,7 +30,7 @@ public struct MoneyState: Equatable, Sendable {
     var rewards: [Reward] = []
 
     var ledger: Ledger {
-        Ledger(accounts: accounts, groups: groups, entries: entries, checkpoints: checkpoints, plans: plans, billAnswers: billAnswers, repeats: repeats)
+        Ledger(accounts: accounts, groups: groups, entries: entries, checkpoints: checkpoints, plans: plans, billAnswers: billAnswers, repeats: repeats, loans: loans)
     }
 
     var photoIDs: Set<UUID> { Set(entries.flatMap(\.photoIDs) + plans.flatMap(\.photoIDs)) }
@@ -58,6 +59,7 @@ public struct MoneyState: Equatable, Sendable {
         plans.keepSorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
         billAnswers.keepSorted { ($0.month, $0.id) < ($1.month, $1.id) }
         repeats.keepSorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        loans.keepSorted { $0.id < $1.id }
         pastSubscriptions.keepSorted { ($0.since, $0.id) < ($1.since, $1.id) }
         stars.keepSorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) }
         budgets = BudgetPlan(budgets).all

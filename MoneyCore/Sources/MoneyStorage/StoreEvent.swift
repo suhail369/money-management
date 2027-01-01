@@ -12,8 +12,8 @@ public enum StoreEvent: Equatable, Sendable {
     case accountsReordered([UUID])
     case accountDeleted(UUID, AccountRemoval?)
     case limitShared(LimitGroup, cardIDs: Set<UUID>, available: Money?)
-    /// Entries in `pending` aren't in the figure yet.
-    case figureConfirmed(Checkpoint.Target, Money, pending: Set<ReviewItem.ID>)
+    /// Entries in `pending` aren't in the figure yet. For a loan around the end of a month, `hasInterest` says whether that month's interest is.
+    case figureConfirmed(Checkpoint.Target, Money, pending: Set<ReviewItem.ID>, hasInterest: Bool? = nil)
 
     // Bills
     case billDaysSet(cardID: UUID, statement: Int, due: Int)
@@ -22,6 +22,12 @@ public enum StoreEvent: Equatable, Sendable {
     case billAnswerRemoved(UUID)
     /// With a bill it also counts as all of that bill.
     case billPaid(LedgerEntry, closing: Bill?)
+
+    // Loans
+    /// The details of a loan account. The payment of its EMI gets the same amount.
+    case loanSaved(Loan)
+    /// Its account and payments stay.
+    case loanRemoved(UUID)
 
     // Categories and budgets
     case categorySaved(MoneyCategory)

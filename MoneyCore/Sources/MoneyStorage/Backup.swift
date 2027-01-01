@@ -129,6 +129,14 @@ private struct BackupFile: Codable {
         let id: UUID, name: String, since: Int, cancelled: Int?, paidUntil: Int?, price: Int64, renewalPrice: Int64?, frequency: Frequency?
         let email: String?, notes: String?, accountID: UUID?, categoryID: UUID?
     }
+    struct LoanRow: Codable {
+        let id: UUID, sanctioned: Int64?, disbursed: Int64
+        /// The day and the rate in hundredths of a percent.
+        let rates: [[Int]]
+        let emi: Int64, emiDay: Int, firstEMI: Int?, bankMonths: Int?, bankMonthsOn: Int?
+        /// Both or none.
+        let checkpointID: UUID?, hasInterest: Bool?
+    }
     struct StarRow: Codable { let id: UUID, addedAt: Date, entry: TemplateRow }
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
@@ -140,7 +148,7 @@ private struct BackupFile: Codable {
     let format: String, version: Int, madeAt: Date
     let accounts: [AccountRow], limitGroups: [LimitGroupRow], checkpoints: [CheckpointRow], entries: [EntryRow]
     let categories: [CategoryRow], budgets: [BudgetRow], noSpendDays: [Int], rewards: [RewardRow], emiPlans: [EMIPlanRow]?, bills: [BillRow]?
-    let repeats: [RepeatRow]?, stars: [StarRow]?, pastSubscriptions: [PastSubscriptionRow]?
+    let repeats: [RepeatRow]?, stars: [StarRow]?, pastSubscriptions: [PastSubscriptionRow]?, loans: [LoanRow]?
 
     init(_ backup: Backup) {
         (format, version, madeAt) = (Self.format, Self.version, backup.madeAt)
@@ -183,6 +191,11 @@ private struct BackupFile: Codable {
             PastSubscriptionRow(id: $0.id, name: $0.name, since: $0.since.stored, cancelled: $0.cancelled?.stored, paidUntil: $0.paidUntil?.stored, price: $0.price.paise,
                                 renewalPrice: $0.renewalPrice?.paise, frequency: $0.frequency, email: $0.email.nonEmpty, notes: $0.notes.nonEmpty,
                                 accountID: $0.accountID, categoryID: $0.categoryID)
+        }
+        loans = backup.loans.map {
+            LoanRow(id: $0.id, sanctioned: $0.sanctioned?.paise, disbursed: $0.disbursed.paise, rates: $0.rates.map { [$0.from.stored, $0.hundredths] }, emi: $0.emi.paise, emiDay: $0.emiDay,
+                    firstEMI: $0.firstEMI?.stored, bankMonths: $0.bankMonths, bankMonthsOn: $0.bankMonthsOn?.stored,
+                    checkpointID: $0.interestAnswer?.checkpointID, hasInterest: $0.interestAnswer?.isIncluded)
         }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
@@ -236,18 +249,20 @@ private extension MoneyState {
                              renewalPrice: try $0.renewalPrice.map(money), frequency: $0.frequency, email: $0.email ?? "", notes: $0.notes ?? "",
                              accountID: $0.accountID, categoryID: $0.categoryID)
         }
+        loans = try (file.loans ?? []).map(loan)
         budgets = try file.budgets.map { Budget($0.categoryID, from: try month($0.month), amount: try money($0.amount)) }
         noSpendDays = try file.noSpendDays.map(day)
         rewards = try file.rewards.map { Reward(days: $0.days, streakStart: try day($0.streakStart)) }
 
         for ids in [accounts.map(\.id), groups.map(\.id), checkpoints.map(\.id), entries.map(\.id) + plans.map(\.id), categories.map(\.id), billAnswers.map(\.id),
-                    repeats.map(\.id) + pastSubscriptions.map(\.id), stars.map(\.id)] {
+                    repeats.map(\.id) + pastSubscriptions.map(\.id), stars.map(\.id), loans.map(\.id)] {
             guard Set(ids).count == ids.count else { throw BackupError.damaged }
         }
         let known = Set(accounts.map(\.id))
         guard entries.allSatisfy({ known.contains($0.accountID) && ($0.toAccountID.map(known.contains) ?? true) }),
               plans.allSatisfy({ known.contains($0.cardID) }), billAnswers.allSatisfy({ known.contains($0.cardID) }),
               repeats.allSatisfy({ known.contains($0.entry.accountID) && ($0.entry.toAccountID.map(known.contains) ?? true) }),
+              loans.allSatisfy({ loan in accounts.contains { $0.id == loan.id && $0.group == .loan } }),
               pastSubscriptions.allSatisfy({ $0.accountID.map(known.contains) ?? true }) else { throw BackupError.damaged }
     }
 }
@@ -267,6 +282,18 @@ private func money(_ paise: Int64) throws -> Money {
 private func template(_ row: BackupFile.TemplateRow) throws -> EntryTemplate {
     EntryTemplate(kind: row.kind, amount: try money(row.amount), fee: try money(row.fee), accountID: row.accountID, toAccountID: row.toAccountID, categoryID: row.categoryID,
                   note: row.note, details: row.details)
+}
+
+private func loan(_ row: BackupFile.LoanRow) throws -> Loan {
+    let rates = try row.rates.map { rate in
+        guard rate.count == 2 else { throw BackupError.damaged }
+        return LoanRate(from: try day(rate[0]), hundredths: rate[1])
+    }
+    let loan = Loan(id: row.id, sanctioned: try row.sanctioned.map(money), disbursed: try money(row.disbursed), rates: rates, emi: try money(row.emi), emiDay: row.emiDay,
+                    firstEMI: try row.firstEMI.map(day), bankMonths: row.bankMonths, bankMonthsOn: try row.bankMonthsOn.map(day),
+                    interestAnswer: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.hasInterest ?? false) })
+    guard (try? loan.checked()) == loan else { throw BackupError.damaged }
+    return loan
 }
 
 private func subscription(_ row: BackupFile.RepeatRow) throws -> Subscription? {

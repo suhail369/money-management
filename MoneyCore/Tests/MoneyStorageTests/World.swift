@@ -32,7 +32,7 @@ extension Backup {
             return "\(name): \(extra.map { "\($0)" } ?? "-") instead of \(missing.map { "\($0)" } ?? "-, or only another order")"
         }
         let parts = [first("accounts", \.state.accounts), first("groups", \.state.groups), first("checkpoints", \.state.checkpoints), first("entries", \.state.entries), first("categories", \.state.categories),
-                     first("plans", \.state.plans), first("bills", \.state.billAnswers), first("repeats", \.state.repeats), first("stars", \.state.stars), first("past subscriptions", \.state.pastSubscriptions), first("budgets", \.state.budgets),
+                     first("plans", \.state.plans), first("bills", \.state.billAnswers), first("repeats", \.state.repeats), first("stars", \.state.stars), first("past subscriptions", \.state.pastSubscriptions), first("loans", \.state.loans), first("budgets", \.state.budgets),
                      first("no-spend days", \.state.noSpendDays), first("rewards", \.state.rewards), state.corrections == other.state.corrections ? nil : "corrections"]
         return parts.compactMap(\.self).joined(separator: "; ")
     }
@@ -69,6 +69,7 @@ extension Backup {
         case setBillDays, answerBill, payBill
         case addCategory, changeCategory, orderCategories, deleteCategory, setBudgets, answerNoSpend, seeRewards
         case addEntry, changeEntry, deleteEntry, buyOnEMI, addRepeating, changeRepeat, stopRepeat, subscribe, changeSubscription, cancelSubscription, savePast, deletePast, star, unstar
+        case saveLoan, changeLoan, removeLoan, payLoan, changeLoanPayment
         case letTimePass, openAgain, keepBackup, restoreBackup, undo, bringIn, removeImport
 
         /// How often it happens, compared with the others.
@@ -78,11 +79,11 @@ extension Backup {
             case .undo: 12
             case .deleteEntry, .letTimePass: 9
             case .changeEntry, .confirm, .deleteAccount, .addAccount: 7
-            case .buyOnEMI: 5
-            case .addRepeating, .subscribe, .payBill, .openAgain: 4
+            case .buyOnEMI, .payLoan: 5
+            case .addRepeating, .subscribe, .payBill, .openAgain, .saveLoan: 4
             case .answerBill, .addCategory, .deleteCategory, .setBillDays, .changeAccount, .shareLimit: 3
-            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .changeSubscription, .cancelSubscription, .savePast, .star, .keepBackup, .bringIn: 2
-            case .orderCategories, .seeRewards, .deletePast, .unstar, .restoreBackup, .removeImport: 1
+            case .hideAccount, .takeOffHome, .orderAccounts, .changeCategory, .setBudgets, .answerNoSpend, .changeRepeat, .stopRepeat, .changeSubscription, .cancelSubscription, .savePast, .star, .keepBackup, .bringIn, .changeLoan, .changeLoanPayment: 2
+            case .orderCategories, .seeRewards, .deletePast, .unstar, .restoreBackup, .removeImport, .removeLoan: 1
             }
         }
         static let all = allCases.flatMap { Array(repeating: $0, count: $0.weight) }
@@ -143,7 +144,7 @@ extension Backup {
         if isTrouble { trouble.next = pick(Trouble.Kind.allCases) }
         do {
             if let back = try perform(act) { ways = ways.suffix(4) + [Way(back: back, before: before, step: log.count)] }
-        } catch where error is StoreError || error is SubscriptionProblem {
+        } catch where error is StoreError || error is SubscriptionProblem || error is LoanProblem {
             refused += 1
             log[log.count - 1] += " (refused)"
             if contents != before { fail("something changed although it was refused", number, contents.differences(from: before)) }
@@ -206,13 +207,14 @@ extension Backup {
     private func perform(_ act: Act) throws -> Undo? {
         switch act {
         case .addAccount:
-            let group = pick([AccountGroup.bank, .cash, .creditCard, .creditCard])!
+            let group = pick([AccountGroup.bank, .cash, .loan, .creditCard, .creditCard])!
             let account = Account(id: random.id(), name: "Account \(chance(1...40))", group: group, owner: chance(1...6) == 1 ? .family : .mine,
                                   creditLimit: group == .creditCard ? money(10_000...100_000) : .zero)
             try store.save(account, figure: coin() ? money(0...90_000) : nil)
         case .changeAccount:
             guard var account = pick(store.ledger.accounts) else { return nil }
             if coin() { account.name = "Account \(chance(1...40))" }
+            if account.group == .loan, chance(1...4) == 1 { account.group = .bank }
             if account.group == .creditCard, coin() { account.creditLimit = money(10_000...100_000) }
             var limit = chance(1...4) == 1 ? LimitChoice.own : .unchanged
             if account.group == .creditCard, chance(1...4) == 1 {
@@ -233,9 +235,9 @@ extension Backup {
                            cardIDs: Set(some(cards.map(\.id))), available: coin() ? money(0...50_000) : nil)
         case .confirm:
             guard let account = pick(store.ledger.accounts) else { return nil }
-            let target = store.ledger.target(for: account.id), amount = money(0...90_000)
+            let target = store.ledger.target(for: account.id), amount = account.group == .loan ? -money(0...90_000) : money(0...90_000)
             let pending = some(store.ledger.reviewItems(for: target, on: store.today).sorted { ($0.entry.id, "\($0.side)") < ($1.entry.id, "\($1.side)") }.map(\.id))
-            try store.confirm(target, amount: amount, pending: Set(pending))
+            try store.confirm(target, amount: amount, pending: Set(pending), hasInterest: pick([nil, true, false])!)
             if pending.isEmpty, account.group != .creditCard || account.creditLimit > .zero || account.limitGroupID != nil, store.ledger.figure(for: target, on: store.today) != amount {
                 fail("a figure isn't what was just confirmed", log.count)
             }
@@ -329,6 +331,33 @@ extension Backup {
             let back = store.undo(ofPast: past.id)
             try store.deletePastSubscription(past.id)
             return back
+        case .saveLoan:
+            let loans = store.ledger.accounts.filter { $0.group == .loan }
+            var draft = coin() ? pick(loans).map { store.ledger.loanDraft($0.id, categories: store.categories, today: store.today) } ?? LoanDraft(id: random.id()) : LoanDraft(id: random.id())
+            fill(&draft)
+            try store.save(draft)
+        case .changeLoan:
+            guard var loan = pick(store.ledger.loans) else { return nil }
+            loan.setRate(LoanRate(from: store.today.adding(days: chance(-60...60)), hundredths: chance(0...2_000)))
+            if coin() { loan.emi = money(0...9_000) }
+            let back = store.undo(ofLoan: loan.id)
+            try store.save(loan)
+            return back
+        case .removeLoan:
+            guard let loan = pick(store.ledger.loans) else { return nil }
+            let back = store.undo(ofLoan: loan.id)
+            try store.removeLoanDetails(loan.id)
+            return back
+        case .payLoan:
+            guard let loan = pick(store.ledger.accounts.filter { $0.group == .loan }) else { return nil }
+            var payment = store.ledger.loanPayment(to: loan.id, categories: store.categories, on: store.today.adding(days: chance(0...9)), id: random.id())
+            fill(&payment)
+            return try store.save(payment)
+        case .changeLoanPayment:
+            guard let rule = pick(store.ledger.repeats.filter { $0.entry.kind == .expense && $0.entry.toAccountID != nil }) else { return nil }
+            var payment = LoanPaymentDraft(rule)
+            if coin() { fill(&payment) }
+            return try store.save(payment)
         case .star:
             guard let entry = pick(store.ledger.entries.sorted { $0.id < $1.id }) else { return nil }
             try store.save(Star(id: random.id(), addedAt: clock.now, entry: EntryTemplate(entry)))
@@ -342,7 +371,7 @@ extension Backup {
             store.refreshToday()
             // Nobody opened the app meanwhile, so the widgets showed what was worked out before.
             if trouble.struck == nil, let promised = ahead.first(where: { $0.day == store.today }), promised != Glance(ledger: store.ledger, budgets: store.budgets, today: store.today) {
-                fail("the widgets promised something else for today", log.count)
+                fail("the widgets promised something else for today", log.count, "\(promised) instead of \(Glance(ledger: store.ledger, budgets: store.budgets, today: store.today))")
             }
         case .openAgain: try openAgain()
         case .keepBackup: kept = store.backup()
@@ -373,6 +402,21 @@ extension Backup {
         let back = store.undo(of: draft.id)
         if draft.emi == nil { try store.save(store.entry(from: draft)) } else { try store.save(store.plan(from: draft)) }
         return back
+    }
+
+    private func fill(_ draft: inout LoanDraft) {
+        (draft.name, draft.owed, draft.disbursed) = (pick(["Flat", "Car", draft.name])!, coin() ? draft.owed : money(0...60_000), money(0...90_000))
+        (draft.rate, draft.emi, draft.emiDay) = (chance(0...1_500), money(0...9_000), chance(0...31))
+        (draft.sanctioned, draft.bankMonths, draft.hasInterest) = (coin() ? money(50_000...200_000) : nil, coin() ? chance(0...90) : nil, pick([nil, true, false])!)
+        (draft.firstEMI, draft.payFrom) = (coin() ? store.today.adding(days: chance(-400...60)) : nil, coin() ? pick(store.ledger.accounts)?.id : nil)
+        draft.categoryID = coin() ? pick(store.categories.all.filter { $0.kind == .expense })?.id : nil
+    }
+
+    private func fill(_ payment: inout LoanPaymentDraft) {
+        payment.amount = money(0...9_000)
+        if !payment.isEMI { payment.frequency = coin() ? pick(Frequency.allCases) : payment.isNew ? nil : .weekly }
+        (payment.first, payment.accountID) = (store.today.adding(days: chance(0...9)), coin() ? payment.accountID : pick(store.ledger.accounts)?.id)
+        (payment.isInLoanFigure, payment.isInAccountFigure, payment.note) = (coin(), coin(), pick(["", "Extra"])!)
     }
 
     private func fill(_ draft: inout SubscriptionDraft) {
@@ -422,6 +466,16 @@ extension Backup {
         if used.contains(where: { !($0.categoryID.map(categories.contains) ?? true) }) { fail("something uses a category that is gone", step) }
         if store.pastSubscriptions.contains(where: { !($0.accountID.map(accounts.contains) ?? true) || !($0.categoryID.map(categories.contains) ?? true) }) { fail("a past subscription uses something that is gone", step) }
         if !Set(store.pastSubscriptions.map(\.id)).isDisjoint(with: ledger.repeats.map(\.id)) { fail("a subscription is running and past", step) }
+        if ledger.loans.contains(where: { loan in !ledger.accounts.contains { $0.id == loan.id && $0.group == .loan } }) { fail("loan details have no loan", step) }
+        if ledger.loans.contains(where: { loan in ledger.emiRule(of: loan.id).map { $0.entry.amount != loan.emi } ?? false }) { fail("an EMI isn't the amount that is paid", step) }
+        if (ledger.activity.map(EntryTemplate.init) + ledger.repeats.map(\.entry)).contains(where: { $0.kind == .expense && $0.toAccountID != nil && ledger.account($0.toAccountID)?.group != .loan }) {
+            fail("something that isn't a loan is paid off", step)
+        }
+        // Looking ahead always gives an answer, and the years add up to it.
+        for loan in ledger.loans where step % 5 == 0 {
+            guard let outlook = ledger.future(of: loan.id, on: store.today)?.outlook else { continue }
+            if outlook.years.map(\.principal).sum() != ledger.owed(on: loan.id, store.today) { fail("the years of a loan don't add up", step) }
+        }
         if ledger.repeats.contains(where: { $0.next <= store.today }) { fail("a repeat stays in the past", step) }
         if ledger.entries.contains(where: { $0.repeatID != nil && $0.amount == .zero }) { fail("something free was added", step) }
         if ledger.billAnswers.contains(where: { !accounts.contains($0.cardID) }) { fail("a bill has no card", step) }

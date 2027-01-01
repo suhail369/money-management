@@ -30,7 +30,7 @@ public struct EntryDraft: Hashable, Sendable {
     }
 
     /// Everything but its day.
-    mutating func fill(from entry: EntryTemplate) {
+    public mutating func fill(from entry: EntryTemplate) {
         (kind, amount, fee) = (entry.kind, entry.amount, entry.fee)
         (accountID, toAccountID, categoryID) = (entry.accountID, entry.toAccountID, entry.categoryID)
         (note, details) = (entry.note, entry.details)

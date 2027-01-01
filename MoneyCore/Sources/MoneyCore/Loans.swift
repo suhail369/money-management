@@ -54,6 +54,9 @@ public struct Loan: Identifiable, Hashable, Sendable {
     /// Banks add the interest in the night after the last day of a month. So around then it may or may not be in the figure they show.
     public static func asksAboutInterest(on day: Day) -> Bool { day.day <= 3 || day == day.inMonth.lastDay }
 
+    /// What is most likely: on the last day it isn't in the figure yet, and on the days after it is.
+    public static func usuallyHasInterest(on day: Day) -> Bool { day.day <= 3 }
+
     /// Such as `8.10%`.
     public static func text(ofRate hundredths: Int) -> String { "\(hundredths / 100).\(hundredths % 100 < 10 ? "0" : "")\(hundredths % 100)%" }
 
@@ -210,20 +213,16 @@ extension Ledger {
 
     /// Cuts payments to what is still owed on their loan, and leaves out those after it is paid off. Only for loans with details and a figure.
     func capped(_ coming: [LedgerEntry]) -> [LedgerEntry] {
-        let ids = Set(coming.compactMap(\.toAccountID)).filter { loansByID[$0] != nil }
-        guard !ids.isEmpty else { return coming }
-        var amounts: [UUID: Money] = [:]
-        for id in ids {
-            guard let loan = loansByID[id], let figure = latest[.account(id)] else { continue }
-            var added: [LedgerEntry] = []
-            for entry in coming.filter({ $0.toAccountID == id && $0.day > figure.day }).sorted(by: { ($0.day, $0.createdAt, $0.id) < ($1.day, $1.createdAt, $1.id) }) {
-                guard !isIncluded(entry, .to), let run = run(of: loan, onTheWayTo: entry.day, adding: added) else { continue }
+        guard coming.contains(where: { loan($0.toAccountID) != nil }) else { return coming }
+        var amounts: [UUID: Money] = [:], earlier: [LedgerEntry] = []
+        // In the order they happen, because each one changes what is owed for the next. Also those that take money from a loan.
+        for var entry in coming.sorted(by: { ($0.day, $0.createdAt, $0.id) < ($1.day, $1.createdAt, $1.id) }) where loan(entry.accountID) != nil || loan(entry.toAccountID) != nil {
+            if let loan = loan(entry.toAccountID), !isIncluded(entry, .to), let run = run(of: loan, onTheWayTo: entry.day, adding: earlier) {
                 let amount = min(entry.amount, max(run.toClose, .zero))
                 if amount != entry.amount { amounts[entry.id] = amount }
-                var entry = entry
                 entry.amount = amount
-                added.append(entry)
             }
+            earlier.append(entry)
         }
         return coming.compactMap { entry in
             guard let amount = amounts[entry.id] else { return entry }

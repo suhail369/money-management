@@ -8,7 +8,7 @@ public enum StoreError: LocalizedError, Equatable {
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
     case hasRepeats, categoryRepeats, cannotRepeat, subscriptionGone
-    case accountGone, changedSince, importOutdated
+    case accountGone, changedSince, importOutdated, loanTypeFixed
 
     public var errorDescription: String? {
         switch self {
@@ -37,6 +37,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .subscriptionGone: "This subscription isn't there any more."
         case .accountGone: "Its account was deleted, so it can't come back."
         case .changedSince: "Something else was changed since, so this can't be undone."
+        case .loanTypeFixed: "This loan has details or payments, so it stays a loan. Add a new account instead."
         case .importOutdated: "An account was deleted meanwhile. Choose the file again."
         }
     }
@@ -75,7 +76,7 @@ extension MoneyState {
         case .accountDeleted(let id, let removal): try deleteAccount(id, removal)
         case .limitShared(let group, let cardIDs, let available):
             share(cardIDs.isEmpty ? group : try checked(group, available: available), cardIDs: cardIDs, available: available, moment)
-        case .figureConfirmed(let target, let amount, let pending): try confirm(target, amount, pending: pending, moment)
+        case .figureConfirmed(let target, let amount, let pending, let hasInterest): try confirm(target, amount, pending: pending, hasInterest: hasInterest, moment)
 
         case .billDaysSet(let cardID, let statement, let due):
             changeAccount(cardID) { $0.billDays = BillDays(statement: statement, due: due, since: $0.billDays?.since ?? moment.today) }
@@ -88,6 +89,13 @@ extension MoneyState {
                 answer.isPaid = true
                 try save(answer)
             }
+
+        case .loanSaved(let loan):
+            let loan = try loan.checked()
+            guard accounts.contains(where: { $0.id == loan.id && $0.group == .loan }) else { throw StoreError.accountGone }
+            loans.put([loan])
+            if let place = repeats.firstIndex(where: { $0.id == loan.emiRuleID && $0.entry.toAccountID == loan.id }) { repeats[place].entry.amount = loan.emi }
+        case .loanRemoved(let id): loans.removeAll { $0.id == id }
 
         case .categorySaved(let category): try save(category)
         case .categoriesReordered(let ids):
@@ -125,7 +133,15 @@ extension MoneyState {
             guard rule.entry.kind != .refund else { throw StoreError.cannotRepeat }
             try requireAccounts(rule.entry.accountID, rule.entry.toAccountID)
             rule.entry.categoryID = existing(rule.entry.categoryID)
-            if rule.entry.kind != .expense { rule.subscription = nil }
+            if rule.entry.kind == .expense { rule.entry.toAccountID = existingLoan(rule.entry.toAccountID) }
+            if rule.entry.kind != .expense || rule.entry.toAccountID != nil { rule.subscription = nil }
+            // Only a subscription can be free for a while.
+            guard rule.entry.amount > .zero || rule.subscription != nil else { throw StoreError.amountMissing }
+            // The EMI can also be changed where repeating entries are.
+            if rule.entry.kind == .expense, let place = loans.firstIndex(where: { $0.emiRuleID == rule.id && $0.id == rule.entry.toAccountID }) {
+                loans[place].emi = rule.entry.amount
+                if rule.frequency == .monthly { loans[place].emiDay = rule.start.day }
+            }
             pastSubscriptions.removeAll { $0.id == rule.id }
             repeats.put([rule])
         case .repeatStopped(let id): repeats.removeAll { $0.id == id }
@@ -179,6 +195,9 @@ extension MoneyState {
         let old = accounts.first { $0.id == account.id }
         if let old {
             guard (old.group == .creditCard) == (account.group == .creditCard) else { throw StoreError.typeFixed }
+            let isPaid = { (entry: EntryTemplate) in entry.kind == .expense && entry.toAccountID == old.id }
+            if old.group == .loan, account.group != .loan, loans.contains(where: { $0.id == old.id }) || entries.contains(where: { $0.paysLoan && $0.toAccountID == old.id })
+                || repeats.contains(where: { isPaid($0.entry) }) || stars.contains(where: { isPaid($0.entry) }) { throw StoreError.loanTypeFixed }
         }
         account.billDays?.since = old?.billDays?.since ?? moment.today
         // Sharing a limit is changed only through `limit`.
@@ -214,7 +233,7 @@ extension MoneyState {
         }
         let left = ledger.removing(id, removal ?? .withEntries)
         (accounts, groups, checkpoints, entries, plans) = (left.accounts, left.groups, left.checkpoints, left.entries, left.plans)
-        (billAnswers, repeats) = (left.billAnswers, left.repeats)
+        (billAnswers, repeats, loans) = (left.billAnswers, left.repeats, left.loans)
         stars = stars.compactMap { $0.moved(from: id, to: place) }
         for index in pastSubscriptions.indices where pastSubscriptions[index].accountID == id { pastSubscriptions[index].accountID = place }
     }
@@ -260,12 +279,16 @@ extension MoneyState {
         return checkpoint
     }
 
-    private mutating func confirm(_ target: Checkpoint.Target, _ amount: Money, pending: Set<ReviewItem.ID>, _ moment: Moment) throws {
+    private mutating func confirm(_ target: Checkpoint.Target, _ amount: Money, pending: Set<ReviewItem.ID>, hasInterest: Bool?, _ moment: Moment) throws {
         switch target {
         case .account(let id), .cardOwed(let id): try requireAccounts(id)
         case .limitGroup(let id): guard groups.contains(where: { $0.id == id }) else { throw StoreError.accountGone }
         }
-        let expected = ledger.figure(for: target, on: moment.today), checkpoint = addCheckpoint(target, amount, moment)
+        let loan = loans.firstIndex { target == .account($0.id) }
+        // Around the end of a month either figure can have the interest in it or not. A day later both have.
+        let day = loan != nil && Loan.asksAboutInterest(on: moment.today) ? moment.today.adding(days: 1) : moment.today
+        let expected = ledger.figure(for: target, on: day), checkpoint = addCheckpoint(target, amount, moment)
+        if let loan, let hasInterest { loans[loan].interestAnswer = InclusionChoice(checkpointID: checkpoint.id, isIncluded: hasInterest) }
         if !pending.isEmpty {
             let isOut = InclusionChoice(checkpointID: checkpoint.id, isIncluded: false), ids = Set(pending.map(\.entryID))
             for place in entries.indices where ids.contains(entries[place].id) {
@@ -275,7 +298,7 @@ extension MoneyState {
             for place in plans.indices where ids.contains(plans[place].id) { plans[place].choice = isOut }
         }
         guard let expected else { return }
-        corrections[checkpoint.id] = (ledger.figure(for: target, on: moment.today) ?? amount) - expected
+        corrections[checkpoint.id] = (ledger.figure(for: target, on: day) ?? amount) - expected
     }
 
     private mutating func save(_ answer: BillAnswer) throws {
@@ -367,6 +390,7 @@ extension MoneyState {
         try requireAccounts(entry.accountID, entry.toAccountID)
         var entry = entry
         entry.categoryID = existing(entry.categoryID)
+        if entry.kind == .expense { entry.toAccountID = existingLoan(entry.toAccountID) }
         if let link = entry.emi, !plans.contains(where: { $0.id == link.planID }) { entry.emi = nil }
         return entry
     }
@@ -374,6 +398,9 @@ extension MoneyState {
     private func requireAccounts(_ ids: UUID?...) throws {
         guard ids.allSatisfy({ id in id == nil || accounts.contains { $0.id == id } }) else { throw StoreError.accountGone }
     }
+
+    /// Only a loan can be paid off. Anything else would get the money as well.
+    private func existingLoan(_ accountID: UUID?) -> UUID? { accounts.contains { $0.id == accountID && $0.group == .loan } ? accountID : nil }
 
     private func existing(_ categoryID: UUID?) -> UUID? { categories.contains { $0.id == categoryID } ? categoryID : nil }
 

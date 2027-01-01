@@ -52,7 +52,7 @@ public final class MoneyStore {
     /// Storage at `url`, or in memory when nil. iCloud stays off until the paid Apple membership.
     public nonisolated static func container(at url: URL?) throws -> ModelContainer {
         let schema = Schema([AccountRecord.self, LimitGroupRecord.self, CheckpointRecord.self, EntryRecord.self, CategoryRecord.self, BudgetRecord.self,
-                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self, PhotoRecord.self, PastSubscriptionRecord.self])
+                             NoSpendRecord.self, RewardRecord.self, EMIPlanRecord.self, BillRecord.self, RepeatRecord.self, StarRecord.self, PhotoRecord.self, PastSubscriptionRecord.self, LoanRecord.self])
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
@@ -144,7 +144,10 @@ public final class MoneyStore {
     public func save(_ group: LimitGroup, cardIDs: Set<UUID>, available: Money?) throws { try send(.limitShared(group, cardIDs: cardIDs, available: available)) }
 
     /// Saves the bank's figure. Entries in `pending` aren't in it yet, so they still count.
-    public func confirm(_ target: Checkpoint.Target, amount: Money, pending: Set<ReviewItem.ID>) throws { try send(.figureConfirmed(target, amount, pending: pending)) }
+    /// For a loan around the end of a month, `hasInterest` says whether that month's interest is in it.
+    public func confirm(_ target: Checkpoint.Target, amount: Money, pending: Set<ReviewItem.ID>, hasInterest: Bool? = nil) throws {
+        try send(.figureConfirmed(target, amount, pending: pending, hasInterest: hasInterest))
+    }
 
     // MARK: Bills
 
@@ -229,15 +232,15 @@ public final class MoneyStore {
         guard draft.amount > .zero else { throw StoreError.amountMissing }
         guard let accountID = ledger.account(draft.accountID)?.id else { throw StoreError.accountMissing }
         let isTransfer = draft.kind == .transfer
-        let toID = isTransfer ? ledger.account(draft.toAccountID)?.id : nil
-        if isTransfer {
-            guard let toID else { throw StoreError.accountMissing }
-            guard toID != accountID else { throw StoreError.sameAccount }
-        }
+        let old = ledger.activity.first { $0.id == draft.id }
+        // An expense can also go to a loan, which it pays off.
+        let paysLoan = draft.kind == .expense && draft.emi == nil && old?.isInstalment != true && ledger.account(draft.toAccountID)?.group == .loan
+        let toID = isTransfer || paysLoan ? ledger.account(draft.toAccountID)?.id : nil
+        if isTransfer, toID == nil { throw StoreError.accountMissing }
+        guard toID != accountID else { throw StoreError.sameAccount }
         let categoryID = isTransfer ? nil : draft.categoryID
         if let categoryID, categories[categoryID]?.kind != draft.kind.categoryKind { throw StoreError.categoryNotAllowed }
 
-        let old = ledger.activity.first { $0.id == draft.id }
         func choice(_ id: UUID?, isIncluded: Bool, old oldChoice: InclusionChoice?, oldID: UUID?) -> InclusionChoice? {
             guard let id else { return nil }
             if asksIfIncluded(accountID: id, day: draft.day) {
@@ -342,6 +345,58 @@ public final class MoneyStore {
 
     /// Ask before a change. It brings back the one in the history as it was, or removes it if there was none.
     public func undo(ofPast id: UUID) -> Undo { Undo(pastSubscriptions.first { $0.id == id }.map(StoreEvent.pastSubscriptionSaved) ?? .pastSubscriptionRemoved(id)) }
+
+    // MARK: Loans
+
+    /// Everything on the loan form: the account, what is owed on a new one, its details and the payment of its EMI.
+    public func save(_ draft: LoanDraft) throws {
+        let loan = try draft.loan(replacing: ledger.loan(draft.id), today: today), old = ledger.emiRule(of: draft.id)
+        var account = ledger.account(draft.id) ?? Account(id: draft.id, name: "", group: .loan)
+        account.name = draft.name
+        var events = [StoreEvent.accountSaved(account, figure: nil, limit: .unchanged), .loanSaved(loan)]
+        if draft.isNew, let owed = draft.owed {
+            events.append(.figureConfirmed(.account(draft.id), -owed, pending: [], hasInterest: Loan.asksAboutInterest(on: today) ? draft.hasInterest : nil))
+        }
+        if let payment = draft.payment(for: loan, replacing: old, now: now(), today: today) { events.append(.repeatSaved(payment)) } else if let old { events.append(.repeatStopped(old.id)) }
+        try send(events)
+    }
+
+    /// A new rate, EMI or tenure.
+    public func save(_ loan: Loan) throws { try send(.loanSaved(loan)) }
+
+    /// The account and its payments stay.
+    public func removeLoanDetails(_ id: UUID) throws { try send(.loanRemoved(id)) }
+
+    /// Ask before changing its details or taking them away.
+    public func undo(ofLoan id: UUID) -> Undo { Undo(ledger.loan(id).map(StoreEvent.loanSaved) ?? .loanRemoved(id)) }
+
+    /// Adds a payment to a loan, or changes one that repeats. The result takes it back.
+    @discardableResult
+    public func save(_ draft: LoanPaymentDraft) throws -> Undo {
+        let entry = try draft.entry(loanName: ledger.account(draft.loanID)?.name ?? ""), old = ledger.repeats.first { $0.id == draft.id }
+        // The same checks as for an entry the user types.
+        var typed = EntryDraft(id: draft.id, kind: .expense, day: draft.first)
+        typed.fill(from: entry)
+        (typed.isInFromFigure, typed.isInToFigure) = (draft.isInAccountFigure, draft.isInLoanFigure)
+        var single = try self.entry(from: typed)
+        guard let rule = draft.rule(entry, replacing: old, now: now(), today: today) else {
+            let back = undo(of: single.id)
+            try save(single)
+            return back
+        }
+        guard old == nil, let first = rule.entries(through: today).first else {
+            let back = old.flatMap { rule in ledger.loans.first { $0.emiRuleID == rule.id } }.map(StoreEvent.loanSaved)
+            let undo = Undo(events: [undo(ofSaving: rule).events, [back].compactMap(\.self)].flatMap(\.self))
+            try save(rule)
+            return undo
+        }
+        // The one of today has to remember the answers, so it is added before the payment would add it.
+        let back = undo(ofSaving: rule), choices = (single.fromChoice, single.toChoice)
+        single = first
+        (single.fromChoice, single.toChoice) = choices
+        try send([.entriesSaved([single]), .repeatSaved(rule)])
+        return back
+    }
 
     // MARK: Stars
 

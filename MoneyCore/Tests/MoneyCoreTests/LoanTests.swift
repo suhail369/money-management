@@ -354,6 +354,15 @@ private typealias S = LoanSample
         #expect(after.stillDue(after: Day(2027, 5, 1)) == .zero)
     }
 
+    /// Nobody opened the app for weeks. Then it adds the same as on each day by itself.
+    @Test func moneyTakenFromTheLoanCountsForTheNextPayment() {
+        let fee = RepeatRule(id: UUID(), createdAt: S.at(S.start), entry: EntryTemplate(kind: .expense, amount: Money(rupees: 700), accountID: S.home), frequency: .monthly,
+                             start: Day(2027, 1, 7), doneThrough: S.start)
+        let ledger = S.ledger([], [S.figure(20_000)], repeats: [S.emi, fee]), due = ledger.dueRepeats(on: Day(2027, 2, 28)).entries
+        #expect(due.filter(\.paysLoan).count == 2)
+        #expect(S.ledger(due, [S.figure(20_000)]).balance(of: S.home, on: Day(2027, 2, 5)) == .zero)
+    }
+
     @Test func otherRepeatsAreLeftAlone() {
         let other = S.rule(300, .monthly, from: Day(2027, 1, 9), to: Sample.savings)
         #expect(S.ledger([], [S.figure(0)], repeats: [S.emi, other]).dueRepeats(on: Day(2027, 2, 28)).entries.map(\.amount) == [Money(rupees: 300), Money(rupees: 300)])

@@ -120,8 +120,9 @@ extension Ledger {
 
     /// The day of the next EMI after `day`.
     public func nextEMI(of loan: Loan, after day: Day) -> Day {
-        // January has 31 days, so counting from there keeps an EMI on the 31st at the end of each month.
-        emiRule(of: loan.id).map { $0.frequency.first(from: $0.start, after: max(day, $0.doneThrough)) } ?? Frequency.monthly.first(from: Day(day.year, 1, loan.emiDay), after: day)
+        emiRule(of: loan.id).map { $0.frequency.first(from: $0.start, after: max(day, $0.doneThrough)) }
+            // January has 31 days, so counting from there keeps an EMI on the 31st at the end of each month.
+            ?? Frequency.monthly.first(from: Day(day.year, 1, loan.emiDay), after: max(day, loan.firstEMI?.adding(days: -1) ?? day))
     }
 
     /// When a loan closes and what it still costs, with the payments there are now or with a change. Nil without details or a confirmed figure.
@@ -172,7 +173,7 @@ extension Ledger {
         // One on a hidden account adds nothing, but the EMI itself goes on.
         let others = change.dropsExtras ? [] : payments(to: loan.id).filter { $0.id != rule?.id && !isPaused($0) }
         var streams = [PaymentStream(change.emi ?? rule?.entry.amount ?? loan.emi, rule?.frequency ?? .monthly, start: rule?.start ?? Day(day.year, 1, loan.emiDay),
-                                     after: max(day, rule?.doneThrough ?? day), isEMI: true, rise: change.emiRise)]
+                                     after: max(day, rule?.doneThrough ?? loan.firstEMI?.adding(days: -1) ?? day), isEMI: true, rise: change.emiRise)]
         streams += others.map { PaymentStream($0.entry.amount, $0.frequency, start: $0.start, after: max(day, $0.doneThrough)) }
         // Entered for a later day by hand.
         streams += entries.filter { $0.toAccountID == loan.id && $0.day > day }.map { PaymentStream($0.amount, nil, start: $0.day, after: day) }
