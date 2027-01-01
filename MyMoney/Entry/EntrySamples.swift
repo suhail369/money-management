@@ -76,7 +76,7 @@ extension EntryForm {
 
     func accountLine(_ side: LedgerEntry.Side, chevron: Bool = false) -> some View {
         let id = side == .from ? draft.accountID : draft.toAccountID, line = side == .from ? Row.from : .to, account = store.ledger.account(id)
-        let prefix = draft.kind != .transfer ? "" : side == .from ? "From " : "To "
+        let prefix = draft.kind != .transfer ? side == .to ? "Pays off " : "" : side == .from ? "From " : "To "
         return IconLine(title: account.map { prefix + $0.name }, hint: side == .to ? "Where it goes" : isOnEMI ? "Choose a card" : "Choose an account",
                         detail: accountDetail(side), isActive: active == line, hasChevron: chevron, action: { fix(line) }) {
             if let account { IconTile(symbol: account.group.symbol, color: account.group.color, shape: .round).scaleEffect(40 / Metrics.rowIcon).frame(width: 40, height: 40) }
@@ -117,7 +117,7 @@ extension EntryForm {
 
     @ViewBuilder var includedQuestion: some View {
         if rule == nil {
-            AlreadyInCard(kind: draft.kind, day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
+            AlreadyInCard(kind: draft.kind, day: draft.day, fromID: draft.accountID, toID: hasTo ? draft.toAccountID : nil,
                           isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure)
         }
     }
@@ -156,7 +156,7 @@ extension EntryForm {
                             if !editsNote {
                                 if draft.kind != .transfer { categoryLine() }
                                 accountLine(.from)
-                                if draft.kind == .transfer { accountLine(.to) }
+                                if hasTo { accountLine(.to) }
                             }
                             noteLine
                         }
@@ -342,7 +342,7 @@ extension EntryForm {
                     (active, isFixing) = (nextRow, false)
                 }
             default:
-                AccountPicker(title: "Where does it go?", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true, limit: 900) {
+                AccountPicker(title: "Where does it go?", selected: draft.toAccountID, excluded: draft.accountID, only: paysLoan ? Set(store.loanAccounts.map(\.id)) : nil, shrinks: true, limit: 900) {
                     draft.toAccountID = $0
                     (active, isFixing) = (nextRow, false)
                 }
@@ -364,7 +364,7 @@ extension EntryForm {
                     } else {
                         VStack(spacing: 0) {
                             accountLine(.from, chevron: true)
-                            if draft.kind == .transfer { accountLine(.to, chevron: true) }
+                            if hasTo { accountLine(.to, chevron: true) }
                             if rule == nil {
                                 IconLine(title: draft.day.title(today: store.today), hint: "", hasChevron: true, action: { picker = .day }) { LineIcon(symbol: "calendar") }
                                     .accessibilityLabel("Date, \(draft.day.title(today: store.today))")

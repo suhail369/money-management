@@ -220,7 +220,8 @@ extension Ledger {
         let april = Day(nextEMI.month <= 4 ? nextEMI.year : nextEMI.year + 1, 4, min(nextEMI.day, 30))
         tries.append((.oneMoreEMI, LoanChange(extra: ExtraPayment(emi, .yearly, from: april))))
         let step: Int64 = emi.paise >= 1_000_000 ? 500_000 : 50_000, rounded = Money(paise: (emi.paise / step + 1) * step)
-        tries.append((.roundedEMI(rounded), LoanChange(emi: rounded)))
+        // Not when it is the same as one of the round amounts.
+        if !amounts.contains(rounded - emi) { tries.append((.roundedEMI(rounded), LoanChange(emi: rounded))) }
         tries.append((.raisedEMI(percent: 5), LoanChange(emiRise: 5)))
 
         return tries.compactMap { kind, change in

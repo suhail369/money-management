@@ -9,7 +9,9 @@ struct AccountPage: View {
     let accountID: UUID
 
     var body: some View {
-        if let account = store.ledger.account(accountID) {
+        if store.ledger.loan(accountID) != nil {
+            LoanPage(loanID: accountID)
+        } else if let account = store.ledger.account(accountID) {
             DetailPage(title: account.name, target: .account(accountID), accountIDs: [accountID], onEdit: { router.sheet = .account(account) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.group.isDebt ? "You owe" : "Balance").textStyle(.body).foregroundStyle(Color.textSecondary)
@@ -19,6 +21,7 @@ struct AccountPage: View {
                     Text(store.confirmedLabel(.account(accountID)) ?? "Not set yet").textStyle(.label).foregroundStyle(Color.textSecondary)
                 }
                 Button(account.group == .loan ? "Update amount owed" : "Update balance") { router.sheet = .confirm(.account(accountID)) }.buttonStyle(.pill())
+                if account.group == .loan { LoanOffer { router.sheet = .loan(store.loanForm(accountID)) } }
                 if account.group != .cash { StatementLink(accountIDs: [accountID]) }
             }
         }
@@ -169,7 +172,7 @@ private struct StatementLink: View {
 }
 
 /// Figures on top, then everything that happened, newest first.
-private struct DetailPage<Top: View>: View {
+struct DetailPage<Top: View>: View {
     private enum Event: Identifiable {
         case entry(LedgerEntry, effect: Money)
         case confirmation(Confirmation)

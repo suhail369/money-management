@@ -8,13 +8,18 @@ public enum AccountRemoval: Hashable, Sendable {
     case movingEntries(to: UUID)
 }
 
-/// What is on an account. The instalments of an EMI aren't counted as entries.
+/// What is on an account, and what the user has to decide about before it goes. The instalments of an EMI aren't counted as entries.
 public struct AccountContents: Hashable, Sendable {
     public let entries, plans, repeats: Int
     /// Nil without entries and EMIs.
     public let days: ClosedRange<Day>?
+    /// Only on a loan: what was paid to it, and what still repeats. Nothing to decide, because the first always stays as spending and the second always stops.
+    public let loanPayments, loanRepeats: Int
 
-    public init(entries: Int, plans: Int, repeats: Int, days: ClosedRange<Day>?) { (self.entries, self.plans, self.repeats, self.days) = (entries, plans, repeats, days) }
+    public init(entries: Int, plans: Int, repeats: Int, days: ClosedRange<Day>?, loanPayments: Int = 0, loanRepeats: Int = 0) {
+        (self.entries, self.plans, self.repeats, self.days) = (entries, plans, repeats, days)
+        (self.loanPayments, self.loanRepeats) = (loanPayments, loanRepeats)
+    }
 
     public var isEmpty: Bool { entries + plans + repeats == 0 }
 }
@@ -29,8 +34,11 @@ public struct FigureChange: Hashable, Sendable {
 
 extension Ledger {
     public func contents(of accountID: UUID) -> AccountContents {
-        let own = activity.filter { !$0.isInstalment && $0.uses(accountID) }, days = own.map(\.day), plans = plans.count { $0.cardID == accountID }
-        return AccountContents(entries: own.count - plans, plans: plans, repeats: repeats.count { $0.entry.uses(accountID) }, days: days.min().map { $0...days.max()! })
+        let all = activity.filter { !$0.isInstalment && $0.uses(accountID) }, own = all.filter { !($0.paysLoan && $0.toAccountID == accountID) }
+        let days = own.map(\.day), plans = plans.count { $0.cardID == accountID }
+        let allRepeats = repeats.filter { $0.entry.uses(accountID) }, loanRepeats = allRepeats.count { $0.entry.paysLoan && $0.entry.toAccountID == accountID }
+        return AccountContents(entries: own.count - plans, plans: plans, repeats: allRepeats.count - loanRepeats, days: days.min().map { $0...days.max()! },
+                               loanPayments: all.count - own.count, loanRepeats: loanRepeats)
     }
 
     /// Where the entries of an account can go. A card's only to another card, because of its EMIs and bills.

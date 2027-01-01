@@ -150,17 +150,54 @@ struct DashedLine: View {
 
 /// A label and its value on one line, in a floating sheet.
 struct DetailLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let value: String
     var color = Color.textPrimary
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(Color.textSecondary)
-            Spacer(minLength: 16)
-            Text(value).foregroundStyle(color).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+        Group {
+            // Side by side, very large text would break an amount in the middle.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).foregroundStyle(Color.textSecondary)
+                    Text(value).foregroundStyle(color)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).foregroundStyle(Color.textSecondary)
+                    Spacer(minLength: 16)
+                    Text(value).foregroundStyle(color).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .textStyle(.body)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Something that needs attention now. With a sign and words, because not everyone sees the colour.
+struct RedNote: View {
+    let title: String
+    var detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).fontWeight(.semibold)
+                if let detail { Text(detail) }
+            }
+        }
+        .textStyle(.body)
+        .foregroundStyle(Color.danger)
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.dangerBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

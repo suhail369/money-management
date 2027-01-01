@@ -37,7 +37,8 @@ struct AccountForm: View {
     private var isCard: Bool { draft.group == .creditCard }
     private var kinds: [AccountGroup] {
         if isNew { return [.bank, .creditCard] + AccountGroup.bankKinds.dropFirst() }
-        return isCard ? [.creditCard] : AccountGroup.bankKinds
+        // A loan with a rate and EMI stays one.
+        return isCard ? [.creditCard] : store.ledger.loan(draft.id) != nil ? [.loan] : AccountGroup.bankKinds
     }
 
     var body: some View {
@@ -50,13 +51,14 @@ struct AccountForm: View {
                     .accessibilityLabel("Name")
             }
             if kinds.count > 1 {
-                ChipRow {
+                ChipRow(shown: draft.group.title) {
                     ForEach(kinds, id: \.self) { kind in
-                        ChoiceChip(symbol: kind.symbol, title: kind.title, isSelected: draft.group == kind) { draft.group = kind }
+                        ChoiceChip(symbol: kind.symbol, title: kind.title, isSelected: draft.group == kind) { draft.group = kind }.id(kind.title)
                     }
                 }
             }
             if draft.group == .prepaid { wallet }
+            if draft.group == .loan { loan }
             VStack(alignment: .leading, spacing: 6) {
                 SegmentedPill(options: [Owner.mine, .family], selection: $draft.owner) { $0 == .mine ? "Mine" : "Family" }
                 if draft.owner == .family {
@@ -89,6 +91,20 @@ struct AccountForm: View {
             }
             Text("For money you keep in the app itself. When a UPI payment goes straight from your bank, choose the bank for it, so that its balance stays right.")
                 .textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
+        }
+    }
+
+    /// A loan can do more with its rate and EMI. They have their own form.
+    @ViewBuilder private var loan: some View {
+        if store.ledger.loan(draft.id) != nil {
+            ChoiceRow(title: "Rate, EMI and payments", detail: "On their own form", symbol: "percent", color: .iconViolet) { router.sheet = .loan(store.loanForm(draft.id)) }
+        } else {
+            LoanOffer {
+                var form = store.loanForm(isNew ? nil : draft.id)
+                form.name = draft.name
+                if isNew { form.owed = figure }
+                router.sheet = .loan(form)
+            }
         }
     }
 

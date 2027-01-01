@@ -125,22 +125,7 @@ struct RenewalAlert: View {
     @Environment(MoneyStore.self) private var store
     let rule: RepeatRule
 
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(store.renewalText(of: rule)).fontWeight(.semibold)
-                if let rise = rule.priceRise { Text("Then \(rise)") }
-            }
-        }
-        .textStyle(.body)
-        .foregroundStyle(Color.danger)
-        .multilineTextAlignment(.leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dangerBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
+    var body: some View { RedNote(title: store.renewalText(of: rule), detail: rule.priceRise.map { "Then \($0)" }) }
 }
 
 /// A red line down the left side of a card.

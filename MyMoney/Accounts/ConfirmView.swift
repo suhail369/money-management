@@ -14,6 +14,8 @@ struct ConfirmView: View {
     @State private var belowZero: Bool?
     @State private var pending: Set<ReviewItem.ID>?
     @State private var problem: String?
+    /// Whether a loan's interest of the month is in the figure. Nil for what is usual.
+    @State private var hasInterest: Bool?
     /// False when it is open on top of the account's own form.
     private let canEdit: Bool
     @State private var isEditing = false
@@ -35,6 +37,8 @@ struct ConfirmView: View {
     private var unticked: Set<ReviewItem.ID> { pending ?? Set(items.filter(\.wasPending).map(\.id)) }
     /// A loan is always money owed, so it needs no minus sign and no choice.
     private var isLoan: Bool { account?.group == .loan }
+    /// Only around the end of a month, and only for another figure than the app's.
+    private var asksAboutInterest: Bool { !calculator.isEmpty && account.map { store.ledger.loan($0.id) != nil } ?? false && Loan.asksAboutInterest(on: store.today) }
     private var isNegative: Bool { isLoan || isBalance && (belowZero ?? expected?.isNegative ?? account?.group.isDebt ?? false) }
 
     /// What the bank app shows: the typed figure, or the app's own when nothing was typed.
@@ -63,6 +67,7 @@ struct ConfirmView: View {
                         }
                     }
                     .padding(.top, 8)
+                    if asksAboutInterest { InterestQuestion(hasInterest: Binding { hasInterest ?? Loan.usuallyHasInterest(on: store.today) } set: { hasInterest = $0 }) }
                     if !items.isEmpty { review }
                     // Before the first figure, because a card that shares needs none of its own.
                     if let account, account.group == .creditCard, canEdit, expected == nil, store.hasSeveralCards {
@@ -106,6 +111,8 @@ struct ConfirmView: View {
         guard let expected else { return " " }
         let change = amount + waiting - expected
         if calculator.isEmpty { return "The app's figure. Type if yours is different." }
+        // Without the interest it can't be compared with the app's figure, which has it.
+        if asksAboutInterest, let account, !(hasInterest ?? Loan.usuallyHasInterest(on: store.today)), store.ledger.figureHasInterest(account.id, on: store.today) { return "Without the month's interest" }
         if change == .zero { return "Matches the app" }
         let size = (change.isNegative ? -change : change).formatted()
         if isNegative, expected.isNegative { return "\(size) \(change.isNegative ? "more" : "less") owed than the app had" }
@@ -134,7 +141,9 @@ struct ConfirmView: View {
 
     private func save() throws {
         guard let amount else { return }
-        try store.confirm(target, amount: amount, pending: unticked)
+        let loan = account.flatMap { store.ledger.loan($0.id) }
+        // The app's own figure is confirmed as it is.
+        try store.confirm(target, amount: amount, pending: unticked, hasInterest: loan.map { calculator.isEmpty ? store.ledger.figureHasInterest($0.id, on: store.today) : hasInterest ?? Loan.usuallyHasInterest(on: store.today) })
         router.say("\(store.title(for: target)) \(calculator.isEmpty ? "confirmed" : "updated")")
         dismiss()
     }

@@ -35,6 +35,12 @@ enum Page: Hashable {
     case subscriptions
     /// Everything bought on EMI.
     case emis
+    /// Every loan.
+    case loans
+    /// What paying more, a closing date or another rate would do to a loan.
+    case loanCalculator(UUID)
+    /// Interest and loan paid off in each financial year.
+    case loanYears(UUID)
     case lock
     case gallery
 }
@@ -61,6 +67,11 @@ enum SheetPage: Identifiable, Hashable {
     case subscription(SubscriptionDraft)
     /// One that is over.
     case pastSubscription(PastSubscription, isNew: Bool)
+    /// The rate, EMI and dates of a loan.
+    case loan(LoanDraft)
+    /// The bank changed the rate, the EMI or the tenure. Can start with a rate.
+    case changeLoan(UUID, rate: Int? = nil)
+    case loanPayment(LoanPaymentDraft)
     /// Nil for the monthly total.
     case budget(categoryID: UUID?)
     /// Nil starts with the last full month.

@@ -87,6 +87,9 @@ struct RootView: View {
                 case .changeRepeat(let rule): EntryForm(changing: rule, in: store.ledger)
                 case .subscription(let draft): SubscriptionForm(draft)
                 case .pastSubscription(let past, let isNew): PastSubscriptionForm(past, isNew: isNew)
+                case .loan(let draft): LoanForm(draft)
+                case .changeLoan(let id, let rate): LoanChangeForm(loanID: id, rate: rate)
+                case .loanPayment(let draft): LoanPaymentForm(draft)
                 case .budget(let categoryID): BudgetForm(categoryID: categoryID, store: store)
                 case .report(let period): ReportView(period: period)
                 }
@@ -265,6 +268,9 @@ struct RootView: View {
         case .repeats: RepeatsView()
         case .subscriptions: SubscriptionsView()
         case .emis: EMIsView()
+        case .loans: LoansView()
+        case .loanCalculator(let id): LoanCalculator(loanID: id)
+        case .loanYears(let id): LoanYears(loanID: id)
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }

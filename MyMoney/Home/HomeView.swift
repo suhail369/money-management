@@ -134,10 +134,14 @@ struct HomeView: View {
                 HStack {
                     Text(part.title).textStyle(.title).foregroundStyle(Color.textPrimary).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
-                    if isEditing { handle } else if let group = part.groupToAdd { addButton(group) }
+                    if isEditing { handle } else if part == .loans { addButton("loan") { router.sheet = .loan(store.loanForm()) } } else if let group = part.groupToAdd {
+                        addButton(group == .creditCard ? "card" : "account") { router.sheet = .addAccount(group) }
+                    }
                 }
                 .modifier(MoveActions(isOn: isEditing, up: move(part, by: -1), down: move(part, by: 1)))
-                CardGrid { ForEach(cards(in: part)) { card($0, in: part) } }
+                let cards = ForEach(cards(in: part)) { card($0, in: part) }
+                // A loan has more to say, so it takes the whole width.
+                if part == .loans { VStack(spacing: Metrics.cardGap) { cards } } else { CardGrid { cards } }
             }
             .opacity(isLifted ? 0.35 : 1)
             .place(of: item, in: drag)
@@ -158,15 +162,15 @@ struct HomeView: View {
         if part == .budget { HomeBudget() } else if part == .regular { HomeRegular() } else if isEditing { BillsPlace() } else { DueSoon() }
     }
 
-    private func addButton(_ group: AccountGroup) -> some View {
-        Button { router.sheet = .addAccount(group) } label: {
+    private func addButton(_ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Label("Add", systemImage: "plus").labelStyle(.titleAndIcon).textStyle(.row).fontWeight(.semibold).foregroundStyle(Color.accentText)
                 .padding(.leading, 12).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // Easy to tap, without pushing the cards down.
         .padding(.vertical, -12)
-        .accessibilityLabel(group == .creditCard ? "Add card" : "Add account")
+        .accessibilityLabel("Add \(name)")
     }
 
     private var handle: some View {
@@ -190,7 +194,9 @@ struct HomeView: View {
     }
 
     @ViewBuilder private func look(of card: HomeCard) -> some View {
-        if case .account(let id) = card.id, let account = store.ledger.account(id), account.group != .creditCard {
+        if case .account(let id) = card.id, let account = store.ledger.account(id), store.ledger.loan(id) != nil, store.ledger.owed(on: id, store.today) != nil {
+            LoanCard(account: account)
+        } else if case .account(let id) = card.id, let account = store.ledger.account(id), account.group != .creditCard {
             AccountCard(name: account.name, symbol: account.group.symbol, color: account.group.color, balance: store.ledger.balance(of: id, on: store.today),
                         footnote: store.confirmedLabel(.account(id)))
         } else {
@@ -301,6 +307,7 @@ extension HomeLayout.Part {
         case .bills: "Due soon"
         case .budget: "Budget"
         case .regular: "Subscriptions and EMIs"
+        case .loans: "Loans"
         case .accounts: "Accounts"
         case .cards: "Cards"
         case .others: "Other"

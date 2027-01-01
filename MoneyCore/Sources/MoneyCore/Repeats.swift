@@ -239,3 +239,8 @@ extension Ledger {
         return draft
     }
 }
+
+extension EntryTemplate {
+    /// An expense that goes to a loan, and pays it off.
+    public var paysLoan: Bool { kind == .expense && toAccountID != nil }
+}

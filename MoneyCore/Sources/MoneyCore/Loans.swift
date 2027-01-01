@@ -57,6 +57,12 @@ public struct Loan: Identifiable, Hashable, Sendable {
     /// What is most likely: on the last day it isn't in the figure yet, and on the days after it is.
     public static func usuallyHasInterest(on day: Day) -> Bool { day.day <= 3 }
 
+    /// How many months the bank still counts. Nil when the user didn't enter it.
+    public func bankMonthsLeft(on day: Day) -> Int? {
+        guard let bankMonths, let bankMonthsOn else { return nil }
+        return max(bankMonths - max(bankMonthsOn.inMonth.months(until: day.inMonth), 0), 0)
+    }
+
     /// Such as `8.10%`.
     public static func text(ofRate hundredths: Int) -> String { "\(hundredths / 100).\(hundredths % 100 < 10 ? "0" : "")\(hundredths % 100)%" }
 
@@ -174,6 +180,14 @@ extension Ledger {
 
     /// What is owed on a loan now. Nil when it was never confirmed.
     public func owed(on loanID: UUID, _ day: Day) -> Money? { balance(of: loanID, on: day).map { -$0 } }
+
+    /// Whether the interest of the month that ends, or has just ended, is in what the app says is owed on `day`. Only asked around the end of a month.
+    public func figureHasInterest(_ loanID: UUID, on day: Day) -> Bool {
+        // From an older figure the app has added it. One of the same day stays as it was confirmed.
+        guard let figure = latest[.account(loanID)], figure.day == day else { return true }
+        let answer = loan(loanID)?.interestAnswer.flatMap { $0.checkpointID == figure.id ? $0.isIncluded : nil }
+        return answer ?? Loan.usuallyHasInterest(on: day)
+    }
 
     /// The loan at the end of a day, going from the figure the user confirmed last. Nil without one, or for a day before it.
     func run(of loan: Loan, through day: Day, adding more: [LedgerEntry] = []) -> LoanRun? {

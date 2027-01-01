@@ -2,7 +2,7 @@ import MoneyCore
 import MoneyStorage
 import SwiftUI
 
-/// When the iPhone reminds of card bills, subscriptions and balances.
+/// When the iPhone reminds of card bills, subscriptions, loans and balances.
 struct RemindersView: View {
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
@@ -48,6 +48,13 @@ struct RemindersView: View {
                     .card(padding: 14)
                     note("The app also shows a subscription in red from that many days before.")
                 }
+                // Only for a loan with an EMI, otherwise there is nothing to remind of.
+                if planner.settings.loans || !store.ledger.loans.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        toggle("Not enough for an EMI", isOn: turning(\.loans)).card(padding: 14)
+                        note("3 days before a loan's EMI and the day before, only when the account that pays it won't have enough.")
+                    }
+                }
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(spacing: 0) {
                         toggle("Check my balances", isOn: turning(\.balances))
@@ -62,7 +69,7 @@ struct RemindersView: View {
                 if planner.settings.isOn {
                     VStack(alignment: .leading, spacing: 8) {
                         line("Time") { DatePicker("Time", selection: time, displayedComponents: .hourAndMinute).labelsHidden() }.card(padding: 14)
-                        note("Reminders name the card or subscription and the day, never an amount. Open the app now and then, because it plans about two months ahead.")
+                        note("Reminders name the card, subscription or loan and the day, never an amount. Open the app now and then, because it plans about two months ahead.")
                     }
                 }
             }
@@ -128,7 +135,7 @@ struct RemindersView: View {
 extension ReminderSettings {
     /// Such as `Card bills and balances`.
     var summary: String {
-        let names = [bills ? "card bills" : nil, subscriptions ? "subscriptions" : nil, balances ? "balances" : nil].compactMap(\.self).formatted(.list(type: .and))
+        let names = [bills ? "card bills" : nil, subscriptions ? "subscriptions" : nil, loans ? "loans" : nil, balances ? "balances" : nil].compactMap(\.self).formatted(.list(type: .and))
         return names.isEmpty ? "Off" : names.prefix(1).uppercased() + names.dropFirst()
     }
 }

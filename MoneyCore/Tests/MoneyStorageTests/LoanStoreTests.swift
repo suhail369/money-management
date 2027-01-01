@@ -269,11 +269,12 @@ import Testing
 
     // MARK: Deleting and keeping
 
-    @Test func deletingTheLoanKeepsWhatWasSpent() throws {
+    /// Also without an answer to what should happen to its entries, because it only has payments.
+    @Test(arguments: [AccountRemoval.withEntries, nil]) func deletingTheLoanKeepsWhatWasSpent(_ removal: AccountRemoval?) throws {
         let container = try MoneyStore.container(at: nil), store = try makeStore(container)
         try store.save(draft)
         pass(to: Day(2027, 1, 20), store)
-        let before = store.backup().state, undo = try store.delete(accountID: loanID, .withEntries)
+        let before = store.backup().state, undo = try store.delete(accountID: loanID, removal)
         #expect(store.ledger.loans.isEmpty && store.ledger.repeats.isEmpty && store.ledger.account(loanID) == nil)
         #expect(store.ledger.entries.map(\.amount) == [Money(rupees: 25_000)] && store.ledger.entries.first?.toAccountID == nil)
         #expect(store.ledger.balance(of: bank.id, on: store.today) == Money(rupees: 35_000))

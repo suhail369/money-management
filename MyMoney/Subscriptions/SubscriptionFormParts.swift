@@ -1,4 +1,5 @@
 import MoneyCore
+import MoneyStorage
 import SwiftUI
 
 extension Frequency {
@@ -69,6 +70,101 @@ struct FormLineLayout<Control: View>: View {
     }
 
     private var heading: some View { Text(title).textStyle(.row).foregroundStyle(Color.textPrimary) }
+}
+
+/// A line with something to choose, such as an account.
+struct PickLine: View {
+    let title: String
+    let value: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary)
+                Spacer(minLength: 8)
+                Text(value).textStyle(.row).foregroundStyle(Color.accentText).multilineTextAlignment(.trailing)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.textLargeMuted).accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The account and category of a payment, on two lines. The form around them needs `payingChoices`.
+struct PayingLines: View {
+    enum Choice { case account, category }
+
+    @Environment(MoneyStore.self) private var store
+    let accountID: UUID?
+    let categoryID: UUID?
+    @Binding var choice: Choice?
+
+    var body: some View {
+        PickLine(title: "Paid from", value: store.ledger.account(accountID)?.name ?? "Choose") { choose(.account) }
+        DashedLine()
+        PickLine(title: "Category", value: category) { choose(.category) }
+    }
+
+    private var category: String {
+        categoryID.flatMap { store.categories[$0] }.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None"
+    }
+
+    /// The keyboard goes first, or else it stays over half of the choices.
+    private func choose(_ new: Choice) {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        choice = new
+    }
+}
+
+extension View {
+    /// Shows the choices of `PayingLines` over the whole form.
+    func payingChoices(_ choice: Binding<PayingLines.Choice?>, accountID: Binding<UUID?>, categoryID: Binding<UUID?>, excluding excluded: UUID? = nil) -> some View {
+        modifier(PayingChoices(choice: choice, accountID: accountID, categoryID: categoryID, excluded: excluded))
+    }
+}
+
+private struct PayingChoices: ViewModifier {
+    @Environment(MoneyStore.self) private var store
+    @Binding var choice: PayingLines.Choice?
+    @Binding var accountID: UUID?
+    @Binding var categoryID: UUID?
+    let excluded: UUID?
+    @State private var openedCategory: MoneyCategory?
+    @State private var newCategory: MoneyCategory?
+    @State private var newCategoryID: UUID?
+
+    func body(content: Content) -> some View {
+        content
+            .floatingSheet(isPresented: Binding { choice != nil } set: { if !$0 { choice = nil } }) { choices }
+            .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
+            .onChange(of: choice) { if choice != nil { openedCategory = nil } }
+    }
+
+    @ViewBuilder private var choices: some View {
+        switch choice {
+        case .account:
+            AccountPicker(title: "Paid from", selected: accountID, excluded: excluded) { id in (accountID, choice) = (id, nil) }
+        case .category:
+            CategoryPicker(kind: .expense, selected: categoryID, opened: $openedCategory) { id in
+                (categoryID, choice) = (id, nil)
+            } onCreate: { category in
+                choice = nil
+                (newCategoryID, newCategory) = (category.id, category)
+            }
+        case nil: EmptyView()
+        }
+    }
+
+    /// A category made from here is chosen right away.
+    private func pickNewCategory() {
+        guard let id = newCategoryID else { return }
+        newCategoryID = nil
+        if store.categories[id]?.kind == .expense { categoryID = id }
+    }
 }
 
 /// What a sheet of subscriptions often has in its last columns.

@@ -4,16 +4,11 @@ import SwiftUI
 
 /// Adds or changes a subscription, or makes a repeating expense one.
 struct SubscriptionForm: View {
-    private enum Choice { case account, category }
-
     @Environment(MoneyStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SubscriptionDraft
-    @State private var choice: Choice?
-    @State private var openedCategory: MoneyCategory?
-    @State private var newCategory: MoneyCategory?
-    @State private var newCategoryID: UUID?
+    @State private var choice: PayingLines.Choice?
     /// One that is there keeps what it has.
     private let frequencies: [Frequency]
 
@@ -51,26 +46,17 @@ struct SubscriptionForm: View {
                     MoneyField(label: "Price after the discount", hint: discountHint, amount: $draft.fullPrice)
                 }
             }
-            FormBox {
-                pick("Paid from", store.ledger.account(draft.accountID)?.name ?? "Choose") { choose(.account) }
-                DashedLine()
-                pick("Category", category) { choose(.category) }
-            }
+            FormBox { PayingLines(accountID: draft.accountID, categoryID: draft.categoryID, choice: $choice) }
             SignUpFields(email: $draft.email, notes: $draft.notes)
             Text(explanation).textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, 14)
             if let old, old.subscription != nil {
                 Button("Not a subscription") { keepAsRepeat(old) }.buttonStyle(.pill(.secondary))
             }
         }
-        .floatingSheet(isPresented: Binding { choice != nil } set: { if !$0 { choice = nil } }) { choices }
-        .sheet(item: $newCategory, onDismiss: pickNewCategory) { CategoryForm($0, isNew: true).appSheet() }
+        .payingChoices($choice, accountID: $draft.accountID, categoryID: $draft.categoryID)
     }
 
     // MARK: Words
-
-    private var category: String {
-        draft.categoryID.flatMap { store.categories[$0] }.map { "\(store.categories.icon(for: $0)) \(store.categories.fullName(of: $0))" } ?? "None"
-    }
 
     /// What it would save now, as far as it is filled in.
     private var rule: RepeatRule? { try? store.subscription(from: draft) }
@@ -101,51 +87,6 @@ struct SubscriptionForm: View {
     /// The next payment after today until the user picks another day.
     private var fullPriceFrom: Binding<Date> {
         Binding { draft.fullPriceDay(today: store.today).date() } set: { draft.fullPriceFrom = Day($0) }
-    }
-
-    // MARK: Choosing
-
-    private func pick(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(title).textStyle(.row).foregroundStyle(Color.textPrimary)
-                Spacer(minLength: 8)
-                Text(value).textStyle(.row).foregroundStyle(Color.accentText).multilineTextAlignment(.trailing)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.textLargeMuted).accessibilityHidden(true)
-            }
-            .padding(.vertical, 4)
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// The keyboard goes first, or else it stays over half of the choices.
-    private func choose(_ new: Choice) {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        (choice, openedCategory) = (new, nil)
-    }
-
-    @ViewBuilder private var choices: some View {
-        switch choice {
-        case .account:
-            AccountPicker(title: "Paid from", selected: draft.accountID, excluded: nil) { id in (draft.accountID, choice) = (id, nil) }
-        case .category:
-            CategoryPicker(kind: .expense, selected: draft.categoryID, opened: $openedCategory) { id in
-                (draft.categoryID, choice) = (id, nil)
-            } onCreate: { category in
-                choice = nil
-                (newCategoryID, newCategory) = (category.id, category)
-            }
-        case nil: EmptyView()
-        }
-    }
-
-    /// A category made from here is chosen right away.
-    private func pickNewCategory() {
-        guard let id = newCategoryID else { return }
-        newCategoryID = nil
-        if store.categories[id]?.kind == .expense { draft.categoryID = id }
     }
 
     // MARK: Saving

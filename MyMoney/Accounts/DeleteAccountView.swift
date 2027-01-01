@@ -27,6 +27,9 @@ struct DeleteAccountView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(summary(contents)).textStyle(.body).foregroundStyle(Color.textSecondary)
                     if !contents.isEmpty { choices(places) }
+                    if let note = loanNote(contents), contents.isEmpty || choice == .delete || choice == .move {
+                        Text(note).textStyle(.label).foregroundStyle(Color.textSecondary).padding(.horizontal, contents.isEmpty ? 0 : 14)
+                    }
                     if choice == .move {
                         MenuRow(title: "Move to", options: [nil] + places.map(\.id), selection: $placeID) { id in
                             id.flatMap { store.ledger.account($0) }.map { $0.owner == .family ? "\($0.name), family" : $0.name } ?? "Choose"
@@ -64,9 +67,17 @@ struct DeleteAccountView: View {
     }
 
     private func summary(_ contents: AccountContents) -> String {
-        guard !contents.isEmpty else { return "\(account.name) has no entries." }
+        guard !contents.isEmpty else {
+            return contents.loanPayments + contents.loanRepeats == 0 ? "\(account.name) has no entries." : "\(account.name) goes, with its rate, EMI and amount owed."
+        }
         let days = contents.days.map { $0.lowerBound == $0.upperBound ? ", on \(full($0.lowerBound))" : ", from \(full($0.lowerBound)) to \(full($0.upperBound))" } ?? ""
         return "\(account.name) has \(amounts(contents))\(days). What should happen to them?"
+    }
+
+    /// What happens to the payments of a loan, whatever the user chooses for the rest.
+    private func loanNote(_ contents: AccountContents) -> String? {
+        let parts = [contents.loanPayments > 0 ? "What you paid off stays in your history as spending." : nil, contents.loanRepeats > 0 ? "Its repeating payments stop." : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     private func amounts(_ contents: AccountContents) -> String {
@@ -132,7 +143,7 @@ struct DeleteAccountView: View {
     private func close() {
         router.path.removeAll { page in
             switch page {
-            case .account(let id), .bill(let id): id == account.id
+            case .account(let id), .bill(let id), .loanCalculator(let id), .loanYears(let id): id == account.id
             case .creditLine(let id): id == .account(account.id) || store.ledger.cards(in: id).isEmpty
             default: false
             }

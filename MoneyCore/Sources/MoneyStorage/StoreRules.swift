@@ -434,8 +434,9 @@ extension MoneyState {
 // MARK: - What is in use
 
 extension Ledger {
-    func hasEntries(on accountID: UUID) -> Bool { activity.contains { $0.uses(accountID) } }
-    func hasRepeats(on accountID: UUID) -> Bool { repeats.contains { $0.entry.uses(accountID) } }
+    // Not what pays off a loan: there is nothing to decide about it when the loan is deleted.
+    func hasEntries(on accountID: UUID) -> Bool { activity.contains { $0.uses(accountID) && !($0.paysLoan && $0.toAccountID == accountID) } }
+    func hasRepeats(on accountID: UUID) -> Bool { repeats.contains { $0.entry.uses(accountID) && !($0.entry.paysLoan && $0.entry.toAccountID == accountID) } }
     func hasEntries(in categoryIDs: Set<UUID>) -> Bool { activity.contains { $0.categoryID.map(categoryIDs.contains) ?? false } }
     func hasRepeats(in categoryIDs: Set<UUID>) -> Bool { repeats.contains { $0.entry.categoryID.map(categoryIDs.contains) ?? false } }
 }

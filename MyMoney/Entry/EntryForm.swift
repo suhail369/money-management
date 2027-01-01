@@ -205,6 +205,10 @@ struct EntryForm: View {
         }
     }
 
+    /// Money spent on a loan, which it pays off as well.
+    var paysLoan: Bool { draft.kind == .expense && draft.emi == nil && store.ledger.account(draft.toAccountID)?.group == .loan }
+    var hasTo: Bool { draft.kind == .transfer || paysLoan }
+
     // MARK: Amount
 
     /// The result of a sum, and what was paid in another currency.
@@ -227,7 +231,10 @@ struct EntryForm: View {
     func accountDetail(_ side: LedgerEntry.Side) -> String? {
         guard rule == nil, let account = store.ledger.account(side == .from ? draft.accountID : draft.toAccountID), let text = figure(side, of: account) else { return nil }
         // Its name is on the line already. A shared limit has another one, which stays.
-        guard text.hasPrefix("\(account.name) ") else { return text }
+        guard text.hasPrefix("\(account.name) ") else {
+            guard side == .to, draft.kind == .transfer, store.ledger.loan(account.id) != nil else { return text }
+            return "\(text)\nA transfer isn't spending. Choose Expense for an EMI."
+        }
         let rest = text.dropFirst(account.name.count + 1)
         return rest.prefix(1).uppercased() + rest.dropFirst()
     }
@@ -252,9 +259,10 @@ struct EntryForm: View {
         } else if !choseAccount {
             draft.accountID = store.ledger.draft(kind, on: draft.day).accountID
         }
-        if draft.toAccountID == draft.accountID { draft.toAccountID = nil }
+        // An expense only goes to a loan, which it pays off.
+        if draft.toAccountID == draft.accountID || kind == .expense && store.ledger.loan(draft.toAccountID) == nil { draft.toAccountID = nil }
         // The line that was open may be gone.
-        if kind == .transfer ? active == .category : active == .to { active = nextRow }
+        if kind == .transfer ? active == .category : active == .to && !paysLoan { active = nextRow }
     }
 
     /// Everything but the day, and an amount or repeat the user chose already.
@@ -303,7 +311,7 @@ struct EntryForm: View {
             .id(Row.category)
         }
         accountRow(draft.kind == .transfer ? "From" : isOnEMI ? "Card" : "Account", .from, draft.accountID)
-        if draft.kind == .transfer { accountRow("To", .to, draft.toAccountID) }
+        if hasTo { accountRow(paysLoan ? "Pays off" : "To", .to, draft.toAccountID) }
         noteRow
     }
 
@@ -331,7 +339,13 @@ struct EntryForm: View {
         return FormLine(label: label, spoken: name ?? "not chosen", isActive: active == row, detail: accountDetail(side), action: { open(row) }) {
             LineValue(text: name, hint: "Choose")
         } extra: {
-            if draft.kind == .expense, isOnCard || isOnEMI, draft.repeats == nil {
+            if row == .to, paysLoan {
+                Button { draft.toAccountID = nil; if active == .to { active = nextRow } } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.textLargeMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Not for the loan")
+            } else if draft.kind == .expense, !paysLoan, isOnCard || isOnEMI, draft.repeats == nil {
                 LineButton(symbol: "calendar.badge.clock", title: months > 0 ? "\(months) months" : isOnEMI ? "Months" : "EMI", isChosen: months > 0) { extra = .emi }
                     .accessibilityLabel(months > 0 ? "EMI, \(months) months" : "EMI")
             }
@@ -374,13 +388,13 @@ struct EntryForm: View {
             }
         }
         if rule == nil {
-            AlreadyInCard(kind: draft.kind, day: draft.day, fromID: draft.accountID, toID: draft.kind == .transfer ? draft.toAccountID : nil,
+            AlreadyInCard(kind: draft.kind, day: draft.day, fromID: draft.accountID, toID: hasTo ? draft.toAccountID : nil,
                           isInFrom: $draft.isInFromFigure, isInTo: $draft.isInToFigure).padding(.top, 14)
         }
     }
 
     var asksIfIncluded: Bool {
-        rule == nil && [draft.accountID, draft.kind == .transfer ? draft.toAccountID : nil].compactMap(\.self).contains { store.asksIfIncluded(accountID: $0, day: draft.day) }
+        rule == nil && [draft.accountID, hasTo ? draft.toAccountID : nil].compactMap(\.self).contains { store.asksIfIncluded(accountID: $0, day: draft.day) }
     }
 
     func open(_ row: Row) {
@@ -430,7 +444,7 @@ struct EntryForm: View {
             }
         case .to:
             choices {
-                AccountPicker(title: "To", selected: draft.toAccountID, excluded: draft.accountID, shrinks: true) { draft.toAccountID = $0; active = nextRow }
+                AccountPicker(title: paysLoan ? "Pays off" : "To", selected: draft.toAccountID, excluded: draft.accountID, only: paysLoan ? Set(store.loanAccounts.map(\.id)) : nil, shrinks: true) { draft.toAccountID = $0; active = nextRow }
             }
         case .amount:
             Keypad(calculator: $calculator, onHide: { active = nil }).padding(.horizontal, 14).padding(.top, 10)
@@ -653,6 +667,7 @@ struct AlreadyInCard: View {
         }
         let figure = account.group == .creditCard ? "limit left" : "balance"
         let title = switch kind {
+        case .expense where side == .to: "I paid this before I set what I owe on \(account.name)"
         case .expense: "I paid this before I set the \(figure)"
         case .income, .refund: "I got this before I set the \(figure)"
         // Both accounts can ask. The name comes last, because a long one is cut off.

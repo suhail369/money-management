@@ -123,10 +123,10 @@ struct RepeatDetail: View {
             if let notes = rule.subscription?.notes, !notes.isEmpty { Text(notes).textStyle(.body).foregroundStyle(Color.textPrimary) }
             if isSubscription { Text("Cancel it with the seller first. Here it moves to your past subscriptions.").textStyle(.label).foregroundStyle(Color.textSecondary) }
             VStack(spacing: 10) {
-                if !isSubscription, entry.kind == .expense { Button("Make it a subscription", action: change).buttonStyle(.pill(.secondary)) }
+                if !isSubscription, entry.kind == .expense, !entry.paysLoan { Button("Make it a subscription", action: change).buttonStyle(.pill(.secondary)) }
                 HStack(spacing: 10) {
                     Button(isSubscription ? "I cancelled it" : "Stop repeating", action: stop).buttonStyle(.pill(.blocked))
-                    Button("Edit") { if isSubscription { change() } else { (router.openedRepeat, router.sheet) = (nil, .changeRepeat(rule)) } }.buttonStyle(.pill())
+                    Button("Edit") { if isSubscription { change() } else { (router.openedRepeat, router.sheet) = (nil, entry.paysLoan ? .loanPayment(LoanPaymentDraft(rule)) : .changeRepeat(rule)) } }.buttonStyle(.pill())
                 }
             }
             .padding(.top, 4)

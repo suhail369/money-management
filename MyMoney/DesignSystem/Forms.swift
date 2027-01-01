@@ -49,7 +49,7 @@ struct DecimalField: View {
     var body: some View {
         FormField(label: label, hint: hint) {
             HStack(spacing: sign.last?.isLetter == true ? 6 : 2) {
-                Text(sign).foregroundStyle(value == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true)
+                if !sign.isEmpty { Text(sign).foregroundStyle(value == nil ? Color.textSecondary : .textPrimary).accessibilityHidden(true) }
                 AmountTextField(label: [label, after].compactMap(\.self).joined(separator: " "), decimals: decimals, startsEditing: startsEditing, value: $value)
                 if let after { Text(after).textStyle(.body).foregroundStyle(Color.textSecondary).accessibilityHidden(true) }
             }

@@ -36,6 +36,9 @@ struct SettingsView: View {
                 ChoiceRow(title: "EMIs", detail: emisDetail, symbol: "calendar.badge.clock", color: .iconOrange) {
                     router.path.append(.emis)
                 }
+                ChoiceRow(title: "Loans", detail: loansDetail, symbol: "house.fill", color: .iconViolet) {
+                    router.path.append(.loans)
+                }
                 ChoiceRow(title: "Repeating entries", detail: repeatsDetail, symbol: "repeat", color: .iconGreen) {
                     router.path.append(.repeats)
                 }
@@ -75,6 +78,11 @@ struct SettingsView: View {
     private var emisDetail: String {
         let list = store.ledger.emis(on: store.today)
         return list.running.isEmpty ? "What you pay off monthly" : "\(list.running.count) running, \(list.left.inWholeRupees.formatted()) still to pay"
+    }
+
+    private var loansDetail: String {
+        let owed = store.loanAccounts.filter { store.ledger.loan($0.id) != nil }.compactMap { store.ledger.owed(on: $0.id, store.today) }.filter { $0 > .zero }
+        return owed.isEmpty ? "When each one closes, and how to pay less" : "\(owed.sum().inWholeRupees.formatted()) still to pay"
     }
 
     private var repeatsDetail: String {

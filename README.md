@@ -63,6 +63,13 @@ Every name and amount in these pictures is invented.
 - The ones you cancelled stay in a history, with their dates, prices and sign-up email. Start one again with a tap.
 - Every EMI on one screen, with what goes out each month and what is still to pay.
 
+**Loans**
+- What you still owe on a home, car or personal loan, the month it closes and the interest until then. Interest is added each month, like the bank does.
+- Change the rate, EMI or tenure, and see the new closing date before you save.
+- EMIs and extra payments from your account add themselves, and come off the loan.
+- A calculator: what paying more saves, what it takes to finish by a month, and what another rate does.
+- A warning when the account won't have enough for the next EMI.
+
 **Seeing where the money goes**
 - Entries by day, calendar or month, with search and filters.
 - A monthly budget, in total and per category, with a warning before it runs out.
@@ -91,6 +98,7 @@ It works in light and dark mode, the same as the iPhone or your own choice in Se
 - **Transfers aren't spending**, and neither is paying a card bill. A transfer fee is.
 - **A refund** lowers its category's spending in the month it arrives. It isn't income.
 - **An EMI** blocks the full price on the card at once, but only one instalment a month counts as spending.
+- **Paying a loan** is spending, and lowers what you owe. Its interest is worked out from the daily balance and never counted as spending on top.
 - **The budget** also counts the instalments and repeating expenses still due this month, so what is left is really left.
 
 The full rules, with the reasons, are in the [design document](docs/superpowers/specs/2026-12-23-money-app-design.md#money-rules-the-part-that-must-be-right).
@@ -127,7 +135,7 @@ With a free Apple ID the app stops opening after 7 days. Run it from Xcode again
 
 ## Tests
 
-All money rules live in a package without screens, so its more than 600 tests run on the Mac without a simulator:
+All money rules live in a package without screens, so its more than 800 tests run on the Mac without a simulator:
 
 ```bash
 swift test --package-path MoneyCore
@@ -171,6 +179,7 @@ The middle step is a plain function. It reads no clock, file or database, so the
 - [Widgets](docs/superpowers/specs/2026-12-24-widgets-design.md)
 - [Subscriptions and EMIs](docs/superpowers/specs/2026-12-26-subscriptions-design.md)
 - [Past subscriptions, sign-up email and UPI wallets](docs/superpowers/specs/2026-12-26-subscription-history-design.md)
+- [Loans](docs/superpowers/specs/2027-01-01-home-loan-design.md)
 - [iCloud sync](docs/superpowers/specs/2026-12-23-stage3-icloud-design.md), designed but not built
 
 ## Not there yet

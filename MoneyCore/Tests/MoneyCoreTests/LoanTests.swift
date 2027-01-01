@@ -72,6 +72,15 @@ private typealias S = LoanSample
         #expect(after.loans.isEmpty && after.repeats.isEmpty)
     }
 
+    /// Payments stay and repeating ones stop, whatever the user answers. So deleting the loan asks nothing about them.
+    @Test func paymentsAreNothingToAskAboutWhenALoanGoes() {
+        let ledger = S.ledger([pay, S.payment(1_000, on: Day(2027, 1, 9))], repeats: [S.emi, S.weekly])
+        let loan = ledger.contents(of: S.home), bank = ledger.contents(of: Sample.bank)
+        #expect(loan.isEmpty && loan.days == nil)
+        #expect(loan.loanPayments == 2 && loan.loanRepeats == 2)
+        #expect(bank.entries == 2 && bank.repeats == 2 && bank.loanPayments == 0 && bank.loanRepeats == 0)
+    }
+
     @Test func itGoesWithTheAccountThatPaid() {
         let ledger = S.ledger([pay], repeats: [S.emi])
         #expect(ledger.removing(Sample.bank, .withEntries).entries.isEmpty)
@@ -158,6 +167,36 @@ private typealias S = LoanSample
         var loan = S.loan
         loan.interestAnswer = InclusionChoice(checkpointID: old.id, isIncluded: true)
         #expect(S.ledger([], [old, new], loan: loan).balance(of: S.home, on: Day(2027, 2, 1)) == Money(paise: -241_732_603))
+    }
+
+    /// The app's own figure can be confirmed with one tap, so it has to know whether the interest is in it.
+    @Test func theAppKnowsWhetherItsOwnFigureHasTheInterest() {
+        let lastDay = Day(2027, 1, 31), second = Day(2027, 2, 2)
+        func has(_ figure: Checkpoint, _ answer: Bool?, on day: Day) -> Bool {
+            var loan = S.loan
+            loan.interestAnswer = answer.map { InclusionChoice(checkpointID: figure.id, isIncluded: $0) }
+            return S.ledger([], [figure], loan: loan).figureHasInterest(S.home, on: day)
+        }
+        // From an older figure, the app has added it.
+        #expect(has(S.figure(2_400_000), nil, on: lastDay))
+        #expect(has(S.figure(2_400_000), nil, on: second))
+        // A figure of the same day stays as it was confirmed.
+        #expect(!has(S.figure(2_400_000, on: lastDay), nil, on: lastDay))
+        #expect(has(S.figure(2_400_000, on: lastDay), true, on: lastDay))
+        #expect(has(S.figure(2_400_000, on: second), nil, on: second))
+        #expect(!has(S.figure(2_400_000, on: second), false, on: second))
+        // A day later it was added.
+        #expect(has(S.figure(2_400_000, on: lastDay), false, on: Day(2027, 2, 1)))
+    }
+
+    /// The bank counts down by itself too.
+    @Test func theTenureAtTheBankGetsShorter() {
+        var loan = S.loan
+        #expect(loan.bankMonthsLeft(on: S.start) == nil)
+        (loan.bankMonths, loan.bankMonthsOn) = (200, Day(2027, 1, 20))
+        #expect(loan.bankMonthsLeft(on: Day(2027, 1, 31)) == 200)
+        #expect(loan.bankMonthsLeft(on: Day(2027, 3, 1)) == 198)
+        #expect(loan.bankMonthsLeft(on: Day(2060, 3, 1)) == 0)
     }
 
     @Test func onlyAFewDaysNeedTheQuestion() {
@@ -327,7 +366,11 @@ private typealias S = LoanSample
         #expect(ways.contains { $0.kind == .extra(Money(rupees: 10_000), .monthly) })
         #expect(ways.contains { $0.kind == .doubleExtras })
         #expect(ways.contains { $0.kind == .oneMoreEMI })
-        #expect(ways.contains { $0.kind == .roundedEMI(Money(rupees: 30_000)) })
+        // Rounding up to ₹30,000 is the same as ₹5,000 more every month, so it is there once.
+        #expect(!ways.contains { $0.kind == .roundedEMI(Money(rupees: 30_000)) })
+        var odd = S.emi, loan = S.loan
+        (odd.entry.amount, loan.emi) = (Money(rupees: 25_400), Money(rupees: 25_400))
+        #expect(S.ledger(repeats: [odd], loan: loan).waysToSave(on: S.home, today: S.start).contains { $0.kind == .roundedEMI(Money(rupees: 30_000)) })
         #expect(ways.contains { $0.kind == .raisedEMI(percent: 5) })
         // There is nothing to double without extra payments.
         #expect(!ledger.waysToSave(on: S.home, today: S.start).contains { $0.kind == .doubleExtras })
@@ -434,5 +477,46 @@ private typealias S = LoanSample
     @Test func aRateAsText() {
         #expect(Loan.text(ofRate: 810) == "8.10%")
         #expect(Loan.text(ofRate: 1_005) == "10.05%")
+    }
+}
+
+@Suite struct LoanReminderTests {
+    let on = ReminderSettings(loans: true), ten = 10 * 60
+    let bank = Checkpoint(target: .account(Sample.bank), day: S.start, at: S.at(S.start), amount: Money(rupees: 18_000))
+
+    private func ledger(_ rules: [RepeatRule] = [S.emi], hidden: Bool = false) -> Ledger {
+        let accounts = S.accounts.map { account in
+            var account = account
+            if account.id == S.home { account.isHidden = hidden }
+            return account
+        }
+        return Ledger(accounts: accounts, checkpoints: [S.figure(2_400_000), bank], repeats: rules, loans: [S.loan])
+    }
+
+    @Test func threeDaysBeforeAnEMIThatWouldFailAndTheDayBefore() {
+        let all = ledger().reminders(on, on: S.start, after: ten)
+        #expect(all.map(\.day) == [Day(2027, 1, 2), Day(2027, 1, 4)])
+        #expect(all.allSatisfy { $0.about == .shortForLoan(S.home, emiDay: Day(2027, 1, 5)) } && Set(all.map(\.id)).count == 2)
+        #expect(on.isOn)
+        #expect(ledger().reminders(ReminderSettings(bills: true, balances: false), on: S.start, after: ten).isEmpty)
+    }
+
+    @Test func nothingWhenThereIsEnough() {
+        var salary = S.rule(50_000, .monthly, from: Day(2027, 1, 5))
+        salary.entry = EntryTemplate(kind: .income, amount: Money(rupees: 50_000), accountID: Sample.bank)
+        #expect(ledger([S.emi, salary]).reminders(on, on: S.start, after: ten).isEmpty)
+        #expect(ledger([]).reminders(on, on: S.start, after: ten).isEmpty)
+        #expect(ledger(hidden: true).reminders(on, on: S.start, after: ten).isEmpty)
+    }
+
+    @Test func onlyWhatIsStillToCome() {
+        // Three days before has passed, and the day before is today.
+        #expect(ledger().reminders(on, on: Day(2027, 1, 4), after: 8 * 60).map(\.day) == [Day(2027, 1, 4)])
+        #expect(ledger().reminders(on, on: Day(2027, 1, 4), after: ten).isEmpty)
+    }
+
+    @Test func theSettingSurvivesSaving() throws {
+        #expect(try JSONDecoder().decode(ReminderSettings.self, from: JSONEncoder().encode(on)) == on)
+        #expect(try JSONDecoder().decode(ReminderSettings.self, from: Data(#"{"bills":true}"#.utf8)) == ReminderSettings(bills: true))
     }
 }

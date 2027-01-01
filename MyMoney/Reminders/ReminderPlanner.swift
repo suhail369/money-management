@@ -19,6 +19,7 @@ final class ReminderPlanner: NSObject {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var planning: Task<Void, Never>?
+    @ObservationIgnored private weak var store: MoneyStore?
 
     /// Made while the app starts, because iOS only passes on the tap that opened the app to someone who is already listening.
     init(defaults: UserDefaults = .standard) {
@@ -28,10 +29,11 @@ final class ReminderPlanner: NSObject {
         UNUserNotificationCenter.current().delegate = self
     }
 
-    /// The iPhone only asks the first time. After that it answers by itself.
+    /// The iPhone only asks the first time. After that it answers by itself. It refuses everything planned before the user said yes, so plan again.
     func askPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await checkPermission()
+        if !isRefused, let store { plan(for: store) }
     }
 
     func checkPermission() async {
@@ -40,6 +42,7 @@ final class ReminderPlanner: NSObject {
 
     /// Call after every change, and each time the app opens. One plan at a time, so an old one never overwrites a newer one.
     func plan(for store: MoneyStore) {
+        self.store = store
         let settings = settings, before = planning
         before?.cancel()
         planning = Task {
@@ -67,6 +70,7 @@ final class ReminderPlanner: NSObject {
         case .bills(let ids, _): ids.count == 1 ? ["bill": ids[0].uuidString] : ["bills": true]
         case .balances: ["balances": true]
         case .renewals: ["renewals": true]
+        case .shortForLoan(let id, _): ["loan": id.uuidString]
         }
         let day = reminder.day
         let time = DateComponents(calendar: Calendar(identifier: .gregorian), year: day.year, month: day.month, day: day.day, hour: reminder.hour, minute: reminder.minute)
@@ -84,7 +88,8 @@ extension ReminderPlanner: @preconcurrency UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        tapped = (info["bill"] as? String).flatMap(UUID.init).map { .bill($0) } ?? (info["bills"] != nil ? .bills : info["renewals"] != nil ? .subscriptions : .balances)
+        func id(_ key: String) -> UUID? { (info[key] as? String).flatMap(UUID.init) }
+        tapped = id("bill").map { .bill($0) } ?? id("loan").map { .account($0) } ?? (info["bills"] != nil ? .bills : info["renewals"] != nil ? .subscriptions : .balances)
         completionHandler()
     }
 }
@@ -98,6 +103,9 @@ extension Reminder {
             let names = ids.compactMap { ledger.account($0)?.name }
             let what = day == due ? "Tap to see it, or to mark it as paid." : "Pay by \(due.nearTitle)."
             return ("\(names.count == 1 ? names[0] : "\(names.count) cards") \(names.count == 1 ? "is" : "are") due \(when(due))", [list(names), what].compactMap(\.self).joined(separator: " "))
+        case .shortForLoan(let id, let emiDay):
+            let rule = ledger.emiRule(of: id), account = rule.flatMap { ledger.account($0.entry.accountID)?.name } ?? "Your account"
+            return ("\(account) is short for your EMI", "\(ledger.account(id)?.name ?? "Your loan") is due \(when(emiDay)). Move money before \(emiDay.nearTitle).")
         case .renewals(let ids, let renewal):
             let rules = ids.compactMap { id in ledger.repeats.first { $0.id == id } }, names = rules.map(\.entry.note), isOne = names.count == 1
             let rises = rules.contains { $0.discountEnd == renewal }

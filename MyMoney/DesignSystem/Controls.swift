@@ -50,13 +50,18 @@ extension ButtonStyle where Self == PillButtonStyle {
 /// The row itself is that wide, so a chip half off the edge can still be tapped.
 struct ChipRow<Content: View>: View {
     var margin = Metrics.margin
+    /// The ID of the chip that moves into view when it is chosen from somewhere else.
+    var shown: String?
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView(.horizontal) { HStack(spacing: 8) { content } }
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, margin, for: .scrollContent)
-            .padding(.horizontal, -margin)
+        ScrollViewReader { row in
+            ScrollView(.horizontal) { HStack(spacing: 8) { content } }
+                .scrollIndicators(.hidden)
+                .contentMargins(.horizontal, margin, for: .scrollContent)
+                .padding(.horizontal, -margin)
+                .onChange(of: shown, initial: true) { if let shown { withAnimation(.snappy) { row.scrollTo(shown, anchor: .center) } } }
+        }
     }
 }
 
