@@ -174,6 +174,9 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
 }
 
 extension LedgerEntry {
+    /// Money paid to a loan. It is spent, and less is owed.
+    public var paysLoan: Bool { kind == .expense && toAccountID != nil }
+
     /// Added on its day without the user, like an instalment or a repeating entry.
     var addsItself: Bool { isInstalment || repeatID != nil }
 }
@@ -207,11 +210,11 @@ extension Ledger {
         }
         guard !entries.isEmpty else { return ([], rules) }
         let known = Set(self.entries.map(\.id))
-        return (entries.filter { !known.contains($0.id) }, rules)
+        return (capped(entries.filter { !known.contains($0.id) }), rules)
     }
 
     private func comingRepeats(after day: Day) -> [LedgerEntry] {
-        repeats.filter { !isPaused($0) }.flatMap { $0.entries(through: day.inMonth.lastDay) }.filter { $0.day > day }
+        capped(repeats.filter { !isPaused($0) }.flatMap { $0.entries(through: day.inMonth.lastDay) }.filter { $0.day > day })
     }
 
     /// Repeating entries later in the same month as `day`.

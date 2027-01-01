@@ -156,6 +156,7 @@ public struct LedgerEntry: Identifiable, Hashable, Sendable {
     /// Set when it was paid in another currency. `amount` is what that was in rupees.
     public var original: ForeignAmount?
     public var accountID: UUID
+    /// Where a transfer goes, or the loan an expense pays off.
     public var toAccountID: UUID?
     public var categoryID: UUID?
     public var note: String
@@ -204,15 +205,18 @@ public struct Ledger: Sendable {
     public let checkpoints: [Checkpoint]
     public let billAnswers: [BillAnswer]
     public let repeats: [RepeatRule]
+    public let loans: [Loan]
     /// The entries, and the day each thing was bought on EMI.
     public let activity: [LedgerEntry]
     let accountsByID: [UUID: Account]
     let plansByID: [UUID: EMIPlan]
+    let loansByID: [UUID: Loan]
     let latest: [Checkpoint.Target: Checkpoint]
     let posted: Set<EMILink>
 
     public init(accounts: [Account], groups: [LimitGroup] = [], entries: [LedgerEntry] = [],
-                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = [], billAnswers: [BillAnswer] = [], repeats: [RepeatRule] = []) {
+                checkpoints: [Checkpoint] = [], plans: [EMIPlan] = [], billAnswers: [BillAnswer] = [], repeats: [RepeatRule] = [],
+                loans: [Loan] = []) {
         self.accounts = accounts
         self.groups = groups
         self.entries = entries
@@ -220,9 +224,11 @@ public struct Ledger: Sendable {
         self.checkpoints = checkpoints
         self.billAnswers = billAnswers
         self.repeats = repeats
+        self.loans = loans
         activity = entries + plans.map(\.purchase)
         accountsByID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         plansByID = Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        loansByID = Dictionary(loans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         posted = Set(entries.compactMap(\.emi))
         latest = Dictionary(checkpoints.map { ($0.target, $0) }, uniquingKeysWith: { $0.at >= $1.at ? $0 : $1 })
     }
@@ -240,6 +246,6 @@ public struct Ledger: Sendable {
     /// A purchase and its EMI plan have the same ID, so one takes the place of the other.
     private func replacing(_ id: UUID, entries new: [LedgerEntry], plans newPlans: [EMIPlan] = []) -> Ledger {
         Ledger(accounts: accounts, groups: groups, entries: entries.filter { $0.id != id && $0.emi?.planID != id } + new, checkpoints: checkpoints,
-               plans: plans.filter { $0.id != id } + newPlans, billAnswers: billAnswers, repeats: repeats)
+               plans: plans.filter { $0.id != id } + newPlans, billAnswers: billAnswers, repeats: repeats, loans: loans)
     }
 }

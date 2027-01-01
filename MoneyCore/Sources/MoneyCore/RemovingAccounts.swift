@@ -2,7 +2,7 @@ import Foundation
 
 /// What happens to what is on an account that is deleted.
 public enum AccountRemoval: Hashable, Sendable {
-    /// It goes too, also transfers to and from other accounts.
+    /// It goes too, also transfers to and from other accounts. Only what was paid to a loan stays, as spending.
     case withEntries
     /// It goes to another account first.
     case movingEntries(to: UUID)
@@ -64,7 +64,8 @@ extension Ledger {
                       },
                       plans: plans,
                       billAnswers: billAnswers.filter { $0.cardID != accountID },
-                      repeats: repeats.compactMap { $0.moved(from: accountID, to: place) })
+                      repeats: repeats.compactMap { $0.moved(from: accountID, to: place) },
+                      loans: loans.filter { $0.id != accountID })
     }
 
     /// The balances and limits, of accounts in both, that differ between this and `other`.
@@ -84,8 +85,13 @@ extension LedgerEntry {
 
     func moved(from old: UUID, to new: UUID?) -> LedgerEntry? {
         guard uses(old) else { return self }
-        guard let new else { return nil }
         var entry = self
+        // The loan is gone, but the money was spent.
+        if paysLoan, toAccountID == old, accountID != old {
+            (entry.toAccountID, entry.toChoice) = (nil, nil)
+            return entry
+        }
+        guard let new else { return nil }
         if accountID == old { entry.accountID = new }
         if toAccountID == old { entry.toAccountID = new }
         guard entry.accountID == entry.toAccountID else { return entry }
@@ -109,7 +115,8 @@ extension EMIPlan {
 extension EntryTemplate {
     func moved(from old: UUID, to new: UUID?) -> EntryTemplate? {
         guard uses(old) else { return self }
-        guard let new else { return nil }
+        // There is nothing left to pay off.
+        guard let new, !(kind == .expense && toAccountID == old) else { return nil }
         var entry = self
         if accountID == old { entry.accountID = new }
         if toAccountID == old { entry.toAccountID = new }

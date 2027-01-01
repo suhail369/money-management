@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// The parts of Home below the totals: their order, and which ones the user took off. `regular` is subscriptions and EMIs.
+/// The parts of Home below the totals: their order, and which ones the user took off. `regular` is subscriptions and EMIs, and `loans` are those with details.
 public struct HomeLayout: Equatable, Sendable, RawRepresentable {
-    public enum Part: String, CaseIterable, Sendable { case bills, budget, regular, accounts, cards, others, family, familyCards }
+    public enum Part: String, CaseIterable, Sendable { case bills, budget, regular, loans, accounts, cards, others, family, familyCards }
 
     public private(set) var parts = Part.allCases
     public private(set) var offHome: Set<Part> = []
@@ -48,7 +48,8 @@ extension Ledger {
         switch part {
         case .bills, .budget, .regular: []
         case .accounts: homeCards { $0.owner == .mine && $0.group.isSpendable }
-        case .others: homeCards { $0.owner == .mine && !$0.group.isSpendable }
+        case .loans: homeCards { $0.owner == .mine && loan($0.id) != nil }
+        case .others: homeCards { $0.owner == .mine && !$0.group.isSpendable && loan($0.id) == nil }
         case .family: homeCards { $0.owner == .family }
         case .cards: limitCards(.mine)
         case .familyCards: limitCards(.family)

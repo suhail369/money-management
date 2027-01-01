@@ -79,7 +79,7 @@ extension Ledger {
         var total = Money.zero
         for entry in activity where entry.day <= day {
             if accountIDs.contains(entry.accountID), !isIncluded(entry, entry.fromChoice, in: checkpoint) { total += effect(entry, .from) }
-            if entry.kind == .transfer, let to = entry.toAccountID, accountIDs.contains(to), !isIncluded(entry, entry.toChoice, in: checkpoint) {
+            if let to = entry.toAccountID, accountIDs.contains(to), !isIncluded(entry, entry.toChoice, in: checkpoint) {
                 total += effect(entry, .to)
             }
         }
@@ -90,8 +90,9 @@ extension Ledger {
     static func moneyIn(_ entry: LedgerEntry, _ side: LedgerEntry.Side) -> Money {
         if entry.isEMIPurchase { return .zero }
         return switch (entry.kind, side) {
-        case (.expense, _): -entry.amount
-        case (.income, _), (.refund, _), (.transfer, .to): entry.amount
+        case (.expense, .from): -entry.amount
+        // An expense that goes to an account pays off a loan.
+        case (.income, _), (.refund, _), (.transfer, .to), (.expense, .to): entry.amount
         case (.transfer, .from): -(entry.amount + entry.fee)
         }
     }
@@ -121,9 +122,10 @@ extension Ledger {
 
     // MARK: Accounts
 
-    /// Money in an account, or nil when it was never confirmed. Cards use `creditLine` instead.
+    /// Money in an account, or nil when it was never confirmed. Cards use `creditLine` instead. A loan with details also has its interest in it.
     public func balance(of accountID: UUID, on day: Day) -> Money? {
         guard accountsByID[accountID]?.group != .creditCard, let checkpoint = latest[.account(accountID)] else { return nil }
+        if let loan = loansByID[accountID], let run = run(of: loan, through: day) { return -run.owed }
         return checkpoint.amount + change(since: checkpoint, on: day, touching: [accountID], effect: Self.moneyIn)
     }
 

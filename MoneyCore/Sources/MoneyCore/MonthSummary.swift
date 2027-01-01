@@ -146,8 +146,8 @@ private struct Ideas {
     init(_ stats: Stats, _ categories: CategoryTree, month: Month, past: [Month], isOver: Bool) {
         let recent = (0..<3).map { month.adding(isOver ? -$0 : -$0 - 1) }
         let start = min(past.min()!, recent.min()!)
-        // An instalment was decided on long ago.
-        let parts = stats.parts(in: .dates(start.firstDay, month.lastDay)).filter { !$0.entry.isInstalment }
+        // An instalment or a loan was decided on long ago.
+        let parts = stats.parts(in: .dates(start.firstDay, month.lastDay)).filter { !$0.entry.isInstalment && !$0.entry.paysLoan }
 
         let byCategory = Dictionary(grouping: parts, by: \.categoryID), avoidable = categories.all.filter { $0.kind == .expense && $0.breaksStreak }
         let trends = avoidable.compactMap { category in byCategory[category.id].flatMap { Self.trend(of: category.id, $0, month, past) } }

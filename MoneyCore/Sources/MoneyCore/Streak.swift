@@ -112,7 +112,7 @@ extension Ledger {
     }
 
     private func breaksStreak(_ entry: LedgerEntry, ignoring safe: Set<UUID>) -> Bool {
-        entry.kind == .expense && !(entry.categoryID.map(safe.contains) ?? false)
+        entry.kind == .expense && !entry.paysLoan && !(entry.categoryID.map(safe.contains) ?? false)
     }
 
     fileprivate var streakEntries: [LedgerEntry] {

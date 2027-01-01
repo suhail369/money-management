@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct HomeLayoutTests {
     @Test func startsInTheUsualOrder() {
-        #expect(HomeLayout().parts == [.bills, .budget, .regular, .accounts, .cards, .others, .family, .familyCards])
+        #expect(HomeLayout().parts == [.bills, .budget, .regular, .loans, .accounts, .cards, .others, .family, .familyCards])
         #expect(HomeLayout().offHome.isEmpty)
     }
 
@@ -22,12 +22,12 @@ import Testing
     @Test func partsThatAreNotShownKeepTheirPlace() {
         var layout = HomeLayout()
         layout.setOrder([.cards, .budget, .accounts, .bills])
-        #expect(layout.parts == [.cards, .budget, .regular, .accounts, .bills, .others, .family, .familyCards])
+        #expect(layout.parts == [.cards, .budget, .regular, .loans, .accounts, .bills, .others, .family, .familyCards])
     }
 
     @Test func aPartFromAnotherVersionIsNoProblem() throws {
         let layout = try #require(HomeLayout(rawValue: "cards,-weather,cards,-budget,bills"))
-        #expect(layout.parts == [.cards, .others, .family, .familyCards, .budget, .regular, .accounts, .bills])
+        #expect(layout.parts == [.cards, .others, .family, .familyCards, .budget, .regular, .loans, .accounts, .bills])
         #expect(layout.offHome == [.budget])
         #expect(HomeLayout(rawValue: "") == HomeLayout())
     }
