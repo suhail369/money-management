@@ -340,6 +340,7 @@ extension Backup {
             guard var loan = pick(store.ledger.loans) else { return nil }
             loan.setRate(LoanRate(from: store.today.adding(days: chance(-60...60)), hundredths: chance(0...2_000)))
             if coin() { loan.emi = money(0...9_000) }
+            if coin() { loan.history = history(of: loan) }
             let back = store.undo(ofLoan: loan.id)
             try store.save(loan)
             return back
@@ -402,6 +403,14 @@ extension Backup {
         let back = store.undo(of: draft.id)
         if draft.emi == nil { try store.save(store.entry(from: draft)) } else { try store.save(store.plan(from: draft)) }
         return back
+    }
+
+    /// Some lines from before today. Now and then not in order, which has to be refused.
+    private func history(of loan: Loan) -> [LoanLine] {
+        let lines = (0..<chance(0...6)).map { _ in
+            LoanLine(day: store.today.adding(days: -chance(0...400)), kind: pick(LoanLine.Kind.allCases)!, amount: money(0...20_000), isWorkedOut: coin())
+        }
+        return chance(1...4) == 1 ? lines : lines.sorted { $0.day < $1.day }
     }
 
     private func fill(_ draft: inout LoanDraft) {

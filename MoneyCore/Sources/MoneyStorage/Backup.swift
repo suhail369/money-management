@@ -136,7 +136,9 @@ private struct BackupFile: Codable {
         let emi: Int64, emiDay: Int, firstEMI: Int?, bankMonths: Int?, bankMonthsOn: Int?
         /// Both or none.
         let checkpointID: UUID?, hasInterest: Bool?
+        let history: [LoanLineRow]?
     }
+    struct LoanLineRow: Codable { let day: Int, kind: String, amount: Int64, isWorkedOut: Bool? }
     struct StarRow: Codable { let id: UUID, addedAt: Date, entry: TemplateRow }
     struct CategoryRow: Codable {
         let id: UUID, name: String, emoji: String, kind: CategoryKind, parentID: UUID?, breaksStreak: Bool
@@ -195,7 +197,8 @@ private struct BackupFile: Codable {
         loans = backup.loans.map {
             LoanRow(id: $0.id, sanctioned: $0.sanctioned?.paise, disbursed: $0.disbursed.paise, rates: $0.rates.map { [$0.from.stored, $0.hundredths] }, emi: $0.emi.paise, emiDay: $0.emiDay,
                     firstEMI: $0.firstEMI?.stored, bankMonths: $0.bankMonths, bankMonthsOn: $0.bankMonthsOn?.stored,
-                    checkpointID: $0.interestAnswer?.checkpointID, hasInterest: $0.interestAnswer?.isIncluded)
+                    checkpointID: $0.interestAnswer?.checkpointID, hasInterest: $0.interestAnswer?.isIncluded,
+                    history: $0.history.isEmpty ? nil : $0.history.map { LoanLineRow(day: $0.day.stored, kind: $0.kind.rawValue, amount: $0.amount.paise, isWorkedOut: $0.isWorkedOut ? true : nil) })
         }
         budgets = backup.budgets.map { BudgetRow(categoryID: $0.categoryID, month: $0.from.stored, amount: $0.amount.paise) }
         noSpendDays = backup.noSpendDays.map(\.stored)
@@ -289,9 +292,13 @@ private func loan(_ row: BackupFile.LoanRow) throws -> Loan {
         guard rate.count == 2 else { throw BackupError.damaged }
         return LoanRate(from: try day(rate[0]), hundredths: rate[1])
     }
+    let history = try (row.history ?? []).map { line in
+        guard let kind = LoanLine.Kind(rawValue: line.kind) else { throw BackupError.damaged }
+        return LoanLine(day: try day(line.day), kind: kind, amount: try money(line.amount), isWorkedOut: line.isWorkedOut ?? false)
+    }
     let loan = Loan(id: row.id, sanctioned: try row.sanctioned.map(money), disbursed: try money(row.disbursed), rates: rates, emi: try money(row.emi), emiDay: row.emiDay,
                     firstEMI: try row.firstEMI.map(day), bankMonths: row.bankMonths, bankMonthsOn: try row.bankMonthsOn.map(day),
-                    interestAnswer: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.hasInterest ?? false) })
+                    interestAnswer: row.checkpointID.map { InclusionChoice(checkpointID: $0, isIncluded: row.hasInterest ?? false) }, history: history)
     guard (try? loan.checked()) == loan else { throw BackupError.damaged }
     return loan
 }

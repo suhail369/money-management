@@ -119,10 +119,10 @@ private typealias S = LoanSample
 
 @Suite struct LoanInterestTests {
     @Test func whatIsPaidTooMuchIsShown() {
-        // 10 days of interest: 1,00,000 × 8.5% × 10 ÷ 365 = 232.88.
+        // 10 days of interest: 1,00,000 × 8.5% × 10 ÷ 365 = 232.88, so 233 in whole rupees.
         let ledger = S.ledger([S.payment(101_000, on: Day(2027, 1, 11))], [S.figure(100_000)])
-        #expect(ledger.balance(of: S.home, on: Day(2027, 1, 11)) == Money(paise: 76_712))
-        #expect(ledger.balance(of: S.home, on: Day(2027, 3, 31)) == Money(paise: 76_712))
+        #expect(ledger.balance(of: S.home, on: Day(2027, 1, 11)) == Money(rupees: 767))
+        #expect(ledger.balance(of: S.home, on: Day(2027, 3, 31)) == Money(rupees: 767))
         #expect(ledger.future(of: S.home, on: Day(2027, 1, 11)) == .paidOff)
     }
 
@@ -130,23 +130,23 @@ private typealias S = LoanSample
     @Test func itIsAddedOnTheLastDayOfTheMonth() {
         let ledger = S.ledger()
         #expect(ledger.balance(of: S.home, on: Day(2027, 1, 30)) == Money(rupees: -2_400_000))
-        #expect(ledger.balance(of: S.home, on: Day(2027, 1, 31)) == Money(paise: -241_732_603))
-        #expect(ledger.balance(of: S.home, on: Day(2027, 2, 27)) == Money(paise: -241_732_603))
+        #expect(ledger.balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_417_326))
+        #expect(ledger.balance(of: S.home, on: Day(2027, 2, 27)) == Money(rupees: -2_417_326))
     }
 
     @Test func aFigureSetInTheMiddleOfAMonthGetsTheWholeMonth() {
         // The EMI of the 5th is in the figure, so 25,000 more was owed until the 4th.
         let emi = S.payment(25_000, on: Day(2027, 1, 5)), figure = S.figure(2_400_000, on: Day(2027, 1, 20))
         #expect(S.ledger([emi], [figure]).balance(of: S.home, on: Day(2027, 1, 20)) == Money(rupees: -2_400_000))
-        #expect(S.ledger([emi], [figure]).balance(of: S.home, on: Day(2027, 1, 31)) == Money(paise: -241_734_932))
+        #expect(S.ledger([emi], [figure]).balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_417_349))
         let extra = S.payment(10_000, on: Day(2027, 1, 25))
-        #expect(S.ledger([emi, extra], [figure]).balance(of: S.home, on: Day(2027, 1, 31)) == Money(paise: -240_733_301))
+        #expect(S.ledger([emi, extra], [figure]).balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_407_333))
     }
 
     @Test func aFigureOfTheLastDayWaitsForTheInterestOfThatNight() {
         let figure = S.figure(2_400_000, on: Day(2027, 1, 31)), ledger = S.ledger([], [figure])
         #expect(ledger.balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_400_000))
-        #expect(ledger.balance(of: S.home, on: Day(2027, 2, 1)) == Money(paise: -241_732_603))
+        #expect(ledger.balance(of: S.home, on: Day(2027, 2, 1)) == Money(rupees: -2_417_326))
 
         var loan = S.loan
         loan.interestAnswer = InclusionChoice(checkpointID: figure.id, isIncluded: true)
@@ -159,14 +159,14 @@ private typealias S = LoanSample
         var loan = S.loan
         loan.interestAnswer = InclusionChoice(checkpointID: figure.id, isIncluded: false)
         #expect(S.ledger([], [figure], loan: loan).balance(of: S.home, on: Day(2027, 2, 2)) == Money(rupees: -2_400_000))
-        #expect(S.ledger([], [figure], loan: loan).balance(of: S.home, on: Day(2027, 2, 3)) == Money(paise: -241_732_603))
+        #expect(S.ledger([], [figure], loan: loan).balance(of: S.home, on: Day(2027, 2, 3)) == Money(rupees: -2_417_326))
     }
 
     @Test func anAnswerForAnOlderFigureIsForgotten() {
         let old = S.figure(2_500_000, on: Day(2026, 12, 31)), new = S.figure(2_400_000, on: Day(2027, 1, 31))
         var loan = S.loan
         loan.interestAnswer = InclusionChoice(checkpointID: old.id, isIncluded: true)
-        #expect(S.ledger([], [old, new], loan: loan).balance(of: S.home, on: Day(2027, 2, 1)) == Money(paise: -241_732_603))
+        #expect(S.ledger([], [old, new], loan: loan).balance(of: S.home, on: Day(2027, 2, 1)) == Money(rupees: -2_417_326))
     }
 
     /// The app's own figure can be confirmed with one tap, so it has to know whether the interest is in it.
@@ -208,7 +208,7 @@ private typealias S = LoanSample
         var loan = S.loan
         loan.rates.append(LoanRate(from: Day(2027, 1, 16), hundredths: 910))
         // 15 days at 8.50%, then 16 at 9.10%.
-        #expect(S.ledger(loan: loan).balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_400_000) - Money(paise: 1_795_726))
+        #expect(S.ledger(loan: loan).balance(of: S.home, on: Day(2027, 1, 31)) == Money(rupees: -2_400_000) - Money(rupees: 17_957))
         #expect(loan.rate(on: Day(2027, 1, 15)) == 850)
         #expect(loan.rate(on: Day(2027, 1, 16)) == 910)
         // Before the first one that is known, it was that one.
@@ -233,8 +233,8 @@ private typealias S = LoanSample
             let outlook = closes(ledger)
             #expect(outlook?.closes == Day(2040, 4, 5))
             #expect(outlook?.emisLeft == 160)
-            #expect(outlook?.interest == Money(paise: 159_133_615))
-            #expect(outlook?.paid == Money(paise: 399_133_615))
+            #expect(outlook?.interest == Money(rupees: 1_591_333))
+            #expect(outlook?.paid == Money(rupees: 3_991_333))
         }
     }
 
@@ -242,14 +242,14 @@ private typealias S = LoanSample
         let outlook = closes(S.ledger(repeats: [S.emi, S.weekly]))
         #expect(outlook?.closes == Day(2036, 1, 14))
         #expect(outlook?.emisLeft == 109)
-        #expect(outlook?.interest == Money(paise: 103_254_617))
+        #expect(outlook?.interest == Money(rupees: 1_032_541))
     }
 
     @Test func financialYearsAddUp() throws {
         let outlook = try #require(closes(S.ledger(repeats: [S.emi, S.weekly])))
-        #expect(outlook.years.first == LoanYear(startYear: 2026, interest: Money(paise: 4_946_563), paid: Money(rupees: 94_500), owedAtEnd: Money(paise: 235_496_563)))
-        #expect(outlook.years[1] == LoanYear(startYear: 2027, interest: Money(paise: 19_141_116), paid: Money(rupees: 378_000), owedAtEnd: Money(paise: 216_837_679)))
-        #expect(outlook.years.last == LoanYear(startYear: 2035, interest: Money(paise: 1_004_960), paid: Money(paise: 31_254_617), owedAtEnd: .zero))
+        #expect(outlook.years.first == LoanYear(startYear: 2026, interest: Money(rupees: 49_465), paid: Money(rupees: 94_500), owedAtEnd: Money(rupees: 2_354_965)))
+        #expect(outlook.years[1] == LoanYear(startYear: 2027, interest: Money(rupees: 191_410), paid: Money(rupees: 378_000), owedAtEnd: Money(rupees: 2_168_375)))
+        #expect(outlook.years.last == LoanYear(startYear: 2035, interest: Money(rupees: 10_050), paid: Money(rupees: 312_541), owedAtEnd: .zero))
         #expect(outlook.years.map(\.startYear) == Array(2026...2035))
         #expect(outlook.years.map(\.interest).sum() == outlook.interest)
         #expect(outlook.years.map(\.paid).sum() == outlook.paid)
@@ -258,16 +258,16 @@ private typealias S = LoanSample
     }
 
     @Test(arguments: [
-        (ExtraPayment(Money(rupees: 5_000), .monthly, from: Day(2027, 1, 15)), Day(2036, 10, 5), 118, 112_313_852),
-        (ExtraPayment(Money(rupees: 200_000), nil, from: Day(2027, 2, 1)), Day(2038, 6, 5), 138, 122_721_166),
-        (ExtraPayment(Money(rupees: 25_000), .yearly, from: Day(2027, 4, 5)), Day(2038, 6, 5), 138, 134_417_154),
-        (ExtraPayment(Money(rupees: 1_500), .weekly, from: Day(2027, 1, 4)), Day(2036, 1, 14), 109, 103_254_617),
+        (ExtraPayment(Money(rupees: 5_000), .monthly, from: Day(2027, 1, 15)), Day(2036, 10, 5), 118, 1_123_138),
+        (ExtraPayment(Money(rupees: 200_000), nil, from: Day(2027, 2, 1)), Day(2038, 6, 5), 138, 1_227_210),
+        (ExtraPayment(Money(rupees: 25_000), .yearly, from: Day(2027, 4, 5)), Day(2038, 6, 5), 138, 1_344_177),
+        (ExtraPayment(Money(rupees: 1_500), .weekly, from: Day(2027, 1, 4)), Day(2036, 1, 14), 109, 1_032_541),
     ] as [(ExtraPayment, Day, Int, Int64)])
     func oneMorePayment(_ extra: ExtraPayment, day: Day, emis: Int, interest: Int64) {
         let outlook = closes(S.ledger(repeats: [S.emi]), LoanChange(extra: extra))
         #expect(outlook?.closes == day)
         #expect(outlook?.emisLeft == emis)
-        #expect(outlook?.interest == Money(paise: interest))
+        #expect(outlook?.interest == Money(rupees: interest))
     }
 
     @Test func withoutTheExtraPaymentsOfNow() {
@@ -277,7 +277,7 @@ private typealias S = LoanSample
     @Test func atAnotherRate() {
         let outlook = closes(S.ledger(repeats: [S.emi]), LoanChange(rate: LoanRate(from: Day(2027, 3, 15), hundredths: 910)))
         #expect(outlook?.closes == Day(2041, 2, 5))
-        #expect(outlook?.interest == Money(paise: 184_258_479))
+        #expect(outlook?.interest == Money(rupees: 1_842_587))
     }
 
     @Test func anEMIOnThe31stFallsOnTheLastDayOfShortMonths() {
@@ -286,7 +286,7 @@ private typealias S = LoanSample
         let outlook = closes(S.ledger(loan: loan))
         #expect(outlook?.closes == Day(2040, 6, 30))
         #expect(outlook?.emisLeft == 162)
-        #expect(outlook?.interest == Money(paise: 163_537_519))
+        #expect(outlook?.interest == Money(rupees: 1_635_381))
     }
 
     @Test func anEMIThatDoesNotCoverTheInterestNeverEnds() {
@@ -310,7 +310,7 @@ private typealias S = LoanSample
         let outlook = ledger.future(of: S.home, on: S.start)?.outlook
         #expect(outlook?.closes == Day(2027, 5, 5))
         #expect(outlook?.emisLeft == 5)
-        #expect(outlook?.paid == Money(paise: 10_116_037))
+        #expect(outlook?.paid == Money(rupees: 101_160))
     }
 
     @Test func aPaymentEnteredForLaterCounts() {
@@ -379,7 +379,7 @@ private typealias S = LoanSample
     @Test func anEMIThatGrowsEveryYear() {
         let outlook = ledger.future(of: S.home, on: S.start, LoanChange(emiRise: 5))?.outlook
         #expect(outlook?.closes == Day(2036, 9, 5))
-        #expect(outlook?.interest == Money(paise: 122_099_717))
+        #expect(outlook?.interest == Money(rupees: 1_221_001))
     }
 }
 
@@ -388,7 +388,7 @@ private typealias S = LoanSample
         let ledger = S.ledger([], [S.figure(40_000)], repeats: [S.emi]), due = ledger.dueRepeats(on: Day(2027, 4, 30))
         // 25,000 in January, then the rest with its interest in February.
         #expect(due.entries.map(\.day) == [Day(2027, 1, 5), Day(2027, 2, 5)])
-        #expect(due.entries.last?.amount == Money(paise: 1_514_568))
+        #expect(due.entries.last?.amount == Money(rupees: 15_146))
         let after = S.ledger(due.entries, [S.figure(40_000)], repeats: due.rules)
         #expect(after.balance(of: S.home, on: Day(2027, 4, 30)) == .zero)
         #expect(after.future(of: S.home, on: Day(2027, 4, 30)) == .paidOff)

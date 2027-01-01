@@ -31,12 +31,14 @@ public struct Loan: Identifiable, Hashable, Sendable {
     public var bankMonthsOn: Day?
     /// Whether the figure confirmed last has the interest of its month in it. Only asked around the end of a month.
     public var interestAnswer: InclusionChoice?
+    /// What happened before the app knew this loan, the earliest first, as on the statements of the bank. Can be empty.
+    public var history: [LoanLine]
 
     public init(id: UUID, sanctioned: Money? = nil, disbursed: Money, rates: [LoanRate], emi: Money, emiDay: Int, firstEMI: Day? = nil, bankMonths: Int? = nil, bankMonthsOn: Day? = nil,
-                interestAnswer: InclusionChoice? = nil) {
+                interestAnswer: InclusionChoice? = nil, history: [LoanLine] = []) {
         (self.id, self.sanctioned, self.disbursed, self.rates) = (id, sanctioned, disbursed, rates)
         (self.emi, self.emiDay, self.firstEMI) = (emi, emiDay, firstEMI)
-        (self.bankMonths, self.bankMonthsOn, self.interestAnswer) = (bankMonths, bankMonthsOn, interestAnswer)
+        (self.bankMonths, self.bankMonthsOn, self.interestAnswer, self.history) = (bankMonths, bankMonthsOn, interestAnswer, history)
     }
 
     /// The repeating payment that is its EMI has this ID, so there is never more than one.
@@ -84,13 +86,14 @@ public struct Loan: Identifiable, Hashable, Sendable {
         guard rates.allSatisfy({ $0.hundredths <= Self.highestRate }) else { throw LoanProblem.rateTooHigh }
         guard emi > .zero else { throw LoanProblem.emiMissing }
         guard (1...31).contains(emiDay) else { throw LoanProblem.dayMissing }
+        guard history.allSatisfy({ $0.amount > .zero }), zip(history, history.dropFirst()).allSatisfy({ $0.day <= $1.day }) else { throw LoanProblem.historyWrong }
         if let bankMonths, bankMonths <= 0 { (loan.bankMonths, loan.bankMonthsOn) = (nil, nil) }
         return loan
     }
 }
 
 public enum LoanProblem: LocalizedError, Equatable {
-    case owedMissing, disbursedMissing, moreThanSanctioned, rateMissing, rateTooHigh, emiMissing, dayMissing, tenureMissing, accountMissing
+    case owedMissing, disbursedMissing, moreThanSanctioned, rateMissing, rateTooHigh, emiMissing, dayMissing, tenureMissing, accountMissing, historyWrong
 
     public var errorDescription: String? {
         switch self {
@@ -103,13 +106,14 @@ public enum LoanProblem: LocalizedError, Equatable {
         case .dayMissing: "Choose the day of the month the EMI is paid."
         case .tenureMissing: "Enter how many months are left."
         case .accountMissing: "Choose the account that pays."
+        case .historyWrong: "The history of this loan can't be right."
         }
     }
 }
 
 // MARK: - Interest
 
-/// A loan as days go by. Interest is worked out on what is owed at the end of each day, and added on the last day of the month.
+/// A loan as days go by. Interest is worked out on what is owed at the end of each day, and added on the last day of the month, in whole rupees like banks do.
 struct LoanRun {
     /// Everything up to the end of this day is in.
     private(set) var day: Day
@@ -135,7 +139,7 @@ struct LoanRun {
     /// The interest of some days on the same amount.
     static func interest(on owed: Money, rate: Int, days: Int) -> Int128 { Int128(max(owed.paise, 0)) * Int128(rate) * Int128(days) }
 
-    static func rounded(_ interest: Int128) -> Money { Money(paise: Int64(clamping: (2 * interest + parts) / (2 * parts))) }
+    static func rounded(_ interest: Int128) -> Money { Money(rupees: Int64(clamping: (2 * interest + 100 * parts) / (200 * parts))) }
 
     private func rate(on day: Day) -> Int { (rates.last { $0.from <= day } ?? rates.first)?.hundredths ?? 0 }
 
@@ -144,8 +148,7 @@ struct LoanRun {
 
     mutating func pass(through last: Day) {
         while day < last {
-            add(late)
-            late = .zero
+            addLate()
             let first = day.adding(days: 1), monthEnd = first.inMonth.lastDay
             let change = rates.first { $0.from > first }?.from.adding(days: -1)
             let end = min(last, monthEnd, change ?? last)
@@ -161,6 +164,12 @@ struct LoanRun {
     private mutating func add(_ amount: Money) {
         owed += amount
         interest += amount
+    }
+
+    /// Adds the interest of an earlier month now, and not on the next day.
+    mutating func addLate() {
+        add(late)
+        late = .zero
     }
 
     /// Something that happens on the day after `day`: a payment when it is negative, or else something that is owed on top, such as a fee.

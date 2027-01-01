@@ -271,6 +271,7 @@ struct RootView: View {
         case .loans: LoansView()
         case .loanCalculator(let id): LoanCalculator(loanID: id)
         case .loanYears(let id): LoanYears(loanID: id)
+        case .loanHistory(let id): LoanHistoryView(loanID: id)
         case .lock: LockSettingsView()
         case .gallery: GalleryView()
         }

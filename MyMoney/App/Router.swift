@@ -41,6 +41,8 @@ enum Page: Hashable {
     case loanCalculator(UUID)
     /// Interest and loan paid off in each financial year.
     case loanYears(UUID)
+    /// Every payment, interest and rate since its first day.
+    case loanHistory(UUID)
     case lock
     case gallery
 }

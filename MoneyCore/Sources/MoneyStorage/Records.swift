@@ -316,6 +316,8 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     var bankMonthsOn = 0
     var answeredCheckpointID: UUID?
     var hasInterest = false
+    /// Such as `20230105:payment:2500000,20230131:interest:1700000:1`: the day, the kind, the paise, and a 1 when it was worked out.
+    var history = ""
 
     init(_ loan: Loan) {
         id = loan.id
@@ -328,6 +330,7 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
     func update(_ loan: Loan) {
         (sanctioned, disbursed, emi, emiDay) = (loan.sanctioned?.paise, loan.disbursed.paise, loan.emi.paise, loan.emiDay)
         rates = loan.rates.map { "\($0.from.stored):\($0.hundredths)" }.joined(separator: ",")
+        history = loan.history.map { "\($0.day.stored):\($0.kind.rawValue):\($0.amount.paise)\($0.isWorkedOut ? ":1" : "")" }.joined(separator: ",")
         (firstEMI, bankMonths, bankMonthsOn) = (loan.firstEMI?.stored ?? 0, loan.bankMonths, loan.bankMonthsOn?.stored ?? 0)
         (answeredCheckpointID, hasInterest) = (loan.interestAnswer?.checkpointID, loan.interestAnswer?.isIncluded ?? false)
     }
@@ -339,9 +342,14 @@ extension StoredRecord where Value: Identifiable, Key == Value.ID {
             return parts.count == 2 ? LoanRate(from: Day(stored: parts[0]), hundredths: parts[1]) : nil
         }
         guard !rates.isEmpty else { return nil }
+        let history = history.split(separator: ",").compactMap { line -> LoanLine? in
+            let parts = line.split(separator: ":")
+            guard parts.count >= 3, let day = Int(parts[0]), let kind = LoanLine.Kind(rawValue: String(parts[1])), let paise = Int64(parts[2]) else { return nil }
+            return LoanLine(day: Day(stored: day), kind: kind, amount: Money(paise: paise), isWorkedOut: parts.count > 3)
+        }
         return Loan(id: id, sanctioned: sanctioned.map { Money(paise: $0) }, disbursed: Money(paise: disbursed), rates: rates, emi: Money(paise: emi), emiDay: emiDay,
                     firstEMI: firstEMI == 0 ? nil : Day(stored: firstEMI), bankMonths: bankMonths, bankMonthsOn: bankMonthsOn == 0 ? nil : Day(stored: bankMonthsOn),
-                    interestAnswer: answeredCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: hasInterest) })
+                    interestAnswer: answeredCheckpointID.map { InclusionChoice(checkpointID: $0, isIncluded: hasInterest) }, history: history)
     }
 }
 

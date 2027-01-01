@@ -11,7 +11,9 @@ public struct LoanYear: Identifiable, Hashable, Sendable {
     /// What the payments took off the loan itself.
     public var principal: Money { paid - interest }
     /// Such as `2027–28`.
-    public var title: String { "\(startYear)–\((startYear + 1) % 100 < 10 ? "0" : "")\((startYear + 1) % 100)" }
+    public var title: String { Self.title(startYear) }
+    static func title(_ startYear: Int) -> String { "\(startYear)–\((startYear + 1) % 100 < 10 ? "0" : "")\((startYear + 1) % 100)" }
+    static func startYear(of day: Day) -> Int { day.month < 4 ? day.year - 1 : day.year }
 
     public init(startYear: Int, interest: Money, paid: Money, owedAtEnd: Money) { (self.startYear, self.interest, self.paid, self.owedAtEnd) = (startYear, interest, paid, owedAtEnd) }
 }
@@ -137,7 +139,7 @@ extension Ledger {
         var owedLastYear: Money?
         while run.day.year - day.year <= 100 {
             // To the end of a financial year, and then the next one.
-            let first = run.day.adding(days: 1), startYear = first.month < 4 ? first.year - 1 : first.year, end = Month(startYear + 1, 3).lastDay
+            let first = run.day.adding(days: 1), startYear = LoanYear.startYear(of: first), end = Month(startYear + 1, 3).lastDay
             var paidThisYear = Money.zero
             func close(_ owed: Money) {
                 years.append(LoanYear(startYear: startYear, interest: run.interest - before, paid: paidThisYear, owedAtEnd: owed))

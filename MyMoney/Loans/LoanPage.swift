@@ -19,11 +19,16 @@ struct LoanPage: View {
                     if future != .paidOff { Button("Calculator") { router.path.append(.loanCalculator(loanID)) }.buttonStyle(.pill()) }
                     Button("Update amount") { router.sheet = .confirm(.account(loanID)) }.buttonStyle(.pill(.secondary))
                 }
-                if future != .paidOff {
+                if future != .paidOff || !loan.history.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        ChoiceRow(title: "Rate, EMI or tenure changed", detail: "See the new closing date", symbol: "percent", color: .iconViolet) { router.sheet = .changeLoan(loanID) }
-                        ChoiceRow(title: "Year by year", detail: "Interest and loan paid off", symbol: "chart.bar.fill", color: .iconBlue) { router.path.append(.loanYears(loanID)) }
-                        if !reminders.settings.loans, store.ledger.emiRule(of: loanID) != nil { reminderOffer }
+                        if future != .paidOff {
+                            ChoiceRow(title: "Rate, EMI or tenure changed", detail: "See the new closing date", symbol: "percent", color: .iconViolet) { router.sheet = .changeLoan(loanID) }
+                            ChoiceRow(title: "Year by year", detail: "Interest and loan paid off", symbol: "chart.bar.fill", color: .iconBlue) { router.path.append(.loanYears(loanID)) }
+                        }
+                        if let first = loan.history.first {
+                            ChoiceRow(title: "Loan history", detail: "Payments, interest and rates since \(first.day.monthTitle)", symbol: "clock.arrow.circlepath", color: .iconGreen) { router.path.append(.loanHistory(loanID)) }
+                        }
+                        if future != .paidOff, !reminders.settings.loans, store.ledger.emiRule(of: loanID) != nil { reminderOffer }
                     }
                 }
                 payments(loan, isPaidOff: future == .paidOff)

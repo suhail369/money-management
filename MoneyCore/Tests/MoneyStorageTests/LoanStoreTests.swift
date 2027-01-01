@@ -259,12 +259,76 @@ import Testing
         #expect(store.confirmations(for: .account(loanID)).first?.correction == .zero)
         pass(to: Day(2027, 2, 1), store)
         let interest = try #require(store.ledger.owed(on: loanID, store.today)) - owed
-        #expect(interest == Money(paise: 1_716_884))
+        #expect(interest == Money(rupees: 17_169))
 
         try store.confirm(.account(loanID), amount: -owed, pending: [], hasInterest: true)
         #expect(store.ledger.owed(on: loanID, Day(2027, 2, 2)) == owed)
         try store.confirm(.account(loanID), amount: -owed, pending: [], hasInterest: false)
         #expect(store.ledger.owed(on: loanID, Day(2027, 2, 2)) == owed + interest)
+    }
+
+    // MARK: History
+
+    /// What the bank wrote before the app knew the loan, which is why it isn't spending.
+    private var lines: [LoanLine] {
+        [LoanLine(day: Day(2026, 11, 2), kind: .charge, amount: Money(paise: 118_050)), LoanLine(day: Day(2026, 11, 2), kind: .paidOut, amount: Money(rupees: 2_800_000)),
+         LoanLine(day: Day(2026, 11, 30), kind: .interest, amount: Money(rupees: 18_918)), LoanLine(day: Day(2026, 12, 5), kind: .payment, amount: Money(rupees: 420_098), isWorkedOut: true)]
+    }
+
+    @Test func aHistoryIsKeptWithTheLoanAndIsNoSpending() throws {
+        let container = try MoneyStore.container(at: nil), store = try makeStore(container)
+        try store.save(draft)
+        let before = store.backup().state, undo = store.undo(ofLoan: loanID)
+        var loan = try #require(store.ledger.loan(loanID))
+        loan.history = lines
+        try store.save(loan)
+        #expect(store.ledger.entries.isEmpty && store.ledger.owed(on: loanID, today) == Money(rupees: 2_400_000))
+        #expect(store.ledger.past(of: loanID, on: today)?.totals.paid == Money(rupees: 420_098))
+        #expect(try open(container).ledger.loan(loanID)?.history == lines)
+
+        let data = try store.backup().data(), new = try MoneyStore(container: MoneyStore.container(at: nil), now: { [clock] in clock.now })
+        try new.restore(Backup(data: data))
+        #expect(new.ledger.loan(loanID)?.history == lines)
+        try store.send(undo)
+        #expect(store.backup().state == before)
+    }
+
+    /// The forms only know the details.
+    @Test func changingTheLoanKeepsItsHistory() throws {
+        let store = try makeStore()
+        try store.save(draft)
+        var loan = try #require(store.ledger.loan(loanID))
+        loan.history = lines
+        try store.save(loan)
+        var form = store.ledger.loanDraft(loanID, categories: store.categories, today: today)
+        (form.emi, form.rate) = (Money(rupees: 26_000), 875)
+        try store.save(form)
+        #expect(store.ledger.loan(loanID)?.history == lines && store.ledger.loan(loanID)?.emi == Money(rupees: 26_000))
+        var payment = LoanPaymentDraft(try #require(store.ledger.emiRule(of: loanID)))
+        payment.amount = Money(rupees: 27_000)
+        try store.save(payment)
+        #expect(store.ledger.loan(loanID)?.history == lines && store.ledger.loan(loanID)?.emi == Money(rupees: 27_000))
+    }
+
+    @Test func aBackupWithAWrongHistoryIsDamaged() throws {
+        let store = try makeStore()
+        try store.save(draft)
+        var loan = try #require(store.ledger.loan(loanID))
+        loan.history = lines
+        try store.save(loan)
+        let file = try #require(try JSONSerialization.jsonObject(with: Packing.gunzip(store.backup().data())) as? [String: Any])
+        for (key, value) in [("kind", "gift"), ("amount", -5), ("day", 20_269_999)] as [(String, Any)] {
+            var file = file, loans = try #require(file["loans"] as? [[String: Any]]), history = try #require(loans[0]["history"] as? [[String: Any]])
+            history[0][key] = value
+            loans[0]["history"] = history
+            file["loans"] = loans
+            #expect(throws: BackupError.damaged) { try Backup(data: JSONSerialization.data(withJSONObject: file)) }
+        }
+        // From before there was a history.
+        var older = file, loans = try #require(file["loans"] as? [[String: Any]])
+        loans[0]["history"] = nil
+        older["loans"] = loans
+        #expect(try Backup(data: JSONSerialization.data(withJSONObject: older)).state.loans.first?.history == [])
     }
 
     // MARK: Deleting and keeping

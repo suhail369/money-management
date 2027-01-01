@@ -143,7 +143,7 @@ struct DeleteAccountView: View {
     private func close() {
         router.path.removeAll { page in
             switch page {
-            case .account(let id), .bill(let id), .loanCalculator(let id), .loanYears(let id): id == account.id
+            case .account(let id), .bill(let id), .loanCalculator(let id), .loanYears(let id), .loanHistory(let id): id == account.id
             case .creditLine(let id): id == .account(account.id) || store.ledger.cards(in: id).isEmpty
             default: false
             }

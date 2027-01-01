@@ -69,6 +69,7 @@ Every name and amount in these pictures is invented.
 - EMIs and extra payments from your account add themselves, and come off the loan.
 - A calculator: what paying more saves, what it takes to finish by a month, and what another rate does.
 - A warning when the account won't have enough for the next EMI.
+- The history of a loan: payments, interest, fees and rate changes since its first day, with the totals of each financial year.
 
 **Seeing where the money goes**
 - Entries by day, calendar or month, with search and filters.

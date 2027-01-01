@@ -343,6 +343,6 @@ import Testing
 }
 
 extension DispatchSemaphore {
-    /// Never longer than a test may take.
-    func waitSoon() { _ = wait(timeout: .now() + 10) }
+    /// Only so that a broken test ends. All tests together keep the main thread busy for many seconds, and what is waited for needs it too.
+    func waitSoon() { _ = wait(timeout: .now() + 120) }
 }
