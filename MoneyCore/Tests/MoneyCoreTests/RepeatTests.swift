@@ -281,6 +281,19 @@ import Testing
         #expect(NoteIndex(entries: [rent(), often, again] + due).suggestions(for: "flat").map(\.text) == ["Flat tyre", "Flat rent"])
     }
 
+    @Test func itCanEndOnADay() {
+        // 23 January, February and March. The entry itself isn't counted.
+        let terms = RepeatTerms(.monthly, last: Day(2027, 3, 30)), rule = RepeatRule(repeating: rent(), terms, today: today)
+        #expect(rule.last == Day(2027, 3, 30) && rule.left == 3 && !rule.hasEnded)
+        #expect(terms.left(after: today, today: today) == 3)
+        #expect(RepeatTerms(.monthly, next: Day(2027, 1, 31), last: Day(2027, 3, 30)).left(after: today, today: today) == 2)
+        #expect(RepeatTerms(.monthly).left(after: today, today: today) == nil)
+        #expect(ledger([rule]).dueRepeats(on: Day(2028, 1, 1)).entries.map(\.day) == [Day(2027, 1, 23), Day(2027, 2, 23), Day(2027, 3, 23)])
+        #expect(ledger([rule]).draft(editing: rule).repeats == RepeatTerms(.monthly, last: Day(2027, 3, 30)))
+        #expect(rule.changed(to: rule.entry, RepeatTerms(.monthly), today: today).last == nil)
+        #expect(rule.changed(to: rule.entry, RepeatTerms(.monthly, last: Day(2027, 1, 22)), today: today).hasEnded)
+    }
+
     @Test func aDraftKeepsWhatRepeats() {
         let transfer = Sample.transfer(500, from: Sample.bank, to: Sample.savings, fee: 5)
         let rule = rule(.weekly, transfer), draft = ledger([rule]).draft(editing: rule)

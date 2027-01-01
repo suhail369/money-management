@@ -53,7 +53,7 @@ Every name and amount in these pictures is invented.
 - Notes you typed before are suggested after the first letter. Only the note is filled in, never the category, account or amount.
 - Your own categories and sub-categories, with emoji.
 - Purchases on EMI, where the instalments add themselves each month.
-- Repeating entries such as rent and salary, and starred entries for the ones you add often.
+- Repeating entries such as rent and salary, with a last day if they have one, and starred entries for the ones you add often.
 - Photos of bills, made small enough to store and still easy to read.
 - Amounts in other currencies.
 

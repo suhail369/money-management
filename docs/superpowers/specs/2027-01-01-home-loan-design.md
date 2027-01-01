@@ -23,7 +23,7 @@ Banks add the interest in the night after the last day. On that day and the firs
 **A payment is an expense that also has a "to" account, the loan.** It counts as spending once, lowers the account that pays, and lowers the loan.
 
 - The EMI is a repeating entry with a fixed ID that follows from the loan's, so there is one at most. Changing the EMI on the loan changes the entry, and the other way around.
-- Extra payments are ordinary repeating entries, once a week up to once a year. One can have a last day. After it the repeating entry is removed, and the closing date counts only the payments until then.
+- Extra payments are ordinary repeating entries, once a week up to once a year. Like any repeating entry, one can have a last day. Then the closing date counts only the payments until then.
 - The last payment is cut to what is owed. After that nothing is added any more, and the page says the loan is paid off.
 - A payment never ends a no-spend streak, and the month summary never suggests to stop it.
 - Deleting a loan removes its details and repeating payments. Past payments stay as normal spending, so the app doesn't ask what should happen to them.

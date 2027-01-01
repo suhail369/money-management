@@ -62,6 +62,18 @@ public enum Frequency: String, Codable, CaseIterable, Sendable {
     }
 }
 
+extension Frequency {
+    /// Every day it falls on after `day`, up to and with `last`.
+    func days(from start: Day, after day: Day, through last: Day) -> [Day] {
+        var days: [Day] = [], next = first(from: start, after: day)
+        while next <= last {
+            days.append(next)
+            next = first(from: start, after: next)
+        }
+        return days
+    }
+}
+
 /// What an entry says, without its day. For adding the same again.
 public struct EntryTemplate: Hashable, Sendable {
     public var kind: EntryKind
@@ -98,14 +110,20 @@ public struct RepeatTerms: Hashable, Sendable {
     public var frequency: Frequency
     /// Nil counts from the entry's own day.
     public var next: Day?
+    /// Nothing comes after this day. Nil goes on.
+    public var last: Day?
 
-    public init(_ frequency: Frequency = .monthly, next: Day? = nil) {
+    public init(_ frequency: Frequency = .monthly, next: Day? = nil, last: Day? = nil) {
         self.frequency = frequency
         self.next = next
+        self.last = last
     }
 
     /// The day of the first one that adds itself, for an entry of `day`.
     public func first(after day: Day, today: Day) -> Day { frequency.first(from: next ?? day, after: done(after: day, today: today)) }
+
+    /// How many add themselves until the last day, for an entry of `day`. Nil when there is none.
+    public func left(after day: Day, today: Day) -> Int? { last.map { frequency.days(from: next ?? day, after: done(after: day, today: today), through: $0).count } }
 
     /// Always at least today, because earlier ones may already be there.
     fileprivate func done(after day: Day, today: Day) -> Day { max(next?.adding(days: -1) ?? day, today) }
@@ -123,7 +141,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     public var doneThrough: Day
     /// Set when it is a subscription, which can change its price.
     public var subscription: Subscription?
-    /// Nothing comes after this day. Nil while it goes on. Only an extra payment to a loan has one.
+    /// Nothing comes after this day. Nil while it goes on, like subscriptions and the EMI of a loan do.
     public var last: Day?
 
     public init(id: UUID, createdAt: Date, entry: EntryTemplate, frequency: Frequency, start: Day, doneThrough: Day, subscription: Subscription? = nil, last: Day? = nil) {
@@ -140,7 +158,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     /// `entry` is the first one. The next is always after `today`.
     public init(repeating entry: LedgerEntry, _ terms: RepeatTerms, today: Day) {
         self.init(id: entry.id, createdAt: entry.createdAt, entry: EntryTemplate(entry), frequency: terms.frequency, start: terms.next ?? entry.day,
-                  doneThrough: terms.done(after: entry.day, today: today))
+                  doneThrough: terms.done(after: entry.day, today: today), last: terms.last)
     }
 
     /// The day of the next one.
@@ -155,7 +173,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
     /// The next day stays the same until the user picks another one.
     public func changed(to entry: EntryTemplate, _ terms: RepeatTerms, today: Day) -> RepeatRule {
         var new = self
-        (new.entry, new.frequency) = (entry, terms.frequency)
+        (new.entry, new.frequency, new.last) = (entry, terms.frequency, terms.last)
         let next = terms.next ?? next
         if new.next != next { (new.start, new.doneThrough) = (next, max(next.adding(days: -1), today)) }
         return new
@@ -163,13 +181,7 @@ public struct RepeatRule: Identifiable, Hashable, Sendable {
 
     /// Its days still to come after `day`.
     public func days(after day: Day, through end: Day) -> [Day] {
-        let end = last.map { min($0, end) } ?? end
-        var days: [Day] = [], next = frequency.first(from: start, after: max(day, doneThrough))
-        while next <= end {
-            days.append(next)
-            next = frequency.first(from: start, after: next)
-        }
-        return days
+        frequency.days(from: start, after: max(day, doneThrough), through: last.map { min($0, end) } ?? end)
     }
 
     /// The entries it adds up to `last`. IDs are fixed for each day, so adding twice can't make a double.
@@ -245,7 +257,7 @@ extension Ledger {
     public func draft(editing rule: RepeatRule) -> EntryDraft {
         var draft = EntryDraft(id: rule.id, kind: rule.entry.kind, day: rule.next)
         draft.fill(from: rule.entry)
-        draft.repeats = RepeatTerms(rule.frequency)
+        draft.repeats = RepeatTerms(rule.frequency, last: rule.last)
         return draft
     }
 }

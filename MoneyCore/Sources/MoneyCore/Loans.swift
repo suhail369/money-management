@@ -93,7 +93,7 @@ public struct Loan: Identifiable, Hashable, Sendable {
 }
 
 public enum LoanProblem: LocalizedError, Equatable {
-    case owedMissing, disbursedMissing, moreThanSanctioned, rateMissing, rateTooHigh, emiMissing, dayMissing, tenureMissing, accountMissing, lastTooEarly, historyWrong
+    case owedMissing, disbursedMissing, moreThanSanctioned, rateMissing, rateTooHigh, emiMissing, dayMissing, tenureMissing, accountMissing, historyWrong
 
     public var errorDescription: String? {
         switch self {
@@ -106,7 +106,6 @@ public enum LoanProblem: LocalizedError, Equatable {
         case .dayMissing: "Choose the day of the month the EMI is paid."
         case .tenureMissing: "Enter how many months are left."
         case .accountMissing: "Choose the account that pays."
-        case .lastTooEarly: "The last payment can't be before the next one."
         case .historyWrong: "The history of this loan can't be right."
         }
     }

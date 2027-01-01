@@ -22,18 +22,18 @@ extension MoneyStore {
 
     /// Such as `Every month, next Sat, 23 Jan`. One that ends also has its last day.
     func text(of rule: RepeatRule) -> String {
-        "\(rule.frequency.title)\(ending(of: rule)), \(ledger.isPaused(rule) ? "paused" : "next \(rule.next.title(today: today))")"
+        "\(rule.frequency.title)\(ending(on: rule.last)), \(ledger.isPaused(rule) ? "paused" : "next \(rule.next.title(today: today))")"
     }
 
     /// The same with the day first, for a row that cuts off its end. Such as `Next Sat 26 Dec, every month`.
     func shortText(of rule: RepeatRule) -> String {
         let next = rule.next.year == today.year ? rule.next.nearTitle : rule.next.title(today: today)
-        return "\(ledger.isPaused(rule) ? "Paused" : "Next \(next)"), \(rule.frequency.titleInside)\(ending(of: rule))"
+        return "\(ledger.isPaused(rule) ? "Paused" : "Next \(next)"), \(rule.frequency.titleInside)\(ending(on: rule.last))"
     }
 
     /// Such as ` until 25 Dec`, or nothing for one that goes on.
-    func ending(of rule: RepeatRule) -> String {
-        rule.last.map { " until \($0.year == today.year ? $0.shortDate : $0.title(today: today))" } ?? ""
+    func ending(on last: Day?) -> String {
+        last.map { " until \($0.year == today.year ? $0.shortDate : $0.title(today: today))" } ?? ""
     }
 
     /// Why nothing is added now.

@@ -290,13 +290,13 @@ extension Backup {
             return try save(purchase)
         case .addRepeating:
             let draft = draft(), back = store.undo(of: draft.id)
-            try store.save(store.entry(from: draft), repeating: RepeatTerms(pick(Frequency.allCases)!))
+            try store.save(store.entry(from: draft), repeating: terms())
             return back
         case .changeRepeat:
             guard let rule = pick(store.ledger.repeats.sorted { $0.id < $1.id }) else { return nil }
             var changed = store.ledger.draft(editing: rule)
             fill(&changed)
-            changed.repeats = RepeatTerms(pick(Frequency.allCases)!)
+            changed.repeats = terms()
             let back = store.undo(ofRepeat: rule.id)
             try store.save(store.repeatRule(from: changed))
             return back
@@ -421,6 +421,8 @@ extension Backup {
         draft.categoryID = coin() ? pick(store.categories.all.filter { $0.kind == .expense })?.id : nil
     }
 
+    private func terms() -> RepeatTerms { RepeatTerms(pick(Frequency.allCases)!, last: coin() ? store.today.adding(days: chance(-2...90)) : nil) }
+
     private func fill(_ payment: inout LoanPaymentDraft) {
         payment.amount = money(0...9_000)
         if !payment.isEMI { payment.frequency = coin() ? pick(Frequency.allCases) : payment.isNew ? nil : .weekly }
@@ -487,7 +489,7 @@ extension Backup {
             if outlook.years.map(\.principal).sum() != ledger.owed(on: loan.id, store.today) { fail("the years of a loan don't add up", step) }
         }
         if ledger.repeats.contains(where: { $0.next <= store.today }) { fail("a repeat stays in the past", step) }
-        if ledger.repeats.contains(where: { $0.hasEnded || ($0.last != nil && !$0.entry.paysLoan) }) { fail("a repeat goes on after its last day", step) }
+        if ledger.repeats.contains(where: { $0.hasEnded || ($0.last != nil && ($0.subscription != nil || $0.entry.toAccountID.map(Loan.emiRuleID(of:)) == $0.id)) }) { fail("a repeat goes on after its last day", step) }
         if ledger.entries.contains(where: { $0.repeatID != nil && $0.amount == .zero }) { fail("something free was added", step) }
         if ledger.billAnswers.contains(where: { !accounts.contains($0.cardID) }) { fail("a bill has no card", step) }
         if ledger.accounts.contains(where: { account in account.limitGroupID.map { id in !ledger.groups.contains { $0.id == id } } ?? false }) { fail("a shared limit is gone", step) }

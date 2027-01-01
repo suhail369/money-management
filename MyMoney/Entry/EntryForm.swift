@@ -129,7 +129,7 @@ struct EntryForm: View {
                     }
                 case .emi: EMITermsForm(draft: current) { draft.emi = $0 }
                 case .repeats:
-                    RepeatForm(buttonTitle: "Done", after: rule == nil ? max(draft.day, store.today) : store.today, next: next,
+                    RepeatForm(buttonTitle: "Done", after: rule == nil ? max(draft.day, store.today) : store.today, next: next, left: left,
                                onNone: rule == nil && draft.repeats != nil ? { draft.repeats = nil } : nil, onDone: { draft.repeats = $0 }, terms: draft.repeats ?? RepeatTerms())
                 }
             }
@@ -225,7 +225,15 @@ struct EntryForm: View {
         rule.map { $0.changed(to: $0.entry, terms, today: store.today).next } ?? terms.first(after: draft.day, today: store.today)
     }
 
-    var repeatDetail: String? { draft.repeats.map { "Next one: \(next($0).title(today: store.today))" } }
+    /// How many it adds if it repeats like this, or nil without an end.
+    func left(_ terms: RepeatTerms) -> Int? {
+        if let rule { return rule.changed(to: rule.entry, terms, today: store.today).left }
+        return terms.left(after: draft.day, today: store.today)
+    }
+
+    var repeatDetail: String? {
+        draft.repeats.map { terms in "Next one: \(next(terms).title(today: store.today))\(terms.last.map { ", last one: \($0.title(today: store.today))" } ?? "")" }
+    }
 
     /// What the entry does to the account on this side, or what that has now.
     func accountDetail(_ side: LedgerEntry.Side) -> String? {

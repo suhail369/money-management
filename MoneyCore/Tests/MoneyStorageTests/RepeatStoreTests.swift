@@ -47,6 +47,43 @@ import Testing
 
     // MARK: Adding by itself
 
+    @Test func aTransferCanEndOnADay() throws {
+        let container = try MoneyStore.container(at: nil), store = try makeStore(container: container)
+        var transfer = draft(5_000, .monthly)
+        (transfer.kind, transfer.toAccountID, transfer.categoryID) = (.transfer, cash.id, nil)
+        transfer.repeats?.last = Day(2026, 12, 31)
+        #expect(throws: StoreError.lastTooEarly) { try add(transfer, to: store) }
+        #expect(store.ledger.entries.isEmpty)
+        transfer.repeats?.last = Day(2027, 2, 23)
+        let entry = try add(transfer, to: store)
+        #expect(try open(container).backup().state == store.backup().state)
+        #expect(try Backup(data: store.backup().data()).state == store.backup().state)
+
+        // One more, and back again.
+        let rule = try #require(store.ledger.repeats.first), before = store.backup().state, undo = store.undo(ofRepeat: rule.id)
+        var change = store.ledger.draft(editing: rule)
+        change.repeats?.last = Day(2027, 3, 23)
+        try store.save(store.repeatRule(from: change))
+        #expect(store.ledger.repeats.first?.left == 3)
+        try store.send(undo)
+        #expect(store.backup().state == before)
+
+        go(to: Day(2027, 6, 1), store)
+        #expect(days(store) == [Day(2027, 1, 23), Day(2027, 2, 23)] && store.ledger.repeats.isEmpty)
+        #expect(store.ledger.balance(of: cash.id, on: store.today) == Money(rupees: 16_000))
+        #expect(store.ledger.entries.contains { $0.id == entry.id })
+    }
+
+    @Test func aSubscriptionHasNoLastDay() throws {
+        let store = try makeStore()
+        var rent = draft(900, .monthly)
+        rent.repeats?.last = Day(2027, 5, 1)
+        try add(rent, to: store)
+        let rule = try #require(store.ledger.repeats.first)
+        try store.save(store.subscription(from: store.ledger.draft(subscription: rule)))
+        #expect(store.ledger.subscriptions.count == 1 && store.ledger.repeats.first?.last == nil)
+    }
+
     @Test func savesTheEntryAndItsRepeatTogether() throws {
         let container = try MoneyStore.container(at: nil)
         let store = try makeStore(container: container), changes = store.changes

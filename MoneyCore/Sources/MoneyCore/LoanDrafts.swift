@@ -90,17 +90,14 @@ public struct LoanPaymentDraft: Hashable, Sendable {
     }
 
     /// The payment as it repeats. Nil for one that comes once.
-    public func rule(_ entry: EntryTemplate, replacing old: RepeatRule?, now: Date, today: Day) throws -> RepeatRule? {
+    public func rule(_ entry: EntryTemplate, replacing old: RepeatRule?, now: Date, today: Day) -> RepeatRule? {
         guard let frequency else { return nil }
-        var rule = RepeatRule(id: id, createdAt: now, entry: entry, frequency: frequency, start: max(first, today), doneThrough: max(first, today).adding(days: -1))
         if let old {
             // Keeps its place at the end of the month when its day stays the same.
-            let terms = RepeatTerms(frequency, next: first == old.next && frequency == old.frequency ? nil : max(first, today.adding(days: 1)))
-            rule = old.changed(to: entry, terms, today: today)
+            let terms = RepeatTerms(frequency, next: first == old.next && frequency == old.frequency ? nil : max(first, today.adding(days: 1)), last: last)
+            return old.changed(to: entry, terms, today: today)
         }
-        rule.last = last
-        guard !rule.hasEnded else { throw LoanProblem.lastTooEarly }
-        return rule
+        return RepeatRule(id: id, createdAt: now, entry: entry, frequency: frequency, start: max(first, today), doneThrough: max(first, today).adding(days: -1), last: last)
     }
 }
 

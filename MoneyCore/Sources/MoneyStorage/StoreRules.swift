@@ -7,7 +7,7 @@ public enum StoreError: LocalizedError, Equatable {
     case categoryNameTaken, parentNotAllowed, categoryInUse
     case cardNeeded, monthsMissing, instalmentsTooLow, firstInstalmentTooEarly
     case billDaysMissing
-    case hasRepeats, categoryRepeats, cannotRepeat, subscriptionGone
+    case hasRepeats, categoryRepeats, cannotRepeat, lastTooEarly, subscriptionGone
     case accountGone, changedSince, importOutdated, loanTypeFixed
 
     public var errorDescription: String? {
@@ -34,6 +34,7 @@ public enum StoreError: LocalizedError, Equatable {
         case .hasRepeats: "A repeating entry uses this account. Stop it first, or hide the account instead."
         case .categoryRepeats: "A repeating entry uses this category. Stop it or change it first."
         case .cannotRepeat: "A refund or an EMI can't repeat."
+        case .lastTooEarly: "The last one can't be before the next one."
         case .subscriptionGone: "This subscription isn't there any more."
         case .accountGone: "Its account was deleted, so it can't come back."
         case .changedSince: "Something else was changed since, so this can't be undone."
@@ -127,16 +128,19 @@ extension MoneyState {
         case .entryRepeats(let entry, let terms):
             guard entry.kind != .refund, entry.emi == nil else { throw StoreError.cannotRepeat }
             let entry = try fitting(entry)
+            let rule = RepeatRule(repeating: entry, terms, today: moment.today)
+            guard !rule.hasEnded else { throw StoreError.lastTooEarly }
             entries.put([entry])
-            repeats.put([RepeatRule(repeating: entry, terms, today: moment.today)])
+            repeats.put([rule])
         case .repeatSaved(var rule):
             guard rule.entry.kind != .refund else { throw StoreError.cannotRepeat }
             try requireAccounts(rule.entry.accountID, rule.entry.toAccountID)
             rule.entry.categoryID = existing(rule.entry.categoryID)
             if rule.entry.kind == .expense { rule.entry.toAccountID = existingLoan(rule.entry.toAccountID) }
             if rule.entry.kind != .expense || rule.entry.toAccountID != nil { rule.subscription = nil }
-            // An EMI goes on until the loan is paid off.
-            if !rule.entry.paysLoan || rule.entry.toAccountID.map(Loan.emiRuleID(of:)) == rule.id { rule.last = nil }
+            // A subscription goes on until it is cancelled, and an EMI until the loan is paid off.
+            if rule.subscription != nil || rule.entry.toAccountID.map(Loan.emiRuleID(of:)) == rule.id { rule.last = nil }
+            guard !rule.hasEnded else { throw StoreError.lastTooEarly }
             // Only a subscription can be free for a while.
             guard rule.entry.amount > .zero || rule.subscription != nil else { throw StoreError.amountMissing }
             // The EMI can also be changed where repeating entries are.

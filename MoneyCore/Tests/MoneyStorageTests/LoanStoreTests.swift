@@ -229,7 +229,7 @@ import Testing
         try store.save(draft)
         var payment = weekly()
         payment.last = Day(2027, 1, 3)
-        #expect(throws: LoanProblem.lastTooEarly) { try store.save(payment) }
+        #expect(throws: StoreError.lastTooEarly) { try store.save(payment) }
         payment.last = Day(2027, 1, 4)
         try store.save(payment)
         let before = store.backup().state
